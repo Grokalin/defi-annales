@@ -27,8 +27,10 @@ export default async function Home() {
   const pts = qs.reduce((s, q) => s + (q.answer?.points ?? 0), 0);
   const annales = qs.filter((q) => q.kind === 'annale').length;
   const closeAt = c ? new Date(c.closes_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }) : '';
-  const today = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
-  const courses = (progress ?? []) as { course_id: string; name: string; total: number; mastered: number }[];
+  const d = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  const today = d.charAt(0).toUpperCase() + d.slice(1);
+  const courses = ((progress ?? []) as { course_id: string; name: string; total: number; mastered: number }[])
+    .sort((a, b) => Number(b.total) - Number(a.total) || a.name.localeCompare(b.name));
   const totalQ = courses.reduce((s, x) => s + Number(x.total), 0);
 
   return (
@@ -44,7 +46,7 @@ export default async function Home() {
       </header>
 
       <div className="page" style={{ paddingTop: 6 }}>
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)', textTransform: 'capitalize' }}>{today}</p>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>{today}</p>
         <h1 style={{ margin: '2px 0 0', fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>Bonjour {profile?.pseudo}</h1>
 
         <section style={{ marginTop: 16, background: 'var(--navy)', color: '#fff', borderRadius: 24, padding: 20 }}>
@@ -96,7 +98,7 @@ export default async function Home() {
             return (
               <Link key={x.course_id} href={`/cours/${x.course_id}`} className="card" style={{ color: 'var(--ink)', display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 18 }}>
                 <span style={{ fontWeight: 700, fontSize: 15 }}>{x.name}</span>
-                <span className="hint">{x.total} questions · {pct} %</span>
+                <span className="hint">{x.total} question{Number(x.total) > 1 ? 's' : ''} · {pct} %</span>
                 <span style={{ height: 6, borderRadius: 3, background: 'var(--bg)', display: 'block' }}>
                   <span style={{ display: 'block', width: `${pct}%`, height: 6, borderRadius: 3, background: col }} />
                 </span>
