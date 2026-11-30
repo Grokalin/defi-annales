@@ -1,0 +1,743 @@
+[
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Risques médicaux",
+  "stem": "Parmi ces types de risque, lesquels font partie des 6 risques à évaluer en chirurgie orale selon le cours ?",
+  "options": [
+   "Hémorragique",
+   "Anesthésique",
+   "Chirurgical",
+   "Psychologique",
+   "Médicamenteux"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Les 6 risques : hémorragique, infectieux, médical, anesthésique, médicamenteux, chirurgical.",
+  "source": "Entraînement · cours gastro · diapo 3",
+  "ref": "entr:gastro:01"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les examens suivants, lesquels sont cités par le cours pour le diagnostic des pathologies digestives ?",
+  "options": [
+   "L'interrogatoire",
+   "L'abdomen sans préparation",
+   "L'échographie abdominale",
+   "La scintigraphie",
+   "Les examens endoscopiques"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Cités : interrogatoire, examen clinique, ASP, échographie, scanner, IRM abdominale, endoscopies, autres.",
+  "source": "Entraînement · cours gastro · diapo 5",
+  "ref": "entr:gastro:02"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Quelles régions de l'abdomen sont situées sur la ligne médiane ?",
+  "options": [
+   "La région épigastrique",
+   "La région ombilicale",
+   "La région hypogastrique",
+   "La région de l'hypochondre",
+   "La région du flanc"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c"
+  ],
+  "trap": "Hypochondres, flancs et fosses iliaques sont pairs (droite et gauche).",
+  "source": "Entraînement · cours gastro · diapo 6-7",
+  "ref": "entr:gastro:03"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les pathologies suivantes, lesquelles font partie des pathologies hépatiques annoncées par le cours ?",
+  "options": [
+   "L'hépatopathie alcoolique",
+   "Les hépatites virales",
+   "L'ictère par rétention",
+   "Les tumeurs hépatiques",
+   "La pancréatite"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Le pancréas est une famille à part (pathologies du pancréas).",
+  "source": "Entraînement · cours gastro · diapo 8",
+  "ref": "entr:gastro:04"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant l'hépatopathie alcoolique, quelles sont les propositions exactes ?",
+  "options": [
+   "La 1re phase est compensée et réversible",
+   "La stéatose correspond à une surcharge graisseuse",
+   "La nécrose cellulaire correspond à l'hépatite alcoolique",
+   "La cirrhose fait partie de la phase réversible",
+   "La cirrhose s'accompagne du développement d'une fibrose"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Selon la diapo 10, la nécrose cellulaire est dans la phase réversible. Attention : les annales (Q4, Q9) l'ont comptée irréversible.",
+  "source": "Entraînement · cours gastro · diapo 10",
+  "ref": "entr:gastro:05"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Parmi les facteurs de la coagulation suivants, lesquels sont vitamine K-dépendants ?",
+  "options": [
+   "Le facteur I",
+   "Le facteur II",
+   "Le facteur V",
+   "Le facteur VII",
+   "Le facteur IX"
+  ],
+  "correct": [
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "Vit K-dépendants : II, VII, IX, X. Le I (fibrinogène) et le V (proaccélérine) n'en font pas partie.",
+  "source": "Entraînement · cours gastro · diapo 11",
+  "ref": "entr:gastro:06"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Comment s'appelle le facteur IX de la coagulation ?",
+  "options": [
+   "La prothrombine",
+   "La proconvertine",
+   "Le facteur antihémophilique B",
+   "Le facteur Stuart",
+   "La proaccélérine"
+  ],
+  "correct": [
+   "c"
+  ],
+  "trap": "II prothrombine, VII proconvertine, IX antihémophilique B, X Stuart, V proaccélérine.",
+  "source": "Entraînement · cours gastro · diapo 11",
+  "ref": "entr:gastro:07"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Parmi les facteurs suivants, lesquels font partie des 6 facteurs de la coagulation fabriqués par le foie ?",
+  "options": [
+   "Le facteur I",
+   "Le facteur V",
+   "Le facteur VIII",
+   "Le facteur X",
+   "Le facteur XII"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d"
+  ],
+  "trap": "Les 6 facteurs : II, VII, IX, X (vit K-dépendants), I (fibrinogène), V (proaccélérine).",
+  "source": "Entraînement · cours gastro · diapo 14",
+  "ref": "entr:gastro:08"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Dans la 1re phase (compensée) de l'hépatopathie alcoolique, on retrouve :",
+  "options": [
+   "Une perturbation du bilan hépatique",
+   "Des troubles de la coagulation par défaut d'absorption de la vitamine K",
+   "Une thrombopénie",
+   "Une hypoalbuminémie",
+   "Un risque hémorragique"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "e"
+  ],
+  "trap": "Thrombopénie et hypoalbuminémie appartiennent à la 2e phase.",
+  "source": "Entraînement · cours gastro · diapo 11-12",
+  "ref": "entr:gastro:09"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les signes suivants, lesquels appartiennent à la 2e phase de l'hépatopathie alcoolique ?",
+  "options": [
+   "Des angiomes stellaires",
+   "Un érythème des paumes et des mains",
+   "Un délirium tremens",
+   "Des selles décolorées",
+   "Des crises convulsives"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Les selles décolorées sont un signe de l'ictère par rétention.",
+  "source": "Entraînement · cours gastro · diapo 13",
+  "ref": "entr:gastro:10"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les signes suivants, lesquels appartiennent à la 2e phase de l'hépatopathie alcoolique ?",
+  "options": [
+   "Un gros foie dur",
+   "Une hypertension portale avec varices digestives",
+   "Une ascite",
+   "Des diarrhées sanglantes",
+   "Des hémorragies spontanées et provoquées"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Les diarrhées sanglantes sont un signe de la RCH.",
+  "source": "Entraînement · cours gastro · diapo 13",
+  "ref": "entr:gastro:11"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Dans l'insuffisance hépatique cellulaire de l'hépatopathie alcoolique, on retrouve :",
+  "options": [
+   "Des protides totaux < 70 g",
+   "Une urée sanguine < 0,40 g/L",
+   "Une augmentation de la glycémie",
+   "Une diminution de l'albumine",
+   "Une diminution des 6 facteurs de la coagulation fabriqués par le foie"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "La glycémie est diminuée, comme les protides, l'albumine, l'urée et les 6 facteurs.",
+  "source": "Entraînement · cours gastro · diapo 14",
+  "ref": "entr:gastro:12"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Dans la 2e phase de l'hépatopathie alcoolique, la NFS peut montrer :",
+  "options": [
+   "Une neutropénie",
+   "Une thrombopénie",
+   "Une anémie",
+   "Une polyglobulie",
+   "Une hyperleucocytose"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c"
+  ],
+  "trap": "NFS : neutropénie, thrombopénie, anémie.",
+  "source": "Entraînement · cours gastro · diapo 14",
+  "ref": "entr:gastro:13"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Chez un patient atteint d'hépatopathie alcoolique, quels éléments objectivent le risque hémorragique ?",
+  "options": [
+   "Un TP diminué",
+   "Un TCA allongé",
+   "Une numération plaquettaire augmentée",
+   "Un temps de saignement allongé",
+   "Un temps d'occlusion plaquettaire allongé"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "La numération plaquettaire est diminuée.",
+  "source": "Entraînement · cours gastro · diapo 15",
+  "ref": "entr:gastro:14"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Qu'explore le TP ?",
+  "options": [
+   "La voie exogène",
+   "Le tronc commun",
+   "Le facteur VII",
+   "Le facteur IX",
+   "Le facteur V"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "TP : II, V, VII, X. Le IX n'est pas exploré par le TP.",
+  "source": "Entraînement · cours gastro · diapo 15",
+  "ref": "entr:gastro:15"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Parmi les facteurs suivants, lesquels sont explorés par le TCA ?",
+  "options": [
+   "Le facteur XII",
+   "Le facteur IX",
+   "Le facteur VIII",
+   "Le facteur VII",
+   "Le facteur II"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Le TCA explore toute la coagulation sauf le VII.",
+  "source": "Entraînement · cours gastro · diapo 15",
+  "ref": "entr:gastro:16"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Pour corriger le risque hémorragique d'un patient atteint d'hépatopathie alcoolique, on peut utiliser :",
+  "options": [
+   "La vitamine K",
+   "Le PPSB",
+   "Une transfusion de plaquettes",
+   "Une transfusion de sang total",
+   "Une hémostase locale rigoureuse"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d",
+   "e"
+  ],
+  "trap": "Toutes sont citées ; l'hémostase locale rigoureuse est toujours nécessaire.",
+  "source": "Entraînement · cours gastro · diapo 15",
+  "ref": "entr:gastro:17"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Risques médicaux",
+  "stem": "Prise en charge du risque de décompensation psychiatrique chez le patient alcoolique :",
+  "options": [
+   "Des barbituriques",
+   "Des vitamines",
+   "Une réhydratation",
+   "La prévention du délirium tremens",
+   "Une antibiothérapie"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "L'antibiothérapie +++ correspond à la prise en charge du risque infectieux.",
+  "source": "Entraînement · cours gastro · diapo 16",
+  "ref": "entr:gastro:18"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Risques médicaux",
+  "stem": "Un patient présentant une hépatopathie alcoolique est à risque :",
+  "options": [
+   "Hémorragique",
+   "Infectieux",
+   "Médical",
+   "Anesthésique",
+   "Médicamenteux"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Risques cités : hémorragique, infectieux, médical, médicamenteux.",
+  "source": "Entraînement · cours gastro · diapo 17",
+  "ref": "entr:gastro:19"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant les hépatites, quelles sont les propositions exactes ?",
+  "options": [
+   "Elles atteignent l'ensemble du parenchyme hépatique",
+   "Elles s'accompagnent de réactions inflammatoires",
+   "Elles peuvent être d'origine médicamenteuse",
+   "Elles peuvent être d'origine toxique",
+   "Elles sont toujours d'origine virale"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Origines : virale, médicamenteuse ou toxique.",
+  "source": "Entraînement · cours gastro · diapo 19",
+  "ref": "entr:gastro:20"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant l'hépatite A, quelles sont les propositions exactes ?",
+  "options": [
+   "L'incubation est courte, de 15 jours à 1 mois",
+   "La contamination est oro-fécale",
+   "Elle est asymptomatique dans 80 % des cas",
+   "Elle passe à la chronicité dans 10 % des cas",
+   "Elle expose à un risque d'hépatome"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c"
+  ],
+  "trap": "Hépatite A : pas de chronicité, pas de risque d'hépatome.",
+  "source": "Entraînement · cours gastro · diapo 19, 21",
+  "ref": "entr:gastro:21"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant l'hépatite B, quelles sont les propositions exactes ?",
+  "options": [
+   "L'incubation est longue, de 40 jours à 4 mois",
+   "La contamination est sanguine",
+   "La contamination peut être mère-enfant",
+   "Elle passe à la chronicité dans 70 % des cas",
+   "Elle expose à un risque d'hépatome"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Chronicité : B 10 %, C 70 %.",
+  "source": "Entraînement · cours gastro · diapo 19, 21",
+  "ref": "entr:gastro:22"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant l'hépatite C, quelles sont les propositions exactes ?",
+  "options": [
+   "L'incubation est variable",
+   "Elle est presque toujours asymptomatique",
+   "La contamination est oro-fécale",
+   "Elle passe à la chronicité dans 70 % des cas",
+   "Elle expose à un risque d'hépatome"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "Hépatite C : contamination sanguine.",
+  "source": "Entraînement · cours gastro · diapo 19, 21",
+  "ref": "entr:gastro:23"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les signes suivants, lesquels appartiennent à la phase pré-ictérique d'une hépatite virale ?",
+  "options": [
+   "Une asthénie",
+   "De la fièvre",
+   "Une anorexie",
+   "Des arthralgies",
+   "Des urines foncées"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Les urines foncées apparaissent pendant la phase ictérique.",
+  "source": "Entraînement · cours gastro · diapo 20",
+  "ref": "entr:gastro:24"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant la phase ictérique d'une hépatite virale, quelles sont les propositions exactes ?",
+  "options": [
+   "Elle dure 2 semaines",
+   "Elle comporte une hépatomégalie",
+   "Elle comporte des urines foncées",
+   "Elle peut évoluer vers une hépatite fulminante mortelle",
+   "Elle comporte une diarrhée graisseuse"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "La diarrhée graisseuse est un signe de l'ictère par rétention.",
+  "source": "Entraînement · cours gastro · diapo 20",
+  "ref": "entr:gastro:25"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Dans une hépatite virale, la biologie montre :",
+  "options": [
+   "Une cytolyse avec ALAT et ASAT × 10 à 40",
+   "Un syndrome inflammatoire",
+   "Une baisse du TP",
+   "Des signes de cholestase importants",
+   "Une baisse du TCA"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "e"
+  ],
+  "trap": "Les signes de cholestase sont modérés. « Baisse du TCA » est la formulation du cours.",
+  "source": "Entraînement · cours gastro · diapo 21",
+  "ref": "entr:gastro:26"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Risques médicaux",
+  "stem": "Concernant la conduite à tenir chez un patient atteint d'hépatite virale, quelles sont les propositions exactes ?",
+  "options": [
+   "Le risque hémorragique en phase aiguë vient de l'absence de synthèse des 6 facteurs",
+   "Le risque infectieux en phase aiguë vient de la leucopénie virale",
+   "Le risque de contamination est limité à la phase aiguë",
+   "Aucun médicament hépatotoxique ne doit être prescrit",
+   "Les gestes sont sans risque une fois les transaminases normalisées"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "Contamination : phase aiguë et 15 jours suivants, et permanente en cas de chronicité.",
+  "source": "Entraînement · cours gastro · diapo 22",
+  "ref": "entr:gastro:27"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant l'ictère par rétention, quelles sont les propositions exactes ?",
+  "options": [
+   "Il s'agit d'une cholestase extra-hépatique",
+   "Il est dû à un obstacle sur la voie biliaire",
+   "La lithiase du cholédoque en est une cause (+++)",
+   "Le cancer de la tête du pancréas en est une cause",
+   "Il est dû à une hépatite virale"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Causes : lithiase du cholédoque +++, cancer de la tête du pancréas ++, cancer des voies biliaires.",
+  "source": "Entraînement · cours gastro · diapo 25",
+  "ref": "entr:gastro:28"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Parmi les signes suivants, lesquels appartiennent à l'ictère par rétention ?",
+  "options": [
+   "Des urines très foncées",
+   "Des selles décolorées",
+   "Un prurit",
+   "Une diarrhée graisseuse",
+   "Des diarrhées sanglantes"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "La diarrhée graisseuse vient de la malabsorption des graisses.",
+  "source": "Entraînement · cours gastro · diapo 26",
+  "ref": "entr:gastro:29"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Ictère par rétention : quelles associations sont exactes ?",
+  "options": [
+   "Calcul du cholédoque et fièvre",
+   "Calcul du cholédoque et douleur de colique hépatique",
+   "Cancer du pancréas et grosse vésicule",
+   "Cancer du pancréas et altération de l'état général",
+   "Cancer du pancréas et douleur de colique hépatique"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Fièvre + colique hépatique : calcul. Grosse vésicule + AEG : cancer du pancréas.",
+  "source": "Entraînement · cours gastro · diapo 26",
+  "ref": "entr:gastro:30"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Hématologie",
+  "stem": "Dans l'ictère par rétention, la biologie montre :",
+  "options": [
+   "Des signes de cholestase +++",
+   "Un TP diminué",
+   "Un facteur V diminué",
+   "Un TCA normal",
+   "Une malabsorption de la vitamine K"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "d",
+   "e"
+  ],
+  "trap": "TP diminué, mais facteur V et TCA normaux.",
+  "source": "Entraînement · cours gastro · diapo 27",
+  "ref": "entr:gastro:31"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Risques médicaux",
+  "stem": "Concernant la conduite à tenir devant un ictère par rétention, quelles sont les propositions exactes ?",
+  "options": [
+   "Le risque est hémorragique",
+   "Il est lié à la baisse du TP",
+   "On le corrige par la vitamine K en IV",
+   "On le corrige par la vitamine K per os",
+   "On le corrige par une transfusion de plaquettes"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "Correction par la vitamine K, IV ou per os.",
+  "source": "Entraînement · cours gastro · diapo 28",
+  "ref": "entr:gastro:32"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant la maladie de Crohn, quelles sont les propositions exactes ?",
+  "options": [
+   "Elle donne des ulcérations de la muqueuse buccale",
+   "Elle touche l'iléon distal et le côlon (++)",
+   "Elle donne une diarrhée chronique",
+   "Elle évolue par poussées aiguës tout au long de la vie",
+   "Elle est limitée à l'œsophage"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d"
+  ],
+  "trap": "« Buccale » est souligné en rouge par le prof.",
+  "source": "Entraînement · cours gastro · diapo 31",
+  "ref": "entr:gastro:33"
+ },
+ {
+  "ue": "UE1",
+  "course_id": "digestif",
+  "theme": "Digestif",
+  "stem": "Concernant la rectocolite hémorragique, quelles sont les propositions exactes ?",
+  "options": [
+   "Elle comporte des abcès cryptiques",
+   "Elle donne des diarrhées sanglantes",
+   "Elle donne de la fièvre",
+   "Son évolution peut comporter un cancer colique",
+   "Son évolution peut comporter une perforation"
+  ],
+  "correct": [
+   "a",
+   "b",
+   "c",
+   "d",
+   "e"
+  ],
+  "trap": "Toutes sont citées : abcès cryptiques, ulcérations muqueuses ; hémorragie, perforation, cancer colique.",
+  "source": "Entraînement · cours gastro · diapo 31",
+  "ref": "entr:gastro:34"
+ }
+]
