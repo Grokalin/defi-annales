@@ -21,7 +21,8 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
 
   const signup = mode === 'inscription';
   const pseudoOk = PSEUDO_RE.test(pseudo);
-  const mailOk = new RegExp(`^[^@\\s]+@${DOMAIN.replace(/\./g, '\\.')}$`, 'i').test(mail.trim());
+  const mailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim());
+  const isStudent = mail.trim().toLowerCase().endsWith(`@${DOMAIN}`);
   const showP = tried || pseudo.length > 0;
   const showM = tried || mail.length > 0;
 
@@ -96,7 +97,7 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
                 <input id="mail" type="email" className={`field ${showM && !mailOk ? 'err' : ''}`} autoComplete="email"
                   placeholder={`prenom.nom@${DOMAIN}`} value={mail} onChange={(e) => setMail(e.target.value)} />
                 <span className={`hint ${showM && !mailOk ? 'err' : ''}`}>
-                  {showM && !mailOk ? `Utilise ton adresse en @${DOMAIN}` : 'Elle reste privée, personne ne la voit'}
+                  {showM && !mailOk ? 'Adresse mail invalide' : showM && !isStudent ? `Utilise ton adresse en @${DOMAIN}` : 'Elle reste privée, personne ne la voit'}
                 </span>
               </div>
               {signup && (
