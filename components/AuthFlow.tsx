@@ -6,12 +6,22 @@ import { createClient } from '@/lib/supabase/client';
 import { Logo } from './ui';
 
 const DOMAIN = 'etu.u-paris.fr';
-const PSEUDO_RE = /^[A-Za-z0-9_]{3,20}$/;
+// Même règle que la base (make_pseudo) : 1re lettre du prénom + 5 lettres du nom
+function previewPseudo(email: string) {
+  let local = email.trim().toLowerCase().split('@')[0] ?? '';
+  local = local.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/æ/g, 'a').replace(/œ/g, 'o')
+    .replace(/[^a-z0-9.]/g, '').replace(/[0-9]+$/, '');
+  let base: string;
+  if (local.includes('.')) {
+    const [first, ...rest] = local.split('.');
+    base = first.slice(0, 1) + rest.join('').replace(/[^a-z]/g, '').slice(0, 5);
+  } else base = local.replace(/[^a-z]/g, '').slice(0, 6);
+  return base.length >= 3 ? base : base.padEnd(3, 'x');
+}
 
 export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }) {
   const supabase = createClient();
   const router = useRouter();
-  const [pseudo, setPseudo] = useState('');
   const [mail, setMail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'form' | 'code'>('form');
@@ -20,26 +30,19 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
   const [error, setError] = useState('');
 
   const signup = mode === 'inscription';
-  const pseudoOk = PSEUDO_RE.test(pseudo);
   const mailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail.trim());
   const isStudent = mail.trim().toLowerCase().endsWith(`@${DOMAIN}`);
-  const showP = tried || pseudo.length > 0;
   const showM = tried || mail.length > 0;
 
   async function sendCode() {
     setTried(true);
     setError('');
-    if ((signup && !pseudoOk) || !mailOk) return;
+    if (!mailOk) return;
     setBusy(true);
-    if (signup) {
-      const { data: free } = await supabase.rpc('pseudo_available', { p_pseudo: pseudo });
-      if (!free) { setBusy(false); setError('Ce pseudo est déjà pris.'); return; }
-    }
     const { error } = await supabase.auth.signInWithOtp({
       email: mail.trim().toLowerCase(),
       options: {
         shouldCreateUser: signup,
-        data: signup ? { pseudo } : undefined,
         emailRedirectTo: `${window.location.origin}/auth/callback`,
       },
     });
@@ -78,20 +81,10 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
             </h1>
             <p style={{ margin: '0 0 22px', fontSize: 16, lineHeight: 1.5, color: '#33475C' }}>
               {signup
-                ? "20 questions par jour sur l'UE1, la correction tout de suite, et ta place au classement en direct."
+                ? "20 questions par jour sur l'UE1, la correction tout de suite, et ta place au classement en direct. Juste ton adresse étudiante, pas de mot de passe."
                 : 'Entre ton adresse étudiante, on t’envoie un code de connexion.'}
             </p>
             <form onSubmit={(e) => { e.preventDefault(); sendCode(); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {signup && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <label htmlFor="pseudo" style={{ fontSize: 14, fontWeight: 600 }}>Pseudo</label>
-                  <input id="pseudo" className={`field ${showP && !pseudoOk ? 'err' : ''}`} autoComplete="nickname"
-                    placeholder="molaire_rapide" value={pseudo} onChange={(e) => setPseudo(e.target.value)} />
-                  <span className={`hint ${showP && !pseudoOk ? 'err' : ''}`}>
-                    {showP && !pseudoOk ? '3 à 20 caractères : lettres, chiffres ou _' : "C'est le nom affiché au classement"}
-                  </span>
-                </div>
-              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <label htmlFor="mail" style={{ fontSize: 14, fontWeight: 600 }}>Adresse mail étudiante</label>
                 <input id="mail" type="email" className={`field ${showM && !mailOk ? 'err' : ''}`} autoComplete="email"
@@ -99,6 +92,12 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
                 <span className={`hint ${showM && !mailOk ? 'err' : ''}`}>
                   {showM && !mailOk ? 'Adresse mail invalide' : showM && !isStudent ? `Utilise ton adresse en @${DOMAIN}` : 'Elle reste privée, personne ne la voit'}
                 </span>
+                {signup && mailOk && (
+                  <p style={{ margin: '6px 0 0', fontSize: 14 }}>
+                    Ton pseudo sera <strong style={{ fontFamily: 'var(--mono)', color: 'var(--blue)' }}>{previewPseudo(mail)}</strong>
+                    <span className="hint"> (1re lettre du prénom + 5 lettres du nom)</span>
+                  </p>
+                )}
               </div>
               {signup && (
                 <p className="hint" style={{ margin: 0, lineHeight: 1.5 }}>
@@ -120,7 +119,7 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
           <section className="card sheet" style={{ marginTop: 48, textAlign: 'center', padding: '28px 22px' }}>
             <h1 style={{ margin: '0 0 8px', fontSize: 24, fontWeight: 700 }}>Vérifie ta boîte mail</h1>
             <p style={{ margin: '0 0 18px', fontSize: 15, lineHeight: 1.55, color: '#33475C' }}>
-              On t&apos;a envoyé un mail à <strong style={{ color: 'var(--ink)' }}>{mail}</strong>. Clique sur le lien qu&apos;il contient, ou entre ici le code s&apos;il y en a un.
+              On t&apos;a envoyé un code à <strong style={{ color: 'var(--ink)' }}>{mail}</strong>. Entre-le ici. Tu resteras connecté sur cet appareil.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); verify(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <label htmlFor="code" className="hint">Code reçu par mail</label>
@@ -136,7 +135,7 @@ export default function AuthFlow({ mode }: { mode: 'inscription' | 'connexion' }
           </section>
         )}
         <p className="hint" style={{ marginTop: 28, textAlign: 'center', fontSize: 12 }}>
-          Réservé aux étudiants d&apos;odontologie de la fac. Seul ton pseudo est visible des autres.
+          Réservé aux étudiants d&apos;odontologie de la fac. Les autres ne voient que ton pseudo, et tu peux te retirer du classement.
         </p>
       </div>
     </div>

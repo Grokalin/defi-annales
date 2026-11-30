@@ -19,9 +19,9 @@ correction avec les pièges, classement du jour en temps réel, annales par cour
 
 ## Installation
 
-1. **Supabase** : SQL Editor › coller `supabase/setup_complet.sql`, puis `supabase/migrations/0003_admin.sql`.
+1. **Supabase** : SQL Editor › coller `supabase/setup_complet.sql`, puis `0003_admin.sql` et `0004_pseudo_auto.sql`.
    Activer `pg_cron` (Database › Extensions) puis exécuter `supabase/migrations/0002_cron.sql`.
-2. **Mails** : Authentication › Emails › configurer un SMTP (Brevo, Resend…). Sans SMTP, Supabase
+2. **Mails** : Authentication › Emails › configurer un SMTP (Brevo), puis coller `supabase/email_templates/code_connexion.html` dans les modèles « Magic Link » et « Confirm signup ». Sans SMTP, Supabase
    n'envoie qu'aux membres de l'équipe du projet et très peu de mails par heure.
 3. **Vercel** : importer le dépôt GitHub, renseigner `NEXT_PUBLIC_SUPABASE_URL` et
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase › Project Settings › API), puis déployer.
