@@ -1,7 +1,7 @@
 # Défi Annales
 
-Révision des annales pour les étudiants d'odontologie : défi du jour (20 questions communes à la promo),
-correction avec les pièges, classement du jour en temps réel, annales par cours, backoffice.
+Intranet pair-à-pair des étudiants d'odontologie (DFGSO3) : connexion par code, tableau de bord,
+holy graph des cours de l'UE. Les écrans corriger / évaluer / feedback arrivent dans les prochaines versions.
 
 - Site : Next.js 15, hébergé sur Vercel
 - Base de données, comptes, temps réel : Supabase
@@ -10,8 +10,8 @@ correction avec les pièges, classement du jour en temps réel, annales par cour
 
 | Dossier | Contenu |
 |---|---|
-| `app/` | Pages : accueil, `/defi`, `/cours/[id]`, `/classement`, `/inscription`, `/connexion`, `/admin` |
-| `components/` | Quiz (question → correction), classement en direct, connexion par code |
+| `app/(intra)/` | Pages : accueil `/`, `/connexion`, `/holygraph` (`_maquettes/` : HTML et CSS issus des maquettes) |
+| `components/intra/` | Galaxie 3D, connexion par code, constellation interactive |
 | `supabase/migrations/` | Structure de la base, tâche de nuit, fonctions du backoffice |
 | `supabase/seed/` | Questions importées (annales UE1, QCM d'entraînement) |
 | `scripts/import_questions.py` | Convertit un deck Anki ou un fichier JSON en SQL d'import |
@@ -45,5 +45,5 @@ les valider dans `/admin`.
 ```bash
 cp .env.example .env.local   # puis renseigner les deux clés
 npm install
-npm run dev
+npm run dev                  # INTRA_DEMO=1 npm run dev pour voir les pages sans compte (local seulement)
 ```
