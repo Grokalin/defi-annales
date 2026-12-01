@@ -8,8 +8,6 @@ const OUT_MS = 520;
 
 type Phase = 'idle' | 'out' | 'wait' | 'in';
 
-const STREAKS = Array.from({ length: 40 }, (_, i) => ({ a: i * 9, w: 30 + ((i * 37) % 26), o: [0.35, 0.55, 0.8][i % 3] }));
-
 /** Donne à chaque carte la direction dans laquelle elle part (depuis le centre de la scène). */
 function aim(stage: HTMLElement) {
   const r = stage.getBoundingClientRect();
@@ -29,7 +27,6 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const stage = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [burst, setBurst] = useState(0);
   const target = useRef<string | null>(null);
 
   useEffect(() => { WARP_ROUTES.forEach((r) => router.prefetch(r)); }, [router]);
@@ -41,7 +38,6 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
     aim(stage.current);
     target.current = href;
     window.dispatchEvent(new CustomEvent('warp:go', { detail: href }));
-    setBurst((b) => b + 1);
     setPhase('out');
     window.setTimeout(() => { setPhase('wait'); router.push(href, { scroll: false }); }, OUT_MS);
   }, [phase, path, router]);
@@ -78,9 +74,6 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
     <div ref={stage} className={`ws ${phase}`}>
       <style>{CSS}</style>
       <div className="ws-c">{children}</div>
-      <div className="ws-fx" key={burst} aria-hidden="true" data-on={burst ? '1' : undefined}>
-        {STREAKS.map((s, i) => <i key={i} style={{ transform: `rotate(${s.a}deg)`, width: `${s.w}%`, opacity: s.o }} />)}
-      </div>
     </div>
   );
 }
@@ -88,10 +81,6 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
 const CSS = `
 .ws{position:relative;min-height:640px}
 .ws .hg-scroll{padding:0}
-.ws-fx{position:absolute;left:0;right:0;top:0;height:min(100%,760px);pointer-events:none;opacity:0;z-index:20}
-.ws-fx i{position:absolute;left:50%;top:50%;height:1.5px;transform-origin:0 50%;background:linear-gradient(90deg,transparent,#CFE3F7 70%,#FFFFFF)}
-.ws-fx[data-on]{animation:wsStreak 1.1s ease-out both}
-@keyframes wsStreak{0%{opacity:0;transform:scale(.2)}35%{opacity:1}100%{opacity:0;transform:scale(1.9)}}
 .ws.out .n-card{animation:wsOut .55s cubic-bezier(.6,0,.9,.4) both;animation-delay:calc(var(--i,0) * 35ms)}
 .ws.out .hg-scroll{animation:wsGOut .5s cubic-bezier(.6,0,.9,.4) both}
 .ws.wait .ws-c{opacity:0}

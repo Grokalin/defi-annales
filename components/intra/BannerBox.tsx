@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 const COMPACT_ON = ['/holygraph'];
@@ -7,7 +7,9 @@ const COMPACT_ON = ['/holygraph'];
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
 export default function BannerBox({ html }: { html: string }) {
   const path = usePathname();
-  const [compact, setCompact] = useState(COMPACT_ON.includes(path));
+  // big : bandeau complet ; compact : replié ; open : en train de se redéployer (joue le reflet inverse)
+  const [mode, setMode] = useState<'big' | 'compact' | 'open'>(COMPACT_ON.includes(path) ? 'compact' : 'big');
+  const setCompact = (v: boolean) => setMode((m) => (v ? 'compact' : m === 'compact' ? 'open' : m));
   useEffect(() => { setCompact(COMPACT_ON.includes(path)); }, [path]);
   useEffect(() => {
     // La transition annonce l'écran visé dès le clic : le bandeau se replie en même temps que les cartes partent
@@ -15,10 +17,12 @@ export default function BannerBox({ html }: { html: string }) {
     window.addEventListener('warp:go', onGo);
     return () => window.removeEventListener('warp:go', onGo);
   }, []);
+  // Même élément à chaque rendu : React ne réécrit pas le HTML, donc les transitions CSS peuvent jouer
+  const inner = useMemo(() => <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: html }} />, [html]);
   return (
-    <div className={`bx ${compact ? 'compact' : ''}`} style={{ display: 'contents' }}>
+    <div className={`bx ${mode === 'big' ? '' : mode}`} style={{ display: 'contents' }}>
       <style>{CSS}</style>
-      <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: html }} />
+      {inner}
     </div>
   );
 }
@@ -49,5 +53,13 @@ const CSS = `
 .bx.compact .n-lvlnum{font-size:18px}
 .bx.compact .n-blvt,.bx.compact .n-blvp{font-size:15px!important}
 .bx.compact .n-lvltrack,.bx.compact .n-lvlfill{height:10px}
-@media (prefers-reduced-motion: reduce){.bx *{transition:none!important}}
+/* reflet qui balaie le bandeau quand il se replie ou se déploie */
+.bx .n-banner-n::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(133,183,235,.22) 48%,rgba(207,227,247,.35) 50%,rgba(133,183,235,.22) 52%,transparent 70%);background-size:250% 100%;background-position:120% 0;opacity:0}
+.bx.compact .n-banner-n::after{animation:bxSweepUp .9s cubic-bezier(.5,0,.3,1)}
+.bx.open .n-banner-n::after{animation:bxSweepDown .9s cubic-bezier(.5,0,.3,1)}
+@keyframes bxSweepUp{0%{opacity:1;background-position:120% 0}100%{opacity:1;background-position:-20% 0}}
+@keyframes bxSweepDown{0%{opacity:1;background-position:-20% 0}100%{opacity:1;background-position:120% 0}}
+.bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{transition-delay:0s}
+.bx.open .n-bsub,.bx.open .n-bbadges,.bx.open .n-bstats{transition:max-height .7s cubic-bezier(.65,0,.25,1),opacity .45s ease .3s,margin .7s cubic-bezier(.65,0,.25,1)}
+@media (prefers-reduced-motion: reduce){.bx *{transition:none!important}.bx .n-banner-n::after{display:none}}
 `;
