@@ -1,0 +1,28 @@
+<!-- Modèle « Magic Link » et « Confirm signup » de Supabase (Authentication › Emails › Templates)
+     Sujet conseillé : Ton code d'accès à l'intra : {{ .Token }} -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#06182B;padding:32px 12px">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#0B2540;border:1px solid #17375A;border-radius:8px">
+        <tr>
+          <td style="padding:28px 28px 8px;font-family:Arial,Helvetica,sans-serif;color:#FFFFFF">
+            <p style="margin:0 0 6px;font:bold 11px 'Courier New',monospace;letter-spacing:3px;color:#85B7EB">INTRA · DFGSO3</p>
+            <h1 style="margin:0 0 10px;font-size:22px;line-height:1.25;color:#FFFFFF">Ton code d'accès</h1>
+            <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#CFE3F7">Entre ce code sur la page de connexion. Il est valable une heure, une seule fois.</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 28px">
+            <p style="margin:0;padding:18px 0;text-align:center;background:#06182B;border:1px solid #24486E;border-radius:6px;font:bold 32px 'Courier New',monospace;letter-spacing:10px;color:#FFFFFF">{{ .Token }}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 28px 28px;font-family:Arial,Helvetica,sans-serif">
+            <p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:#9DBDDC">Sur cet appareil, tu peux aussi <a href="{{ .ConfirmationURL }}" style="color:#85B7EB">te connecter en un clic</a>.</p>
+            <p style="margin:0;font-size:12px;line-height:1.5;color:#6F8FB0">Tu n'as rien demandé ? Ignore ce mail, personne ne peut entrer sans ce code.</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>

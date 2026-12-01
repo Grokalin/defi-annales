@@ -7,6 +7,23 @@ import { useMouseVars } from './useMouseVars';
 
 const DOMAIN = 'etu.u-paris.fr';
 
+// Même règle que la base (make_pseudo) : 1re lettre du prénom + 5 lettres du nom. Aperçu seulement.
+function previewPseudo(email: string) {
+  let local = email.trim().toLowerCase().split('@')[0] ?? '';
+  local = local.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/æ/g, 'a').replace(/œ/g, 'o')
+    .replace(/[^a-z0-9.]/g, '').replace(/[0-9]+$/, '');
+  let base: string;
+  if (local.includes('.')) {
+    const [first, ...rest] = local.split('.');
+    base = first.slice(0, 1) + rest.join('').replace(/[^a-z]/g, '').slice(0, 5);
+  } else base = local.replace(/[^a-z]/g, '').slice(0, 6);
+  return base.length >= 3 ? base : base.padEnd(3, 'x');
+}
+
+type AuthErr = { message?: string; status?: number; code?: string } | null;
+const isRateLimit = (e: AuthErr) => !!e && (e.status === 429 || /rate limit|too many/i.test(`${e.code} ${e.message}`));
+const isUnknownUser = (e: AuthErr) => !!e && /signups? not allowed|otp_disabled|user not found|signup_disabled/i.test(`${e.code} ${e.message}`);
+
 export default function IntraLogin() {
   const supabase = createClient();
   const router = useRouter();
@@ -14,27 +31,34 @@ export default function IntraLogin() {
   useMouseVars(root);
   const [mail, setMail] = useState('');
   const [code, setCode] = useState('');
-  const [step, setStep] = useState<'mail' | 'code'>('mail');
+  const [step, setStep] = useState<'mail' | 'new' | 'code'>('mail');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [warp, setWarp] = useState(0);
 
-  async function sendCode(e: React.FormEvent) {
-    e.preventDefault();
+  /** Envoie le code. Par défaut on ne crée jamais de compte : une faute de frappe ne doit pas donner un 2e compte. */
+  async function requestCode(create: boolean) {
     setError('');
     const m = mail.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { setError('Adresse mail invalide.'); return; }
-    if (!m.endsWith(`@${DOMAIN}`)) { setError(`Utilise ton adresse en @${DOMAIN}.`); return; }
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({
       email: m,
-      options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: { shouldCreateUser: create, emailRedirectTo: `${window.location.origin}/auth/callback` },
     });
     setBusy(false);
-    if (error) { setError("Impossible d'envoyer le code. Réessaie dans un instant."); return; }
+    if (error) {
+      if (isRateLimit(error)) { setError('Trop de codes demandés. Attends quelques minutes avant de réessayer.'); return; }
+      if (!create && isUnknownUser(error)) { setStep('new'); return; }
+      setError(create
+        ? `Création impossible. L'intra est réservé aux adresses @${DOMAIN}.`
+        : "Impossible d'envoyer le code. Réessaie dans un instant.");
+      return;
+    }
     setStep('code');
     setWarp((w) => w + 1);
   }
+  const sendCode = (e: React.FormEvent) => { e.preventDefault(); requestCode(false); };
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();
@@ -78,6 +102,16 @@ export default function IntraLogin() {
             {error && <p className="lg-err" role="alert">{error}</p>}
             <button type="submit" className="lg-go" disabled={busy}>{busy ? 'Envoi…' : 'Recevoir mon code'} <span aria-hidden="true">→</span></button>
           </form>
+        ) : step === 'new' ? (
+          <div className="lg-box">
+            <span className="lab-new">PREMIÈRE CONNEXION ?</span>
+            <p className="lg-txt">Aucun compte n&apos;existe avec <b>{mail.trim().toLowerCase()}</b>.</p>
+            <p className="lg-txt">Si c&apos;est bien ton adresse, on crée ton compte. Ton pseudo sera <b className="ps">{previewPseudo(mail)}</b> (ou {previewPseudo(mail)}2 s&apos;il est déjà pris).</p>
+            <p className="lg-txt dim">Tu as déjà un compte ? Vérifie l&apos;adresse : une autre adresse crée un autre compte.</p>
+            {error && <p className="lg-err" role="alert">{error}</p>}
+            <button type="button" className="lg-go" disabled={busy} onClick={() => requestCode(true)}>{busy ? 'Envoi…' : 'Créer mon compte'} <span aria-hidden="true">→</span></button>
+            <div className="lg-row"><button type="button" className="lg-link" onClick={() => { setStep('mail'); setError(''); }}>← changer d&apos;adresse</button></div>
+          </div>
         ) : (
           <form className="lg-box" onSubmit={verify}>
             <span className="lg-lab">CODE ENVOYÉ À {mail.trim().toLowerCase()}</span>
@@ -87,7 +121,7 @@ export default function IntraLogin() {
             <button type="submit" className="lg-go" disabled={busy}>{busy ? 'Entrée…' : 'Entrer'} <span aria-hidden="true">→</span></button>
             <div className="lg-row">
               <button type="button" className="lg-link" onClick={() => { setStep('mail'); setCode(''); setError(''); }}>← changer d&apos;adresse</button>
-              <button type="button" className="lg-link" onClick={(e) => sendCode(e as unknown as React.FormEvent)} disabled={busy}>Renvoyer le code</button>
+              <button type="button" className="lg-link" onClick={() => requestCode(false)} disabled={busy}>Renvoyer le code</button>
             </div>
           </form>
         )}
@@ -163,6 +197,10 @@ html,body{background:#06182B}
 .lg-go:hover{background:#CFE3F7}
 .lg-go:disabled{opacity:.7;cursor:wait}
 .lg-err{margin:0;font-size:13px;color:#F2A3A3}
+.lab-new{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#EF9F27}
+.lg-txt{margin:0;font-size:14px;line-height:1.5;color:#CFE3F7;overflow-wrap:anywhere}
+.lg-txt b{color:#FFFFFF}.lg-txt .ps{font-family:'JetBrains Mono',monospace;color:#85B7EB}
+.lg-txt.dim{font-size:12px;color:#7F9DBB}
 .lg-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .lg-link{background:none;border:none;padding:6px 0;color:#85B7EB;font:600 12px Inter,sans-serif;cursor:pointer}
 .lg-link:hover{color:#CFE3F7}
