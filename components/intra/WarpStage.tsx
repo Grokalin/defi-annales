@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 /** Écrans reliés par la transition « hyperespace » (le bandeau du profil reste en place). */
 const WARP_ROUTES = ['/', '/holygraph'];
-const OUT_MS = 520;
+const OUT_MS = 260;
 
 type Phase = 'idle' | 'out' | 'wait' | 'in';
 
@@ -66,7 +66,7 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (phase !== 'in') return;
-    const t = window.setTimeout(() => setPhase('idle'), 1400);
+    const t = window.setTimeout(() => setPhase('idle'), 700);
     return () => window.clearTimeout(t);
   }, [phase]);
 
@@ -81,14 +81,14 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
 const CSS = `
 .ws{position:relative;min-height:640px}
 .ws .hg-scroll{padding:0}
-.ws.out .n-card{animation:wsOut .55s cubic-bezier(.6,0,.9,.4) both;animation-delay:calc(var(--i,0) * 35ms)}
-.ws.out .hg-scroll{animation:wsGOut .5s cubic-bezier(.6,0,.9,.4) both}
+.ws.out .n-card{animation:wsOut .28s cubic-bezier(.5,0,.9,.5) both;animation-delay:calc(var(--i,0) * 12ms)}
+.ws.out .hg-scroll{animation:wsGOut .26s cubic-bezier(.5,0,.9,.5) both}
 .ws.wait .ws-c{opacity:0}
-.ws.in .n-card{animation:wsIn .75s cubic-bezier(.15,.8,.25,1) both;animation-delay:calc(var(--i,0) * 45ms)}
-.ws.in .hg-scroll{animation:wsGIn .85s cubic-bezier(.15,.8,.25,1) both}
-@keyframes wsOut{to{transform:translate(calc(var(--dx,0) * 760px),calc(var(--dy,0) * 460px)) scale(1.6);opacity:0;filter:blur(10px)}}
-@keyframes wsIn{from{transform:translate(calc(var(--dx,0) * 760px),calc(var(--dy,0) * 460px)) scale(1.6);opacity:0;filter:blur(10px)}}
-@keyframes wsGOut{to{transform:scale(2.4);opacity:0;filter:blur(14px)}}
-@keyframes wsGIn{from{transform:scale(.3);opacity:0;filter:blur(14px)}}
+.ws.in .n-card{animation:wsIn .42s cubic-bezier(.1,.8,.2,1) both;animation-delay:calc(var(--i,0) * 18ms)}
+.ws.in .hg-scroll{animation:wsGIn .45s cubic-bezier(.1,.8,.2,1) both}
+@keyframes wsOut{to{transform:translate(calc(var(--dx,0) * 520px),calc(var(--dy,0) * 320px)) scale(1.35);opacity:0;filter:blur(6px)}}
+@keyframes wsIn{from{transform:translate(calc(var(--dx,0) * 520px),calc(var(--dy,0) * 320px)) scale(1.35);opacity:0;filter:blur(6px)}}
+@keyframes wsGOut{to{transform:scale(1.8);opacity:0;filter:blur(8px)}}
+@keyframes wsGIn{from{transform:scale(.55);opacity:0;filter:blur(8px)}}
 @media (prefers-reduced-motion: reduce){.ws *{animation:none!important}}
 `;

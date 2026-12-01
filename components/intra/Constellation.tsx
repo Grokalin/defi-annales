@@ -48,13 +48,13 @@ const chainParent = Object.fromEntries(CHAINS.map(([a, b]) => [b, a]));
 
 function buildLinks(): Link[] {
   const L: Link[] = [];
-  Object.entries(MODS).forEach(([id, m], i) => L.push({ id: `h_${id}`, x1: HUB.x, y1: HUB.y, x2: m.x, y2: m.y, kind: 'hub', on: true, d: 0.35 + i * 0.06 }));
+  Object.entries(MODS).forEach(([id, m], i) => L.push({ id: `h_${id}`, x1: HUB.x, y1: HUB.y, x2: m.x, y2: m.y, kind: 'hub', on: true, d: 0.12 + i * 0.04 }));
   COURSES.forEach((c, i) => {
     if (chainParent[c.id]) return;
     const m = MODS[c.mod];
-    L.push({ id: `m_${c.id}`, x1: m.x, y1: m.y, x2: c.x, y2: c.y, kind: 'mod', on: c.st !== 'none', d: 0.75 + i * 0.03 });
+    L.push({ id: `m_${c.id}`, x1: m.x, y1: m.y, x2: c.x, y2: c.y, kind: 'mod', on: c.st !== 'none', d: 0.3 + i * 0.015 });
   });
-  CHAINS.forEach(([a, b], i) => L.push({ id: `c_${a}_${b}`, x1: byId[a].x, y1: byId[a].y, x2: byId[b].x, y2: byId[b].y, kind: 'chain', on: true, d: 1.3 + i * 0.15 }));
+  CHAINS.forEach(([a, b], i) => L.push({ id: `c_${a}_${b}`, x1: byId[a].x, y1: byId[a].y, x2: byId[b].x, y2: byId[b].y, kind: 'chain', on: true, d: 0.6 + i * 0.08 }));
   return L;
 }
 function pathOf(id: string) {
@@ -77,7 +77,7 @@ export default function Constellation() {
   const [warp, setWarp] = useState(0);
   const [intro, setIntro] = useState(true);
 
-  useEffect(() => { const t = setTimeout(() => setIntro(false), 3200); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => setIntro(false), 1700); return () => clearTimeout(t); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSel(null); };
     window.addEventListener('keydown', onKey);
@@ -130,7 +130,7 @@ export default function Constellation() {
             </div>
 
             {Object.entries(MODS).map(([id, m], i) => (
-              <div key={id} className={`hg-mod ${litMod === id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.55 + i * 0.06}s` }} aria-hidden="true">
+              <div key={id} className={`hg-mod ${litMod === id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.2 + i * 0.04}s` }} aria-hidden="true">
                 <span className="dia" /><span className="lab">{m.label}</span>
               </div>
             ))}
@@ -141,7 +141,7 @@ export default function Constellation() {
               return (
                 <button key={c.id} type="button"
                   className={`hg-nd ${c.st} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
-                  style={{ left: `${(c.x / W) * 100}%`, top: `${(c.y / H) * 100}%`, ['--d' as string]: `${0.9 + dist / 900}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
+                  style={{ left: `${(c.x / W) * 100}%`, top: `${(c.y / H) * 100}%`, ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); pick(c.id); }}
@@ -268,15 +268,15 @@ const CSS = `
 .hg-hud .lg.ref{background:radial-gradient(circle at 35% 30%,#FFF3C4,#EF9F27 55%,#8A5A0B);box-shadow:0 0 8px rgba(239,159,39,.8)}
 .hg-hud .hint{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.04em;color:#6F8FB0;margin-left:8px}
 /* entrée en scène */
-.intro .hg-hub{animation:hghub 1.1s cubic-bezier(.2,1.4,.4,1) both}
+.intro .hg-hub{animation:hghub .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes hghub{from{opacity:0;transform:translate(-50%,-50%) scale(.2)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-.intro .lk .base{stroke-dasharray:1 2;stroke-dashoffset:1;animation:hgdraw .9s cubic-bezier(.4,0,.2,1) both;animation-delay:var(--d)}
+.intro .lk .base{stroke-dasharray:1 2;stroke-dashoffset:1;animation:hgdraw .45s cubic-bezier(.4,0,.2,1) both;animation-delay:var(--d)}
 @keyframes hgdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .intro .lk .flow{opacity:0!important}
-.intro .hg-mod{animation:hgpop .6s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
-.intro .hg-nd{animation:hgpop .7s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
+.intro .hg-mod{animation:hgpop .4s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
+.intro .hg-nd{animation:hgpop .42s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
 @keyframes hgpop{from{opacity:0;transform:translate(-50%,-50%) scale(.1)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
-.intro .hg-nd .nm,.intro .hg-mod .lab{animation:hgfade .8s ease both;animation-delay:calc(var(--d) + .35s)}
+.intro .hg-nd .nm,.intro .hg-mod .lab{animation:hgfade .4s ease both;animation-delay:calc(var(--d) + .15s)}
 @keyframes hgfade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.hg-view *,.hg-view *::before,.hg-view *::after{animation:none!important;transition:none!important}.hg-tilt,.hg-nebula,.hg-dust{transform:none!important}}
 `;

@@ -27,20 +27,20 @@ export default function BannerBox({ html }: { html: string }) {
   );
 }
 
-const E = 'cubic-bezier(.65,0,.25,1)';
+const E = 'cubic-bezier(.4,0,.2,1)';
 const CSS = `
-.bx .n-banner-n{position:relative;z-index:3;transition:transform .7s ${E}}
-.bx .n-bt{transition:padding .7s ${E},gap .7s ${E}}
-.bx .n-hexwrap{transition:width .7s ${E},height .7s ${E}}
-.bx .n-hex{transition:width .7s ${E},height .7s ${E},font-size .7s ${E}}
-.bx .n-hexdot{transition:all .7s ${E}}
-.bx .n-bpseudo{transition:font-size .7s ${E}}
-.bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{max-height:160px;overflow:hidden;transition:max-height .7s ${E},opacity .35s ease,margin .7s ${E}}
-.bx .n-lvlx{transition:padding .7s ${E},gap .7s ${E}}
-.bx .n-lvlbadge{transition:width .7s ${E},height .7s ${E}}
-.bx .n-lvlnum{transition:font-size .7s ${E}}
-.bx .n-blvt,.bx .n-blvp{transition:font-size .7s ${E}}
-.bx .n-lvltrack,.bx .n-lvlfill{transition:height .7s ${E}}
+.bx .n-banner-n{position:relative;z-index:3;transition:transform .38s ${E}}
+.bx .n-bt{transition:padding .38s ${E},gap .38s ${E}}
+.bx .n-hexwrap{transition:width .38s ${E},height .38s ${E}}
+.bx .n-hex{transition:width .38s ${E},height .38s ${E},font-size .38s ${E}}
+.bx .n-hexdot{transition:all .38s ${E}}
+.bx .n-bpseudo{transition:font-size .38s ${E}}
+.bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{max-height:160px;overflow:hidden;transition:max-height .38s ${E},opacity .2s ease,margin .38s ${E}}
+.bx .n-lvlx{transition:padding .38s ${E},gap .38s ${E}}
+.bx .n-lvlbadge{transition:width .38s ${E},height .38s ${E}}
+.bx .n-lvlnum{transition:font-size .38s ${E}}
+.bx .n-blvt,.bx .n-blvp{transition:font-size .38s ${E}}
+.bx .n-lvltrack,.bx .n-lvlfill{transition:height .38s ${E}}
 .bx.compact .n-bt{padding:14px 22px 0!important;gap:16px!important}
 .bx.compact .n-hexwrap{width:56px;height:56px}
 .bx.compact .n-hex{width:44px;height:44px;font-size:16px}
@@ -53,13 +53,7 @@ const CSS = `
 .bx.compact .n-lvlnum{font-size:18px}
 .bx.compact .n-blvt,.bx.compact .n-blvp{font-size:15px!important}
 .bx.compact .n-lvltrack,.bx.compact .n-lvlfill{height:10px}
-/* reflet qui balaie le bandeau quand il se replie ou se déploie */
-.bx .n-banner-n::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(133,183,235,.22) 48%,rgba(207,227,247,.35) 50%,rgba(133,183,235,.22) 52%,transparent 70%);background-size:250% 100%;background-position:120% 0;opacity:0}
-.bx.compact .n-banner-n::after{animation:bxSweepUp .9s cubic-bezier(.5,0,.3,1)}
-.bx.open .n-banner-n::after{animation:bxSweepDown .9s cubic-bezier(.5,0,.3,1)}
-@keyframes bxSweepUp{0%{opacity:1;background-position:120% 0}100%{opacity:1;background-position:-20% 0}}
-@keyframes bxSweepDown{0%{opacity:1;background-position:-20% 0}100%{opacity:1;background-position:120% 0}}
 .bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{transition-delay:0s}
-.bx.open .n-bsub,.bx.open .n-bbadges,.bx.open .n-bstats{transition:max-height .7s cubic-bezier(.65,0,.25,1),opacity .45s ease .3s,margin .7s cubic-bezier(.65,0,.25,1)}
-@media (prefers-reduced-motion: reduce){.bx *{transition:none!important}.bx .n-banner-n::after{display:none}}
+.bx.open .n-bsub,.bx.open .n-bbadges,.bx.open .n-bstats{transition:max-height .38s cubic-bezier(.65,0,.25,1),opacity .25s ease .15s,margin .38s cubic-bezier(.65,0,.25,1)}
+@media (prefers-reduced-motion: reduce){.bx *{transition:none!important}}
 `;
