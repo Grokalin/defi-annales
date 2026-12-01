@@ -1,0 +1,32 @@
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+
+export type IntraUser = { pseudo: string; name: string; initials: string };
+
+function nameFromEmail(email: string) {
+  const local = (email.split('@')[0] ?? '').replace(/[0-9]+$/, '');
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  return parts.length ? parts.map(cap).join(' ') : local;
+}
+
+/** Étudiant connecté, sinon renvoi vers la connexion de l'intranet. */
+export async function getIntraUser(): Promise<IntraUser> {
+  // Aperçu local uniquement (npm run dev avec INTRA_DEMO=1), jamais en production
+  if (process.env.NODE_ENV !== 'production' && process.env.INTRA_DEMO === '1') return { pseudo: 'mleroy', name: 'Mathieu Leroy', initials: 'ML' };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/intra/connexion');
+  const { data: profile } = await supabase.from('profiles').select('pseudo').eq('id', user.id).single();
+  const name = nameFromEmail(user.email ?? '');
+  const pseudo = (profile?.pseudo as string | undefined) ?? name.toLowerCase().replace(/\s+/g, '');
+  const initials = name.split(' ').map((w) => w.charAt(0)).join('').slice(0, 2).toUpperCase() || pseudo.slice(0, 2).toUpperCase();
+  return { pseudo, name, initials };
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** Remplace les repères de la maquette par les infos de l'étudiant. */
+export function fillUser(html: string, u: IntraUser) {
+  return html.replaceAll('%%PSEUDO%%', esc(u.pseudo)).replaceAll('%%NAME%%', esc(u.name)).replaceAll('%%INI%%', esc(u.initials));
+}
