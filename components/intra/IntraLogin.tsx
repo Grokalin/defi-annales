@@ -44,7 +44,7 @@ export default function IntraLogin() {
     const { error } = await supabase.auth.verifyOtp({ email: mail.trim().toLowerCase(), token: code.trim(), type: 'email' });
     if (error) { setBusy(false); setError('Code incorrect ou expiré.'); return; }
     setWarp((w) => w + 1);
-    setTimeout(() => { router.replace('/intra'); router.refresh(); }, 650);
+    setTimeout(() => { router.replace('/'); router.refresh(); }, 650);
   }
 
   return (

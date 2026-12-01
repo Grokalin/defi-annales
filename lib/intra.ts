@@ -16,7 +16,7 @@ export async function getIntraUser(): Promise<IntraUser> {
   if (process.env.NODE_ENV !== 'production' && process.env.INTRA_DEMO === '1') return { pseudo: 'mleroy', name: 'Mathieu Leroy', initials: 'ML' };
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect('/intra/connexion');
+  if (!user) redirect('/connexion');
   const { data: profile } = await supabase.from('profiles').select('pseudo').eq('id', user.id).single();
   const name = nameFromEmail(user.email ?? '');
   const pseudo = (profile?.pseudo as string | undefined) ?? name.toLowerCase().replace(/\s+/g, '');
