@@ -1,8 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { FEATURES } from '@/lib/features-meta';
 
-type Tab = 'vue' | 'etudiants' | 'signalements' | 'questions' | 'acces';
+type Tab = 'vue' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
 type Overview = { inscrits: number; actifs_24h: number; actifs_7j: number; nouveaux_7j: number; bocal: number; cours: number; signalements_ouverts: number; questions: Record<string, number> };
 type Student = { id: string; pseudo: string; email: string; created_at: string; last_sign_in_at: string | null; is_admin: boolean };
 type Report = { id: number; message: string; status: string; created_at: string; question_id: string; questions: { stem: string; source: string | null } | null };
@@ -10,6 +11,7 @@ type Q = { id: string; course_id: string | null; kind: string; status: string; s
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'vue', label: "Vue d'ensemble" },
+  { id: 'fonctions', label: 'Fonctionnalités' },
   { id: 'etudiants', label: 'Étudiants' },
   { id: 'signalements', label: 'Signalements' },
   { id: 'questions', label: 'Questions' },
@@ -17,11 +19,11 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 const Q_STATUS: Record<string, string> = { brouillon: 'Brouillon', validee: 'Validée', signalee: 'Signalée', archivee: 'Archivée' };
 const MIGRATION_HINT = 'Lance le script supabase/migrations/0005_bocal.sql dans Supabase › SQL Editor pour activer ce panneau.';
-const missingFn = (e: string) => /PGRST202|could not find the function|schema cache|does not exist/i.test(e);
-function ErrBox({ err }: { err: string }) {
+const missingFn = (e: string) => /PGRST20[25]|could not find the (function|table)|schema cache|does not exist/i.test(e);
+function ErrBox({ err, hint }: { err: string; hint?: string }) {
   return (
     <section className="n-card bc-panel">
-      <p className="bc-warn">{missingFn(err) ? MIGRATION_HINT : 'Impossible de charger ces données pour le moment. Recharge la page.'}</p>
+      <p className="bc-warn">{missingFn(err) ? (hint ? MIGRATION_HINT.replace('0005_bocal.sql', hint) : MIGRATION_HINT) : 'Impossible de charger ces données pour le moment. Recharge la page.'}</p>
       <p className="bc-dim">Détail : {err}</p>
     </section>
   );
@@ -71,6 +73,7 @@ export default function Bocal() {
         </nav>
       </header>
       {tab === 'vue' && <Vue ov={ov} err={ovErr} go={setTab} />}
+      {tab === 'fonctions' && <Fonctions />}
       {tab === 'etudiants' && <Etudiants onChange={loadOverview} />}
       {tab === 'signalements' && <Signalements onChange={loadOverview} />}
       {tab === 'questions' && <Questions onChange={loadOverview} />}
@@ -120,6 +123,76 @@ function Vue({ ov, err, go }: { ov: Overview | null; err: string; go: (t: Tab) =
         </section>
       </div>
     </>
+  );
+}
+
+/* ---------------- fonctionnalités ---------------- */
+type FeatRow = { key: string; enabled: boolean; updated_at: string; updated_by: string | null };
+function Fonctions() {
+  const supabase = useMemo(() => createClient(), []);
+  const [rows, setRows] = useState<Record<string, FeatRow> | null>(null);
+  const [who, setWho] = useState<Record<string, string>>({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('features').select('key, enabled, updated_at, updated_by');
+    if (error) { setErr(error.message); return; }
+    const map = Object.fromEntries((data as FeatRow[]).map((r) => [r.key, r]));
+    setRows(map); setErr('');
+    const ids = [...new Set((data as FeatRow[]).map((r) => r.updated_by).filter(Boolean))] as string[];
+    if (ids.length) {
+      const { data: ps } = await supabase.from('profiles').select('id, pseudo').in('id', ids);
+      setWho(Object.fromEntries((ps ?? []).map((p: { id: string; pseudo: string }) => [p.id, p.pseudo])));
+    }
+  }, [supabase]);
+  useEffect(() => { load(); }, [load]);
+
+  async function flip(key: string, on: boolean) {
+    // Couper demande une confirmation ; rallumer est immédiat
+    if (!on && confirm !== key) { setConfirm(key); return; }
+    setConfirm(null); setBusy(key);
+    const { error } = await supabase.rpc('bocal_set_feature', { p_key: key, p_enabled: on });
+    setBusy(null);
+    if (error) setErr(error.message); else load();
+  }
+
+  if (err && !rows) return <ErrBox err={err} hint="0006_features.sql" />;
+  const active = rows ? FEATURES.filter((f) => rows[f.key]?.enabled !== false).length : 0;
+  return (
+    <section className="n-card bc-panel">
+      <div className="bc-row">
+        <h2>Fonctionnalités <span className="bc-dim">· {rows ? `${active} / ${FEATURES.length} actives` : '…'}</span></h2>
+      </div>
+      <p className="bc-dim">Couper une fonctionnalité la retire pour toute la promo : sa carte disparaît de l&apos;accueil, ses pages et ses actions sont bloquées, et ses traitements automatiques s&apos;arrêtent. Rien n&apos;est supprimé : en la rallumant, tout revient comme avant.</p>
+      {err && <p className="bc-warn">{err}</p>}
+      <div className="bc-feats">
+        {FEATURES.map((f) => {
+          const r = rows?.[f.key];
+          const on = r ? r.enabled : true;
+          return (
+            <div key={f.key} className={`bc-feat ${on ? 'on' : 'off'}`}>
+              <div className="txt">
+                <div className="t"><b>{f.label}</b><em className={on ? 'st on' : 'st'}>{on ? 'ACTIVE' : 'COUPÉE'}</em></div>
+                <span>{f.desc}</span>
+                {confirm === f.key
+                  ? <span className="warn">Couper ? {f.off}</span>
+                  : r?.updated_by && <span className="by">Modifiée par {who[r.updated_by] ?? 'le bocal'} · {ago(r.updated_at)}</span>}
+              </div>
+              <div className="ctl">
+                {confirm === f.key && <button type="button" className="bc-mini" onClick={() => setConfirm(null)}>Annuler</button>}
+                <button type="button" role="switch" aria-checked={on} aria-label={`${f.label} : ${on ? 'active' : 'coupée'}`}
+                  className={`bc-switch ${on ? 'on' : ''} ${confirm === f.key ? 'arm' : ''}`} disabled={busy === f.key || !rows}
+                  onClick={() => flip(f.key, !on)}>
+                  <span className="knob" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -403,4 +476,24 @@ const CSS = `
 .bc-detail p.ok{color:#7FD3A8}.bc-detail p b{font-family:'JetBrains Mono',monospace;margin-right:6px}
 .bc-detail em{font-style:normal;font-weight:700}
 .bc-detail .trap{color:#EF9F27}
+.bc-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px}
+.bc-feat{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px;border-radius:8px;background:#10304F;transition:background .3s,opacity .3s}
+.bc-feat.off{background:#0A1E33}
+.bc-feat.off .txt b{color:#9DBDDC}
+.bc-feat .txt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bc-feat .t{display:flex;align-items:center;gap:10px}
+.bc-feat .t b{font-size:15px}
+.bc-feat .txt span{font-size:13px;line-height:1.45;color:#9DBDDC}
+.bc-feat .txt .by{font-size:11px;color:#6F8FB0}
+.bc-feat .txt .warn{color:#EF9F27}
+.bc-feat .st{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;font-style:normal;padding:3px 7px;border-radius:4px;background:#24486E;color:#9DBDDC}
+.bc-feat .st.on{background:rgba(63,207,142,.15);color:#7FD3A8}
+.bc-feat .ctl{display:flex;align-items:center;gap:8px;flex:none}
+.bc-switch{position:relative;width:52px;height:30px;border-radius:15px;border:none;background:#24486E;cursor:pointer;padding:0;transition:background .25s}
+.bc-switch .knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;background:#CFE3F7;transition:transform .25s cubic-bezier(.3,1.4,.5,1),background .25s}
+.bc-switch.on{background:#378ADD}
+.bc-switch.on .knob{transform:translateX(22px);background:#FFFFFF}
+.bc-switch.arm{background:#EF9F27}
+.bc-switch:focus-visible{outline:2px solid #85B7EB;outline-offset:3px}
+.bc-switch:disabled{opacity:.6;cursor:wait}
 `;

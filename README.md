@@ -47,3 +47,14 @@ cp .env.example .env.local   # puis renseigner les deux clés
 npm install
 npm run dev                  # INTRA_DEMO=1 npm run dev pour voir les pages sans compte (local seulement)
 ```
+
+## Fonctionnalités activables (bocal)
+
+Le bocal coupe ou rallume chaque fonctionnalité de l'accueil depuis `/bocal` › Fonctionnalités
+(table `features`, migration `0006_features.sql`). Pour qu'une coupure soit complète :
+
+- page d'une fonctionnalité : appeler `await requireFeature('cle')` (`lib/features.ts`) en tête de page ;
+- fonction SQL d'une fonctionnalité : commencer par
+  `if not public.feature_enabled('cle') then raise exception 'Fonctionnalité en pause'; end if;` ;
+- tâche planifiée : ajouter `where public.feature_enabled('cle')` (déjà fait pour le tirage du défi).
+

@@ -1,0 +1,12 @@
+/** Fonctionnalités de l'intra que le bocal peut couper (une par carte de l'accueil). */
+export const FEATURES = [
+  { key: 'agenda', label: 'Agenda', desc: "Cours, TP et échéances importés de Moodle.", off: "La carte disparaît de l'accueil." },
+  { key: 'evaluations', label: 'Évaluations', desc: 'Corrections à évaluer entre pairs, feedbacks, délai de 24 h.', off: "Met en pause tout le cycle d'évaluation : plus de demandes d'évaluation ni de pénalités de retard." },
+  { key: 'logtime', label: 'Logtime', desc: "Temps passé sur l'intra, semaine par semaine.", off: "Le temps passé n'est plus affiché." },
+  { key: 'projets', label: 'Projets en cours', desc: 'Corrections de QCM en cours et leurs évaluations.', off: 'Plus possible de commencer une nouvelle correction.' },
+  { key: 'defi', label: 'Défi du jour', desc: '20 questions communes chaque jour, classement en direct.', off: 'Arrête aussi le tirage automatique du défi chaque nuit.' },
+  { key: 'expertises', label: 'Expertises', desc: 'QCM validés, points forts et points faibles.', off: 'La toile des points forts disparaît.' },
+] as const;
+
+export type FeatureKey = (typeof FEATURES)[number]['key'];
+
