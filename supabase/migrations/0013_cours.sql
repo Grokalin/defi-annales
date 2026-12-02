@@ -470,14 +470,18 @@ begin
   if not public.is_admin() then raise exception 'Réservé au bocal'; end if;
   select course_id into v_course from public.ue_items where id = p_item;
   if v_course is null then raise exception 'Relie d''abord ce cours à une banque de questions dans le constructeur'; end if;
-  for r in select distinct coalesce(nullif(exam_session, ''), 'Sans année') y from public.questions
+  for r in select distinct coalesce(nullif(exam_session, ''), 'Sans année') raw,
+                  -- 2023-24 → 2023-2024, comme les années créées à la main
+                  case when exam_session ~ '^\d{4}-\d{2}$' then left(exam_session, 4) || '-' || left(exam_session, 2) || right(exam_session, 2)
+                       else coalesce(nullif(exam_session, ''), 'Sans année') end y
+           from public.questions
            where course_id = v_course and kind = 'annale' and item_id is null loop
     select id into v_ann from public.cours_annales where item_id = p_item and year = r.y;
     if v_ann is null then
       insert into public.cours_annales (item_id, year, published) values (p_item, r.y, false) returning id into v_ann;
     end if;
     update public.questions set item_id = p_item, annale_id = v_ann
-     where course_id = v_course and kind = 'annale' and item_id is null and coalesce(nullif(exam_session, ''), 'Sans année') = r.y;
+     where course_id = v_course and kind = 'annale' and item_id is null and coalesce(nullif(exam_session, ''), 'Sans année') = r.raw;
     get diagnostics v_m = row_count; v_n := v_n + v_m;
   end loop;
   update public.questions set item_id = p_item where course_id = v_course and kind = 'entrainement' and item_id is null;
