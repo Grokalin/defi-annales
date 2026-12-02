@@ -41,8 +41,10 @@ export default function Starfield({ constellations = false, speed = 1, count = 1
     const mouse = { x: 0, y: 0 };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = cv.clientWidth; h = cv.clientHeight;
+      // tient compte du zoom de l'interface pour garder des étoiles nettes
+      const z = w ? cv.getBoundingClientRect().width / w : 1;
+      const dpr = Math.min((window.devicePixelRatio || 1) * (z || 1), 2.5);
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };

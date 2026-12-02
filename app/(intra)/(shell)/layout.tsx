@@ -14,8 +14,9 @@ export default async function ShellLayout({ children }: { children: React.ReactN
   return (
     <>
       <style>{SHELL_CSS}</style>
-      <div className="n-scope">
-        <div className="n-root-n" style={{ minHeight: '100dvh', background: '#06182B', fontFamily: 'Inter, system-ui, sans-serif', color: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
+      <style>{ZOOM_CSS}</style>
+      <div className="n-scope n-zoom">
+        <div className="n-root-n" style={{ minHeight: 'calc(100dvh / var(--z, 1))', background: '#06182B', fontFamily: 'Inter, system-ui, sans-serif', color: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: fillUser(SHELL_TOP, user) }} />
           <div className="n-shell">
             <Rail items={RAIL.filter((r) => r.label !== 'Ma banque')} isAdmin={user.isAdmin} />
@@ -30,3 +31,11 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     </>
   );
 }
+
+/* Interface agrandie (comme un zoom navigateur à 125 %) quand l'écran est assez large pour l'accueillir.
+   Les unités d'écran (dvh, vh) sont divisées par --z pour que la page tienne toujours dans la fenêtre. */
+const ZOOM_CSS = `
+.n-zoom{zoom:var(--z,1)}
+@media (min-width:1280px){.n-zoom{--z:1.12}}
+@media (min-width:1600px){.n-zoom{--z:1.25}}
+`;

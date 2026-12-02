@@ -579,7 +579,7 @@ const CSS = `
 .hgl-state.mod{background:rgba(239,159,39,.15);color:#EF9F27}
 .hgl-state.draft{background:#17375A;color:#9DBDDC}
 .ued-grid{display:grid;grid-template-columns:280px minmax(0,1fr) 330px;gap:14px;align-items:start}
-.ued-tree,.ued-insp{padding:16px!important;gap:10px!important;max-height:calc(100dvh - 230px);min-height:560px;overflow:auto;position:sticky;top:16px}
+.ued-tree,.ued-insp{padding:16px!important;gap:10px!important;max-height:calc(100dvh / var(--z,1) - 230px);min-height:560px;overflow:auto;position:sticky;top:16px}
 .ued-stage{padding:16px!important;gap:10px!important;min-height:560px}
 .ued-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#6F8FB0}
 .ued-link{all:unset;cursor:pointer;font:600 12px Inter,sans-serif;letter-spacing:0;color:#85B7EB}
@@ -612,7 +612,7 @@ const CSS = `
 .ued-addsub:hover{border-color:#85B7EB;color:#FFFFFF}
 .ued-tip{margin:4px 0 0;font-size:11px;line-height:1.5;color:#557599}
 .ued-canvas{flex:1;min-height:480px;border-radius:10px;background:radial-gradient(ellipse at center,#0E2B4A 0%,#06182B 72%);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.ued-canvas svg{max-height:68vh}
+.ued-canvas svg{max-height:calc(68vh / var(--z,1))}
 .ued-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#9DBDDC}
 .ued-legend span{display:flex;align-items:center;gap:6px}
 .ued-legend .chain{display:inline-block;width:18px;height:2px;background:#FFFFFF;position:relative}
@@ -653,5 +653,5 @@ const CSS = `
 .ued-danger{margin-top:10px;padding-top:14px;border-top:1px solid #17375A;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .ued-confirm{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:8px;background:rgba(239,159,39,.08);border:1px solid rgba(239,159,39,.35)}
 .ued-confirm p{margin:0;font-size:13px;line-height:1.45;color:#EF9F27}
-@media (max-width:1180px){.ued-grid{grid-template-columns:1fr}.ued-tree,.ued-insp{position:static;max-height:none;min-height:0}}
+@media (max-width:1279px){.ued-grid{grid-template-columns:1fr}.ued-tree,.ued-insp{position:static;max-height:none;min-height:0}}
 `;
