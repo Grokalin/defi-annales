@@ -1,14 +1,16 @@
 import { CARDS } from '../_maquettes/accueil';
 import ActivityCard from '@/components/intra/ActivityCard';
 import LogtimeCard from '@/components/intra/LogtimeCard';
-import { getFeatures } from '@/lib/features';
+import { getHomeLayout } from '@/lib/features';
 
 export const dynamic = 'force-dynamic';
 
+const HTML = Object.fromEntries(CARDS.map((c) => [c.key, c.html]));
+
 export default async function Home() {
-  const features = await getFeatures();
-  const cards = CARDS.filter((c) => features[c.key as keyof typeof features] !== false);
-  if (!cards.length && !features.activite) {
+  const { enabled, order } = await getHomeLayout();
+  const keys = order.filter((k) => enabled[k]);
+  if (!keys.length) {
     return (
       <section className="n-card" style={{ padding: 28, alignItems: 'flex-start' }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>L&apos;accueil est au calme</h2>
@@ -16,12 +18,14 @@ export default async function Home() {
       </section>
     );
   }
+  // cartes dans l'ordre choisi par le bocal
   return (
     <div className="n-grid">
-      {features.activite && <ActivityCard />}
-      {cards.map((c) => (c.key === 'logtime'
-        ? <LogtimeCard key={c.key} />
-        : <div key={c.key} style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: c.html }} />))}
+      {keys.map((k) => {
+        if (k === 'activite') return <ActivityCard key={k} />;
+        if (k === 'logtime') return <LogtimeCard key={k} />;
+        return HTML[k] ? <div key={k} style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: HTML[k] }} /> : null;
+      })}
     </div>
   );
 }

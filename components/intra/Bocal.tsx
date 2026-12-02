@@ -128,21 +128,29 @@ function Vue({ ov, err, go }: { ov: Overview | null; err: string; go: (t: Tab) =
 }
 
 /* ---------------- fonctionnalités ---------------- */
-type FeatRow = { key: string; enabled: boolean; updated_at: string; updated_by: string | null };
+type FeatRow = { key: string; enabled: boolean; position?: number | null; updated_at: string; updated_by: string | null };
+const DEFAULT_ORDER = FEATURES.map((f) => f.key as string);
 function Fonctions() {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<Record<string, FeatRow> | null>(null);
+  const [order, setOrder] = useState<string[]>(DEFAULT_ORDER);
   const [who, setWho] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
+  const [canOrder, setCanOrder] = useState(true);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('features').select('key, enabled, updated_at, updated_by');
-    if (error) { setErr(error.message); return; }
-    const map = Object.fromEntries((data as FeatRow[]).map((r) => [r.key, r]));
-    setRows(map); setErr('');
-    const ids = [...new Set((data as FeatRow[]).map((r) => r.updated_by).filter(Boolean))] as string[];
+    let res = await supabase.from('features').select('key, enabled, position, updated_at, updated_by');
+    if (res.error) { setCanOrder(false); res = await supabase.from('features').select('key, enabled, updated_at, updated_by') as typeof res; }
+    if (res.error) { setErr(res.error.message); return; }
+    const data = (res.data ?? []) as FeatRow[];
+    setRows(Object.fromEntries(data.map((r) => [r.key, r]))); setErr('');
+    const pos = Object.fromEntries(data.map((r) => [r.key, r.position ?? 99]));
+    setOrder([...DEFAULT_ORDER].sort((x, y) => (pos[x] ?? 99) - (pos[y] ?? 99) || DEFAULT_ORDER.indexOf(x) - DEFAULT_ORDER.indexOf(y)));
+    const ids = [...new Set(data.map((r) => r.updated_by).filter(Boolean))] as string[];
     if (ids.length) {
       const { data: ps } = await supabase.from('profiles').select('id, pseudo').in('id', ids);
       setWho(Object.fromEntries((ps ?? []).map((p: { id: string; pseudo: string }) => [p.id, p.pseudo])));
@@ -159,41 +167,88 @@ function Fonctions() {
     if (error) setErr(error.message); else load();
   }
 
+  async function saveOrder(next: string[]) {
+    setOrder(next);
+    const { error } = await supabase.rpc('bocal_set_feature_order', { p_keys: next });
+    if (error) { setErr(error.message); return; }
+    setSaved('Ordre enregistré : l’accueil de la promo est à jour.');
+    window.setTimeout(() => setSaved(''), 2500);
+  }
+  const move = (key: string, delta: number) => {
+    const i = order.indexOf(key), j = i + delta;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order]; [next[i], next[j]] = [next[j], next[i]];
+    saveOrder(next);
+  };
+  const dragOver = (e: React.DragEvent, over: string) => {
+    e.preventDefault();
+    if (!drag || drag === over) return;
+    const next = order.filter((k) => k !== drag);
+    next.splice(next.indexOf(over) + (order.indexOf(drag) < order.indexOf(over) ? 1 : 0), 0, drag);
+    setOrder(next);
+  };
+
   if (err && !rows) return <ErrBox err={err} hint="0006_features.sql" />;
-  const active = rows ? FEATURES.filter((f) => rows[f.key]?.enabled !== false).length : 0;
+  const isOn = (k: string) => rows?.[k]?.enabled !== false;
+  const active = order.filter(isOn).length;
+  const meta = (k: string) => FEATURES.find((f) => f.key === k)!;
+
   return (
-    <section className="n-card bc-panel">
-      <div className="bc-row">
-        <h2>Fonctionnalités <span className="bc-dim">· {rows ? `${active} / ${FEATURES.length} actives` : '…'}</span></h2>
-      </div>
-      <p className="bc-dim">Couper une fonctionnalité la retire pour toute la promo : sa carte disparaît de l&apos;accueil, ses pages et ses actions sont bloquées, et ses traitements automatiques s&apos;arrêtent. Rien n&apos;est supprimé : en la rallumant, tout revient comme avant.</p>
-      {err && <p className="bc-warn">{err}</p>}
-      <div className="bc-feats">
-        {FEATURES.map((f) => {
-          const r = rows?.[f.key];
-          const on = r ? r.enabled : true;
-          return (
-            <div key={f.key} className={`bc-feat ${on ? 'on' : 'off'}`}>
-              <div className="txt">
-                <div className="t"><b>{f.label}</b><em className={on ? 'st on' : 'st'}>{on ? 'ACTIVE' : 'COUPÉE'}</em></div>
-                <span>{f.desc}</span>
-                {confirm === f.key
-                  ? <span className="warn">Couper ? {f.off}</span>
-                  : r?.updated_by && <span className="by">Modifiée par {who[r.updated_by] ?? 'le bocal'} · {ago(r.updated_at)}</span>}
-              </div>
-              <div className="ctl">
-                {confirm === f.key && <button type="button" className="bc-mini" onClick={() => setConfirm(null)}>Annuler</button>}
-                <button type="button" role="switch" aria-checked={on} aria-label={`${f.label} : ${on ? 'active' : 'coupée'}`}
-                  className={`bc-switch ${on ? 'on' : ''} ${confirm === f.key ? 'arm' : ''}`} disabled={busy === f.key || !rows}
-                  onClick={() => flip(f.key, !on)}>
-                  <span className="knob" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+    <div className="bc-two bc-two-wide">
+      <section className="n-card bc-panel">
+        <div className="bc-row">
+          <h2>Fonctionnalités <span className="bc-dim">· {rows ? `${active} / ${FEATURES.length} actives` : '…'}</span></h2>
+        </div>
+        <p className="bc-dim">Couper une fonctionnalité la retire pour toute la promo : sa carte disparaît, ses pages et ses actions sont bloquées, ses traitements automatiques s&apos;arrêtent. Rien n&apos;est supprimé. {canOrder ? 'Glisse les lignes (ou utilise les flèches) pour choisir l’ordre des cartes sur l’accueil.' : 'Lance la migration 0010_fil_ordre.sql pour pouvoir choisir l’ordre des cartes.'}</p>
+        {err && <p className="bc-warn">{err}</p>}
+        {saved && <p className="bc-ok" role="status">{saved}</p>}
+        <ol className="bc-order">
+          {order.map((k, i) => {
+            const f = meta(k), r = rows?.[k], on = isOn(k);
+            return (
+              <li key={k} className={`bc-feat ${on ? 'on' : 'off'} ${drag === k ? 'drag' : ''}`}
+                draggable={canOrder} onDragStart={() => setDrag(k)} onDragOver={(e) => dragOver(e, k)}
+                onDragEnd={() => { if (drag) saveOrder(order); setDrag(null); }}>
+                {canOrder && <span className="grip" aria-hidden="true">⋮⋮</span>}
+                <span className="num">{i + 1}</span>
+                <div className="txt">
+                  <div className="t"><b>{f.label}</b><em className={on ? 'st on' : 'st'}>{on ? 'ACTIVE' : 'COUPÉE'}</em></div>
+                  <span>{f.desc}</span>
+                  {confirm === k
+                    ? <span className="warn">Couper ? {f.off}</span>
+                    : r?.updated_by && <span className="by">Modifiée par {who[r.updated_by] ?? 'le bocal'} · {ago(r.updated_at)}</span>}
+                </div>
+                <div className="ctl">
+                  {canOrder && (
+                    <span className="arrows">
+                      <button type="button" className="bc-arrow" onClick={() => move(k, -1)} disabled={i === 0} aria-label={`Monter ${f.label}`}>↑</button>
+                      <button type="button" className="bc-arrow" onClick={() => move(k, 1)} disabled={i === order.length - 1} aria-label={`Descendre ${f.label}`}>↓</button>
+                    </span>
+                  )}
+                  {confirm === k && <button type="button" className="bc-mini" onClick={() => setConfirm(null)}>Annuler</button>}
+                  <button type="button" role="switch" aria-checked={on} aria-label={`${f.label} : ${on ? 'active' : 'coupée'}`}
+                    className={`bc-switch ${on ? 'on' : ''} ${confirm === k ? 'arm' : ''}`} disabled={busy === k || !rows}
+                    onClick={() => flip(k, !on)}>
+                    <span className="knob" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <section className="n-card bc-panel">
+        <h2>Aperçu de l&apos;accueil</h2>
+        <p className="bc-dim">Ce que voit la promo, dans cet ordre (les fonctionnalités coupées n&apos;apparaissent pas).</p>
+        <div className="bc-mini-home">
+          <div className="banner">Bandeau du profil</div>
+          <div className="grid">
+            {order.filter(isOn).map((k, i) => <div key={k} className="tile"><span>{i + 1}</span>{meta(k).label}</div>)}
+            {!active && <div className="tile empty">Accueil vide</div>}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -481,8 +536,24 @@ const CSS = `
 .bc-detail p.ok{color:#7FD3A8}.bc-detail p b{font-family:'JetBrains Mono',monospace;margin-right:6px}
 .bc-detail em{font-style:normal;font-weight:700}
 .bc-detail .trap{color:#EF9F27}
-.bc-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px}
-.bc-feat{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px;border-radius:8px;background:#10304F;transition:background .3s,opacity .3s}
+.bc-two-wide{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
+@media (max-width:1100px){.bc-two-wide{grid-template-columns:1fr}}
+.bc-order{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.bc-feat .grip{color:#4F6F90;font-size:14px;letter-spacing:-3px;cursor:grab;user-select:none;flex:none}
+.bc-feat .num{flex:none;width:24px;height:24px;border-radius:12px;background:#06182B;color:#85B7EB;font:700 11px 'JetBrains Mono',monospace;display:flex;align-items:center;justify-content:center}
+.bc-feat.drag{opacity:.55;box-shadow:0 0 0 2px #85B7EB}
+.bc-feat .txt{flex:1}
+.bc-feat .arrows{display:flex;flex-direction:column;gap:2px}
+.bc-arrow{width:26px;height:20px;border-radius:4px;border:1px solid #24486E;background:transparent;color:#CFE3F7;font-size:11px;line-height:1;cursor:pointer;padding:0}
+.bc-arrow:hover:not(:disabled){border-color:#85B7EB;color:#FFFFFF}
+.bc-arrow:disabled{opacity:.3;cursor:default}
+.bc-mini-home{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:8px;background:#06182B}
+.bc-mini-home .banner{padding:14px;border-radius:6px;background:#10304F;font-size:11px;color:#6F8FB0;text-align:center}
+.bc-mini-home .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bc-mini-home .tile{min-height:64px;padding:10px;border-radius:6px;background:#17375A;font-size:12px;font-weight:600;color:#CFE3F7;display:flex;flex-direction:column;gap:4px;transition:background .3s}
+.bc-mini-home .tile span{font:700 10px 'JetBrains Mono',monospace;color:#85B7EB}
+.bc-mini-home .tile.empty{grid-column:1 / -1;color:#6F8FB0;align-items:center;justify-content:center}
+.bc-feat{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px;border-radius:8px;background:#10304F;transition:background .3s,opacity .3s}
 .bc-feat.off{background:#0A1E33}
 .bc-feat.off .txt b{color:#9DBDDC}
 .bc-feat .txt{display:flex;flex-direction:column;gap:4px;min-width:0}

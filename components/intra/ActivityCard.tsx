@@ -31,7 +31,7 @@ export default function ActivityCard() {
   const [events, setEvents] = useState<Ev[]>([]);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [live, setLive] = useState<Live | null>(null);
-  const [me, setMe] = useState<{ id: string; show: boolean } | null>(null);
+  const [me, setMe] = useState<{ id: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [err, setErr] = useState(false);
 
@@ -49,10 +49,7 @@ export default function ActivityCard() {
       if (error) { setErr(true); return; }
       setEvents((data ?? []) as Ev[]);
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: p } = await supabase.from('profiles').select('show_in_feed').eq('id', user.id).single();
-        if (alive) setMe({ id: user.id, show: p?.show_in_feed !== false });
-      }
+      if (user && alive) setMe({ id: user.id });
     })();
     loadLive();
 
@@ -73,14 +70,6 @@ export default function ActivityCard() {
     const t = window.setInterval(() => { setNow(Date.now()); loadLive(); }, 30_000);
     return () => { alive = false; supabase.removeChannel(ch); window.clearInterval(t); };
   }, [supabase, loadLive]);
-
-  async function toggleMe() {
-    if (!me) return;
-    const show = !me.show;
-    setMe({ ...me, show });
-    await supabase.rpc('set_show_in_feed', { p_show: show });
-    if (!show) setEvents((list) => list.filter((e) => e.user_id !== me.id));
-  }
 
   const shown = events.filter((e) => KINDS[e.kind]);
 
@@ -114,11 +103,6 @@ export default function ActivityCard() {
         {!shown.length && !err && <li className="ac-empty">Le fil se remplit dès que la promo se met au travail.</li>}
         {err && <li className="ac-empty warn">Fil indisponible : lance la migration 0009_activite.sql dans Supabase.</li>}
       </ul>
-      {me && (
-        <button type="button" className="ac-me" onClick={toggleMe}>
-          {me.show ? 'Me masquer du fil' : 'Réapparaître dans le fil'}
-        </button>
-      )}
     </section>
   );
 }
@@ -146,7 +130,5 @@ const CSS = `
 .ac-t{font:600 11px 'JetBrains Mono',monospace;color:#6F8FB0;white-space:nowrap}
 .ac-empty{padding:14px;border-radius:8px;background:#10304F;font-size:13px;color:#9DBDDC}
 .ac-empty.warn{color:#EF9F27}
-.ac-me{align-self:flex-start;background:none;border:none;padding:2px 0;color:#6F8FB0;font:600 11px Inter,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.ac-me:hover{color:#CFE3F7}
 @media (prefers-reduced-motion: reduce){.ac-ev,.ac-ev.new{animation:none}.ac-live i{animation:none}}
 `;
