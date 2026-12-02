@@ -33,8 +33,8 @@ export default function Rail({ items, isAdmin = false }: { items: Item[]; isAdmi
         );
       })}
       {isAdmin && (
-        <a href="/bocal" aria-label="Bocal" title="Bocal · pilotage de l'intra" aria-current={path === '/bocal' ? 'page' : undefined}
-          style={{ position: 'relative', transition: 'background .3s, box-shadow .3s', ...(path === '/bocal' ? { ...ON, boxShadow: 'inset 3px 0 0 #EF9F27' } : {}) }}>
+        <a href="/bocal" aria-label="Bocal" title="Bocal · pilotage de l'intra" aria-current={path.startsWith('/bocal') ? 'page' : undefined}
+          style={{ position: 'relative', transition: 'background .3s, box-shadow .3s', ...(path.startsWith('/bocal') ? { ...ON, boxShadow: 'inset 3px 0 0 #EF9F27' } : {}) }}>
           <span style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: BOCAL_SVG }} />
           <span aria-hidden="true" style={{ position: 'absolute', top: 9, right: 9, width: 7, height: 7, borderRadius: 4, background: '#EF9F27', boxShadow: '0 0 6px #EF9F27' }} />
         </a>

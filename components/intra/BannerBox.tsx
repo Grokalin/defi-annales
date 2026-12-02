@@ -3,17 +3,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 const COMPACT_ON = ['/holygraph', '/bocal'];
+const isCompact = (p: string) => COMPACT_ON.some((r) => p === r || p.startsWith(`${r}/`));
 
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
 export default function BannerBox({ html }: { html: string }) {
   const path = usePathname();
   // big : bandeau complet ; compact : replié ; open : en train de se redéployer (joue le reflet inverse)
-  const [mode, setMode] = useState<'big' | 'compact' | 'open'>(COMPACT_ON.includes(path) ? 'compact' : 'big');
+  const [mode, setMode] = useState<'big' | 'compact' | 'open'>(isCompact(path) ? 'compact' : 'big');
   const setCompact = (v: boolean) => setMode((m) => (v ? 'compact' : m === 'compact' ? 'open' : m));
-  useEffect(() => { setCompact(COMPACT_ON.includes(path)); }, [path]);
+  useEffect(() => { setCompact(isCompact(path)); }, [path]);
   useEffect(() => {
     // La transition annonce l'écran visé dès le clic : le bandeau se replie en même temps que les cartes partent
-    const onGo = (e: Event) => setCompact(COMPACT_ON.includes((e as CustomEvent<string>).detail));
+    const onGo = (e: Event) => setCompact(isCompact((e as CustomEvent<string>).detail));
     window.addEventListener('warp:go', onGo);
     return () => window.removeEventListener('warp:go', onGo);
   }, []);

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { FEATURES } from '@/lib/features-meta';
 import { fmt } from './LogtimeCard';
+import HGList from './bocal/HGList';
 
-type Tab = 'vue' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
+type Tab = 'vue' | 'hg' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
 type Overview = { inscrits: number; actifs_24h: number; actifs_7j: number; nouveaux_7j: number; bocal: number; cours: number; signalements_ouverts: number; questions: Record<string, number> };
 type Student = { id: string; pseudo: string; email: string; created_at: string; last_sign_in_at: string | null; is_admin: boolean };
 type Report = { id: number; message: string; status: string; created_at: string; question_id: string; questions: { stem: string; source: string | null } | null };
@@ -12,6 +13,7 @@ type Q = { id: string; course_id: string | null; kind: string; status: string; s
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'vue', label: "Vue d'ensemble" },
+  { id: 'hg', label: 'Holy graphs' },
   { id: 'fonctions', label: 'Fonctionnalités' },
   { id: 'etudiants', label: 'Étudiants' },
   { id: 'signalements', label: 'Signalements' },
@@ -21,7 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
 const Q_STATUS: Record<string, string> = { brouillon: 'Brouillon', validee: 'Validée', signalee: 'Signalée', archivee: 'Archivée' };
 const MIGRATION_HINT = 'Lance le script supabase/migrations/0005_bocal.sql dans Supabase › SQL Editor pour activer ce panneau.';
 const missingFn = (e: string) => /PGRST20[25]|could not find the (function|table)|schema cache|does not exist/i.test(e);
-function ErrBox({ err, hint }: { err: string; hint?: string }) {
+export function ErrBox({ err, hint }: { err: string; hint?: string }) {
   return (
     <section className="n-card bc-panel">
       <p className="bc-warn">{missingFn(err) ? (hint ? MIGRATION_HINT.replace('0005_bocal.sql', hint) : MIGRATION_HINT) : 'Impossible de charger ces données pour le moment. Recharge la page.'}</p>
@@ -43,9 +45,9 @@ function ago(iso: string | null) {
 }
 const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export default function Bocal() {
+export default function Bocal({ initialTab }: { initialTab?: string }) {
   const supabase = useMemo(() => createClient(), []);
-  const [tab, setTab] = useState<Tab>('vue');
+  const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab) ? (initialTab as Tab) : 'vue');
   const [ov, setOv] = useState<Overview | null>(null);
   const [ovErr, setOvErr] = useState('');
 
@@ -74,6 +76,7 @@ export default function Bocal() {
         </nav>
       </header>
       {tab === 'vue' && <Vue ov={ov} err={ovErr} go={setTab} />}
+      {tab === 'hg' && <HGList />}
       {tab === 'fonctions' && <Fonctions />}
       {tab === 'etudiants' && <Etudiants onChange={loadOverview} />}
       {tab === 'signalements' && <Signalements onChange={loadOverview} />}
@@ -469,7 +472,7 @@ function Acces() {
   );
 }
 
-const CSS = `
+export const CSS = `
 .bc{display:flex;flex-direction:column;gap:20px;color:#FFFFFF;font-family:Inter,system-ui,sans-serif}
 .bc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
 .bc-head h1{margin:6px 0 4px;font-size:26px;font-weight:700;letter-spacing:-.02em}

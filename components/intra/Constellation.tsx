@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import { useMouseVars } from './useMouseVars';
+import { TYPE_LABEL, type Graph, type ItemType } from '@/lib/hg-layout';
 
 /* ---------- données de démonstration (UE1) ---------- */
 type Status = 'none' | 'app' | 'cor' | 'ref';
@@ -42,7 +43,7 @@ const COURSES: Course[] = [
 const CHAINS: [string, string][] = [['adeno', 'cell'], ['cell', 'infg'], ['ed1', 'ed2']];
 const ST_LABEL: Record<Status, string> = { none: 'Pas commencé', app: 'Apprenant', cor: 'Correcteur', ref: 'Référent' };
 
-type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number };
+type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; color?: string };
 const byId = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 const chainParent = Object.fromEntries(CHAINS.map(([a, b]) => [b, a]));
 
@@ -66,12 +67,37 @@ function pathOf(id: string) {
   return out;
 }
 
+/* ---------- modèle commun : démonstration ou UE publiée par le bocal ---------- */
+type CNode = Course & { type: ItemType; color?: string; teacher?: string | null };
+type CMod = { id: string; label: string; x: number; y: number; color?: string };
+type Model = { code: string; title: string; pct: number; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
+export type ConstellationData = { code: string; title: string; graph: Graph };
+
+function demoModel(): Model {
+  const nodes = COURSES.map((c) => ({ ...c, type: 'cm' as ItemType }));
+  return {
+    code: 'UE1', title: 'Le patient', pct: 28, hub: HUB,
+    mods: Object.entries(MODS).map(([id, m]) => ({ id, label: m.label, x: m.x, y: m.y })),
+    nodes, links: buildLinks(), byId: Object.fromEntries(nodes.map((n) => [n.id, n])), path: pathOf,
+  };
+}
+function graphModel(d: ConstellationData): Model {
+  const g = d.graph;
+  const nodes: CNode[] = g.nodes.map((n) => ({ id: n.id, name: n.name, mod: n.mod, x: n.x, y: n.y, st: 'none' as Status, pct: 0, tot: 0, type: n.type, color: n.color, teacher: n.teacher }));
+  const links: Link[] = g.links.map((l, i) => ({ ...l, on: l.kind === 'hub', d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 }));
+  return {
+    code: d.code, title: d.title, pct: 0, hub: g.hub, mods: g.mods, nodes, links,
+    byId: Object.fromEntries(nodes.map((n) => [n.id, n])), path: (id) => new Set(g.paths[id] ?? []),
+  };
+}
+
 const DUST = Array.from({ length: 26 }, (_, i) => ({ x: (i * 397) % 100, y: (i * 233 + 17) % 100, s: 1 + ((i * 7) % 3), d: (i * 1.37) % 9 }));
 
-export default function Constellation() {
+export default function Constellation({ data }: { data?: ConstellationData }) {
   const view = useRef<HTMLDivElement>(null);
   useMouseVars(view, 0.05);
-  const links = useMemo(buildLinks, []);
+  const model = useMemo(() => (data ? graphModel(data) : demoModel()), [data]);
+  const { links, byId, hub: HUBP } = model;
   const [hover, setHover] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [warp, setWarp] = useState(0);
@@ -85,9 +111,9 @@ export default function Constellation() {
   }, []);
 
   const focus = sel ?? hover;
-  const lit = useMemo(() => (focus ? pathOf(focus) : new Set<string>()), [focus]);
-  const litMod = focus ? byId[focus].mod : null;
-  const cur = sel ? byId[sel] : null;
+  const lit = useMemo(() => (focus && byId[focus] ? model.path(focus) : new Set<string>()), [focus, model, byId]);
+  const litMod = focus && byId[focus] ? byId[focus].mod : null;
+  const cur = sel ? byId[sel] ?? null : null;
 
   const pick = (id: string) => {
     if (sel === id) return;
@@ -110,37 +136,37 @@ export default function Constellation() {
         <div className="hg-tilt">
           <div className="hg-world" style={worldStyle} onClick={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
             <svg className="hg-orbits" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-              <g className="r1"><ellipse cx={HUB.x} cy={HUB.y} rx="590" ry="400" fill="none" stroke="#13355A" strokeDasharray="2 8" /></g>
-              <g className="r2"><ellipse cx={HUB.x} cy={HUB.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" /><circle cx={HUB.x + 290} cy={HUB.y} r="3" fill="#378ADD" /></g>
+              <g className="r1"><ellipse cx={HUBP.x} cy={HUBP.y} rx="590" ry="400" fill="none" stroke="#13355A" strokeDasharray="2 8" /></g>
+              <g className="r2"><ellipse cx={HUBP.x} cy={HUBP.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" /><circle cx={HUBP.x + 290} cy={HUBP.y} r="3" fill="#378ADD" /></g>
             </svg>
             <svg className="hg-links" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
               <defs><marker id="hg-arw" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFFFFF" /></marker></defs>
               {links.map((l) => (
-                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s` }}>
+                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
                   <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} markerEnd={l.kind === 'chain' ? 'url(#hg-arw)' : undefined} />
                   <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />
                 </g>
               ))}
             </svg>
 
-            <div className="hg-hub" style={{ left: `${(HUB.x / W) * 100}%`, top: `${(HUB.y / H) * 100}%` }} aria-hidden="true">
+            <div className="hg-hub" style={{ left: `${(HUBP.x / W) * 100}%`, top: `${(HUBP.y / H) * 100}%` }} aria-hidden="true">
               <svg className="ring" viewBox="0 0 150 150"><circle cx="75" cy="75" r="72" fill="none" stroke="#378ADD" strokeWidth="1.5" strokeDasharray="3 7" /><circle cx="75" cy="3" r="4" fill="#85B7EB" /></svg>
               <svg className="prog" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#17375A" strokeWidth="5" /><circle cx="75" cy="75" r="62" fill="none" stroke="#85B7EB" strokeWidth="5" strokeLinecap="round" strokeDasharray="109 390" transform="rotate(-90 75 75)" /></svg>
-              <span className="k">UE1</span><span className="n">Le patient</span><span className="p">28 % maîtrisé</span>
+              <span className="k">{model.code}</span><span className="n">{model.title}</span><span className="p">{model.pct} % maîtrisé</span>
             </div>
 
-            {Object.entries(MODS).map(([id, m], i) => (
-              <div key={id} className={`hg-mod ${litMod === id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.2 + i * 0.04}s` }} aria-hidden="true">
+            {model.mods.map((m, i) => (
+              <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
                 <span className="dia" /><span className="lab">{m.label}</span>
               </div>
             ))}
 
-            {COURSES.map((c) => {
-              const dist = Math.hypot(c.x - HUB.x, c.y - HUB.y);
-              const tip = ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
+            {model.nodes.map((c) => {
+              const dist = Math.hypot(c.x - HUBP.x, c.y - HUBP.y);
+              const tip = data ? `${TYPE_LABEL[c.type]}${c.teacher ? ` · ${c.teacher}` : ''}` : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
               return (
                 <button key={c.id} type="button"
-                  className={`hg-nd ${c.st} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
+                  className={`hg-nd ${c.st} t-${c.type} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
                   style={{ left: `${(c.x / W) * 100}%`, top: `${(c.y / H) * 100}%`, ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
@@ -162,13 +188,14 @@ export default function Constellation() {
         {cur && (
           <aside className="hg-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Revenir à la constellation">×</button>
-            <span className="mod">{MODS[cur.mod].label.toUpperCase()}</span>
+            <span className="mod">{(model.mods.find((m) => m.id === cur.mod)?.label ?? '').toUpperCase()}{data ? ` · ${TYPE_LABEL[cur.type].toUpperCase()}` : ''}</span>
             <h2>{cur.name}</h2>
             <div className="row">
               <span className="ring" style={{ ['--p' as string]: cur.pct }}><b>{cur.pct}<small>%</small></b></span>
               <div className="meta">
                 <span className={`chip ${cur.st}`}>{ST_LABEL[cur.st]}</span>
-                <span>{Math.round((cur.pct * cur.tot) / 100)} / {cur.tot} questions maîtrisées</span>
+                {cur.tot > 0 && <span>{Math.round((cur.pct * cur.tot) / 100)} / {cur.tot} questions maîtrisées</span>}
+                {cur.teacher && <span>{cur.teacher}</span>}
                 <span className="hint">Correcteur à 70 %</span>
               </div>
             </div>
@@ -225,6 +252,12 @@ const CSS = `
 @keyframes hgglowb{50%{box-shadow:0 0 36px rgba(133,183,235,1)}}
 @keyframes hgglowg{50%{box-shadow:0 0 38px rgba(239,159,39,1)}}
 @keyframes hgfloat{0%,100%{translate:0 0}50%{translate:0 -3px}}
+.hg-nd.t-tp .orb{border-radius:7px}
+.hg-nd.t-ed .orb{border-radius:3px;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);width:34px;height:34px}
+.hg-nd.t-el .orb{background:#06182B!important;box-shadow:inset 0 0 0 4px #85B7EB,0 0 14px rgba(55,138,221,.55)!important}
+.lk.hub .base{stroke:var(--c,#24609A)}
+.hg-mod .dia{border-color:var(--c,#378ADD)!important}
+.hg-view .hg-mod .lab{color:var(--c,#6F8FB0)}
 .hg-nd .pr{position:absolute;width:44px;height:44px;border-radius:22px;background:conic-gradient(#85B7EB calc(var(--p) * 1%),rgba(133,183,235,.14) 0);-webkit-mask:radial-gradient(circle,transparent 18px,#000 19px);mask:radial-gradient(circle,transparent 18px,#000 19px);transition:transform .35s}
 .hg-nd .nm{position:absolute;top:46px;left:50%;transform:translateX(-50%);font-size:11.5px;font-weight:600;white-space:nowrap;color:#CFE3F7;text-shadow:0 0 4px #06182B,0 0 8px #06182B,0 0 12px #06182B;transition:color .25s}
 .hg-nd.none .nm{color:#7F9DBB}
