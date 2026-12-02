@@ -157,7 +157,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
             {model.mods.map((m, i) => (
               <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
-                <span className="dia" /><span className="lab">{m.label}</span>
+                <span className="dia" />
               </div>
             ))}
 

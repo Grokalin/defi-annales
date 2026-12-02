@@ -78,7 +78,7 @@ export default function HGPreview({ graph, code, title, selected, onSelect, onSe
           {interactive && <circle cx={m.x} cy={m.y} r={18} fill="transparent" />}
           {dragging === m.id && <circle cx={m.x} cy={m.y} r={20} fill="none" stroke={m.color} strokeOpacity={0.6} strokeDasharray="3 4" />}
           <rect x={m.x - 7} y={m.y - 7} width={14} height={14} transform={`rotate(45 ${m.x} ${m.y})`} fill="#06182B" stroke={m.color} strokeWidth={2.2} />
-          {labels && <text x={m.x} y={m.y + 26} textAnchor="middle" fill={m.color} style={{ font: "700 11px 'JetBrains Mono', monospace", letterSpacing: '.08em' }}>{m.label.toUpperCase()}</text>}
+          <title>{m.label}</title>
         </g>
       ))}
       {graph.nodes.map((n) => {
