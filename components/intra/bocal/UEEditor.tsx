@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { layoutGraph, SUBJECT_COLORS, TYPE_LABEL, type ItemType } from '@/lib/hg-layout';
+import { layoutGraph, PRESETS, SUBJECT_COLORS, TYPE_LABEL, type ItemType, type Layout, type Pt } from '@/lib/hg-layout';
 import { descendants, fileSize, MIGRATION_UE, safeName, treeOrder, type ItemRow, type ResourceRow, type SubjectRow, type UERow } from '@/lib/ue';
 import { CSS as BOCAL_CSS, ErrBox } from '../Bocal';
-import HGPreview from './HGPreview';
+import HGPreview, { type DragPhase } from './HGPreview';
 
 type Sel = { kind: 'item' | 'subject'; id: string } | null;
 type Course = { id: string; name: string; ue: string };
@@ -32,6 +32,10 @@ export default function UEEditor({ id }: { id: string }) {
   const timers = useRef<Record<string, Queued>>({});
   const drag = useRef<{ kind: 'item' | 'subject'; id: string } | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const history = useRef<Layout[]>([]);
+  const [, setHist] = useState(0);
+  const dragBase = useRef<{ mod: Pt; nodes: Record<string, Pt> } | null>(null);
+  const undoRef = useRef<() => void>(() => {});
 
   /* ---------- chargement ---------- */
   const refreshUe = useCallback(async () => {
@@ -43,7 +47,7 @@ export default function UEEditor({ id }: { id: string }) {
   useEffect(() => {
     (async () => {
       const [u, s, i, c] = await Promise.all([
-        supabase.from('ues').select('id,code,title,subtitle,status,position,pending,published_at').eq('id', id).maybeSingle(),
+        supabase.from('ues').select('*').eq('id', id).maybeSingle(),
         supabase.from('ue_subjects').select('id,ue_id,name,color,position').eq('ue_id', id).order('position'),
         supabase.from('ue_items').select('id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id').eq('ue_id', id).order('position'),
         supabase.from('courses').select('id,name,ue').order('ue').order('sort'),
@@ -94,7 +98,12 @@ export default function UEEditor({ id }: { id: string }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) setSel(null); };
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+      if (typing) return;
+      if (e.key === 'Escape') setSel(null);
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undoRef.current(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -278,7 +287,45 @@ export default function UEEditor({ id }: { id: string }) {
   };
 
   /* ---------- rendu ---------- */
-  const graph = useMemo(() => layoutGraph(subjects, items.filter((i) => i.visible)), [subjects, items]);
+  const layout: Layout = ue?.layout ?? {};
+  const graph = useMemo(() => layoutGraph(subjects, items.filter((i) => i.visible), ue?.layout ?? {}), [subjects, items, ue?.layout]);
+
+  /* ---------- disposition du graphe ---------- */
+  const commitLayout = (next: Layout) => {
+    history.current = [...history.current.slice(-39), layout];
+    setHist((n) => n + 1);
+    patchUe({ layout: next }, 300);
+  };
+  const undo = () => {
+    const prev = history.current.pop();
+    if (!prev) return;
+    setHist((n) => n + 1);
+    patchUe({ layout: prev }, 300);
+  };
+  undoRef.current = undo;
+  const onDrag = (kind: 'node' | 'mod', did: string, x: number, y: number, phase: DragPhase) => {
+    if (phase === 'start') {
+      history.current = [...history.current.slice(-39), layout];
+      setHist((n) => n + 1);
+      if (kind === 'mod') {
+        const m = graph.mods.find((g) => g.id === did);
+        dragBase.current = m ? { mod: { x: m.x, y: m.y }, nodes: Object.fromEntries(graph.nodes.filter((n) => n.mod === did).map((n) => [n.id, { x: n.x, y: n.y }])) } : null;
+        setSel({ kind: 'subject', id: did });
+      } else setSel({ kind: 'item', id: did });
+      return;
+    }
+    const pos = { ...(layout.pos ?? {}) };
+    const R = (v: number) => Math.round(v);
+    if (kind === 'node') pos[did] = { x: R(x), y: R(y) };
+    else if (dragBase.current) {
+      const b = dragBase.current, dx = x - b.mod.x, dy = y - b.mod.y;
+      pos[did] = { x: R(x), y: R(y) };
+      for (const [nid, p] of Object.entries(b.nodes)) pos[nid] = { x: R(p.x + dx), y: R(p.y + dy) };
+    }
+    const next = { ...layout, pos };
+    if (phase === 'move') setUe((u) => (u ? { ...u, layout: next } : u));
+    else patchUe({ layout: next }, 300);
+  };
   if (err) {
     if (err === 'introuvable') return <div className="bc"><style>{BOCAL_CSS}</style><section className="n-card bc-panel"><p className="bc-warn">Cette UE n&apos;existe plus.</p><a className="bc-mini" href="/bocal?onglet=hg">← Retour aux holy graphs</a></section></div>;
     return <div className="bc"><style>{BOCAL_CSS}</style><ErrBox err={err} hint={MIGRATION_UE} /></div>;
@@ -317,7 +364,7 @@ export default function UEEditor({ id }: { id: string }) {
           <button type="button" className="bc-btn" onClick={publish} disabled={!canPublish || publishing}>{publishing ? 'Publication…' : ue.status === 'draft' ? 'Publier' : 'Publier les modifications'}</button>
         </div>
       </header>
-      {saveErr && <p className="bc-warn ued-err">{/PGRST|schema cache|does not exist/i.test(saveErr) ? `Lance ${MIGRATION_UE} dans Supabase › SQL Editor. ` : ''}Détail : {saveErr} <button type="button" className="bc-mini" onClick={() => setSaveErr('')}>OK</button></p>}
+      {saveErr && <p className="bc-warn ued-err">{/layout/i.test(saveErr) ? 'Lance 0012_ue_layout.sql dans Supabase › SQL Editor pour enregistrer la disposition. ' : /PGRST|schema cache|does not exist/i.test(saveErr) ? `Lance ${MIGRATION_UE} dans Supabase › SQL Editor. ` : ''}Détail : {saveErr} <button type="button" className="bc-mini" onClick={() => setSaveErr('')}>OK</button></p>}
       {flash && <div className="ued-flash" role="status">{flash}</div>}
 
       <div className="ued-grid">
@@ -373,12 +420,26 @@ export default function UEEditor({ id }: { id: string }) {
         {/* ---- graphe ---- */}
         <section className="n-card ued-stage" aria-label="Aperçu du holy graph">
           <div className="ued-h"><span>APERÇU EN DIRECT</span><span className="bc-dim">{items.length - hidden} élément{items.length - hidden > 1 ? 's' : ''} visible{items.length - hidden > 1 ? 's' : ''}{hidden ? ` · ${hidden} masqué${hidden > 1 ? 's' : ''}` : ''}</span></div>
+          <div className="ued-lay">
+            <div className="ued-seg" role="radiogroup" aria-label="Disposition du graphe">
+              {PRESETS.map((p) => {
+                const on = (layout.preset ?? 'rosace') === p.id;
+                return <button key={p.id} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} title={p.hint} onClick={() => commitLayout({ preset: p.id, seed: 0, pos: {} })}>{p.label}</button>;
+              })}
+            </div>
+            <button type="button" className="bc-mini" title="Une autre version de cette disposition" onClick={() => commitLayout({ ...layout, seed: 1 + Math.floor(Math.random() * 1e9), pos: {} })}>⟳ Varier</button>
+            <span className="sp" />
+            {Object.keys(layout.pos ?? {}).length > 0 && <button type="button" className="bc-mini" title="Revenir à la disposition générée" onClick={() => commitLayout({ ...layout, pos: {} })}>Replacer automatiquement</button>}
+            <button type="button" className="bc-mini" disabled={!history.current.length} onClick={undo} title="Annuler (Ctrl+Z)">↶ Annuler</button>
+          </div>
           <div className="ued-canvas">
-            {subjects.length ? <HGPreview graph={graph} code={ue.code} title={ue.title} selected={selItem?.id ?? null} onSelect={(nid) => setSel({ kind: 'item', id: nid })} /> : <p className="bc-dim">Le graphe apparaîtra ici dès la première matière.</p>}
+            {subjects.length ? <HGPreview graph={graph} code={ue.code} title={ue.title} selected={selItem?.id ?? null}
+              onSelect={(nid) => setSel({ kind: 'item', id: nid })} onSelectMod={(sid) => setSel({ kind: 'subject', id: sid })} onDrag={onDrag} /> : <p className="bc-dim">Le graphe apparaîtra ici dès la première matière.</p>}
           </div>
           <div className="ued-legend">
             {TYPES.map((t) => <span key={t}><i className={`shape t-${t}`} style={{ ['--c' as string]: '#85B7EB' }} />{TYPE_LABEL[t]}</span>)}
             <span><i className="chain" />Suite de cours</span>
+            <span className="tip">Glisse un astre pour le placer, ou le losange d&apos;une matière pour déplacer toute sa branche.</span>
           </div>
         </section>
 
@@ -615,6 +676,13 @@ const CSS = `
 .ued-canvas svg{max-height:calc(68vh / var(--z,1))}
 .ued-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#9DBDDC}
 .ued-legend span{display:flex;align-items:center;gap:6px}
+.ued-legend .tip{margin-left:auto;color:#6F8FB0}
+.ued-lay{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ued-lay .sp{flex:1}
+.ued-seg{display:inline-flex;padding:3px;border-radius:999px;border:1px solid #24486E;gap:2px}
+.ued-seg button{min-height:30px;padding:0 14px;border-radius:999px;border:none;background:transparent;color:#CFE3F7;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+.ued-seg button:hover{color:#FFFFFF;background:#10304F}
+.ued-seg button.on{background:#FFFFFF;color:#0B2540}
 .ued-legend .chain{display:inline-block;width:18px;height:2px;background:#FFFFFF;position:relative}
 .ued-legend .chain:after{content:'';position:absolute;right:-2px;top:-3px;border:4px solid transparent;border-left-color:#FFFFFF;border-right:0}
 .ued-form{display:flex;flex-direction:column;gap:12px}

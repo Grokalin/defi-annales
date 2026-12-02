@@ -19,7 +19,7 @@ export default function HGList() {
 
   const load = useCallback(async () => {
     const [u, s, i] = await Promise.all([
-      supabase.from('ues').select('id,code,title,subtitle,status,position,pending,published_at').order('position').order('code'),
+      supabase.from('ues').select('*').order('position').order('code'),
       supabase.from('ue_subjects').select('id,ue_id,name,color,position').order('position'),
       supabase.from('ue_items').select('id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id').order('position'),
     ]);
@@ -56,7 +56,7 @@ export default function HGList() {
           const subs = subjects.filter((s) => s.ue_id === u.id);
           const its = items.filter((i) => i.ue_id === u.id);
           const vis = its.filter((i) => i.visible);
-          const g = layoutGraph(subs, vis);
+          const g = layoutGraph(subs, vis, u.layout ?? {});
           const count = (t: string) => its.filter((i) => i.type === t).length;
           const parts = [['cm', 'cours'], ['tp', 'TP'], ['ed', 'ED'], ['el', 'e-learning']].map(([t, l]) => (count(t) ? `${count(t)} ${l}` : '')).filter(Boolean);
           const state = u.status === 'published'

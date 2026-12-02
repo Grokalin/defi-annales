@@ -1,13 +1,14 @@
-import { layoutGraph, type Graph, type Item, type ItemType, type Subject } from './hg-layout';
+import { layoutGraph, type Graph, type Item, type ItemType, type Layout, type Subject } from './hg-layout';
 
 /* Lignes des tables du constructeur d'UE (migration 0011). */
-export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null };
+export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null; layout: Layout | null };
 export type SubjectRow = { id: string; ue_id: string; name: string; color: string; position: number };
 export type ItemRow = { id: string; ue_id: string; subject_id: string; type: ItemType; title: string; teacher: string | null; description: string | null; parent_id: string | null; position: number; visible: boolean; course_id: string | null };
 export type ResourceRow = { id: string; item_id: string; kind: 'pdf' | 'video' | 'link'; title: string; url: string | null; storage_path: string | null; size_bytes: number | null; position: number };
 
 /** Copie publiée d'une UE, telle que la renvoient published_ues() et bocal_preview_ue(). */
 export type Snapshot = {
+  layout?: Layout | null;
   subjects: Subject[];
   items: (Item & { description?: string | null; course_id?: string | null; resources?: { kind: string; title: string; url: string | null; storage_path: string | null }[] })[];
 };
@@ -19,7 +20,7 @@ export const MIGRATION_UE = '0011_ue.sql';
 export function snapshotGraph(s: Snapshot | null | undefined): Graph {
   const subjects = s?.subjects ?? [];
   const items = (s?.items ?? []).filter((i) => subjects.some((m) => m.id === i.subject_id));
-  return layoutGraph(subjects, items);
+  return layoutGraph(subjects, items, s?.layout ?? {});
 }
 
 /** Les éléments d'une matière, dans l'ordre de l'arbre (parent puis ses suites). */
