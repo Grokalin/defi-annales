@@ -1,5 +1,6 @@
 /** Fonctionnalités de l'intra que le bocal peut couper (une par carte de l'accueil). */
 export const FEATURES = [
+  { key: 'activite', label: 'Activité de la promo', desc: 'Fil en direct : qui se met au travail, caps d’heures, séries de jours, nouveaux inscrits.', off: "Arrête l'enregistrement des activités et retire le fil de l'accueil." },
   { key: 'agenda', label: 'Agenda', desc: "Cours, TP et échéances importés de Moodle.", off: "La carte disparaît de l'accueil." },
   { key: 'evaluations', label: 'Évaluations', desc: 'Corrections à évaluer entre pairs, feedbacks, délai de 24 h.', off: "Met en pause tout le cycle d'évaluation : plus de demandes d'évaluation ni de pénalités de retard." },
   { key: 'logtime', label: 'Logtime', desc: "Temps passé sur l'intra, semaine par semaine.", off: "Le temps passé n'est plus affiché." },
