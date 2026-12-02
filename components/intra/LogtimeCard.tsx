@@ -96,7 +96,6 @@ export default function LogtimeCard() {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#85B7EB" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
           Logtime
         </h2>
-        <span className="lt-range">{range}</span>
       </div>
       <div className="lt-top">
         <div><b className="lt-big">{fmt(week)}</b><span className="lt-sub">cette semaine</span></div>
@@ -125,9 +124,6 @@ export default function LogtimeCard() {
             <b>{h.future ? 'à venir' : val(h) ? fmt(val(h)) : 'pas connecté'}</b>
           </div>
         )}
-      </div>
-      <div className="lt-legend" aria-hidden="true">
-        <span>moins</span>{[0, 1, 2, 3, 4, 5].map((l) => <i key={l} className={`lt-c l${l}`} />)}<span>plus</span>
       </div>
       {err && <p className="lt-err">Logtime indisponible : lance la migration 0007_logtime.sql dans Supabase.</p>}
     </section>
