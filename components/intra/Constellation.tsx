@@ -151,7 +151,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
             <div className="hg-hub" style={{ left: `${(HUBP.x / W) * 100}%`, top: `${(HUBP.y / H) * 100}%` }} aria-hidden="true">
               <svg className="ring" viewBox="0 0 150 150"><circle cx="75" cy="75" r="72" fill="none" stroke="#378ADD" strokeWidth="1.5" strokeDasharray="3 7" /><circle cx="75" cy="3" r="4" fill="#85B7EB" /></svg>
-              <svg className="prog" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#17375A" strokeWidth="5" /><circle cx="75" cy="75" r="62" fill="none" stroke="#85B7EB" strokeWidth="5" strokeLinecap="round" strokeDasharray="109 390" transform="rotate(-90 75 75)" /></svg>
+              <svg className="prog" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#17375A" strokeWidth="5" />{model.pct > 0 && <circle cx="75" cy="75" r="62" fill="none" stroke="#85B7EB" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(Math.min(100, model.pct) / 100) * 389.6} 389.6`} transform="rotate(-90 75 75)" style={{ transition: 'stroke-dasharray .8s ease' }} />}</svg>
               <span className="k">{model.code}</span><span className="n">{model.title}</span><span className="p">{model.pct} % maîtrisé</span>
             </div>
 
