@@ -1,0 +1,348 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { TYPE_LABEL, type ItemType } from '@/lib/hg-layout';
+import { BLOCKS, DEFAULT_BLOCKS, STAR_LABEL, fmtDuration, type Block, type BlockKey, type Mastery, type Star } from '@/lib/cours';
+import { fileSize } from '@/lib/ue';
+import { STAR_CSS } from './stars';
+
+type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
+type Ranking = { top: Rank[]; me: Rank | null; count: number };
+type Page = {
+  item: { id: string; title: string; type: ItemType; teacher: string | null; description: string | null; subject: string; color: string; ue_id: string; ue_code: string; ue_title: string };
+  settings: { blocks: Block[]; session_size: number; xp_annale: number; xp_qcm: number; bright: number; master: number; fade_days: number; welcome: string | null };
+  resources: { id: string; kind: 'pdf' | 'video' | 'link'; title: string; url: string | null; storage_path: string | null; size: number | null }[];
+  annales: { id: string; year: string; label: string; total: number; seen: number; best: number | null }[];
+  errors: number; due: number; counts: { annale: number; qcm: number };
+  themes: { theme: string; total: number; mastered: number }[];
+  tombe: { theme: string; n: number }[];
+  mastery: Mastery; xp_here: number; seconds_here: number; live: number; opened: number; ranking: Ranking;
+};
+const STARS: Star[] = ['none', 'app', 'bri', 'gold'];
+const SIDE: BlockKey[] = ['revoir', 'tombe', 'classement'];
+
+/** Page d'un cours côté étudiant : l'astre, les annales, l'entraînement, les ressources, la révision et le classement. */
+export default function CoursPage({ itemId }: { itemId: string }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [p, setP] = useState<Page | null>(null);
+  const [err, setErr] = useState('');
+  const [scope, setScope] = useState<'semaine' | 'tout'>('semaine');
+  const [ranking, setRanking] = useState<Ranking | null>(null);
+  const [reader, setReader] = useState<{ title: string; url: string } | null>(null);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
+    if (error) { setErr(error.message); return; }
+    setP(data as Page); setRanking((data as Page).ranking); setErr('');
+  }, [supabase, itemId]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!p) return;
+    supabase.rpc('cours_ranking', { p_item: itemId, p_scope: scope }).then(({ data, error }) => { if (!error) setRanking(data as Ranking); });
+  }, [scope, supabase, itemId, p]);
+
+  const openRes = async (r: Page['resources'][number]) => {
+    if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
+    if (!r.storage_path) return;
+    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
+    if (error) { setErr(error.message); return; }
+    if (r.kind === 'pdf') setReader({ title: r.title, url: data.signedUrl }); else window.open(data.signedUrl, '_blank', 'noopener');
+  };
+
+  if (err) {
+    const migr = /PGRST|schema cache|does not exist|could not find/i.test(err);
+    return (
+      <section className="n-card" style={{ padding: 24, gap: 10 }}>
+        <style>{CSS}</style>
+        <p className="cp-warn">{migr ? 'La page des cours arrive : le bocal doit encore lancer la migration 0013_cours.sql.' : /indisponible/i.test(err) ? "Ce cours n'est pas encore publié." : 'Impossible de charger ce cours. Recharge la page.'}</p>
+        <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>
+      </section>
+    );
+  }
+  if (!p) return <section className="n-card" style={{ padding: 24 }}><p style={{ margin: 0, color: '#9DBDDC' }}>Ouverture du cours…</p></section>;
+
+  const m = p.mastery;
+  const blocks = [...(p.settings.blocks?.length ? p.settings.blocks : DEFAULT_BLOCKS), ...DEFAULT_BLOCKS.filter((d) => !(p.settings.blocks ?? []).some((b) => b.key === d.key))].filter((b) => b.on && BLOCKS[b.key]);
+  const main = blocks.filter((b) => !SIDE.includes(b.key));
+  const side = blocks.filter((b) => SIDE.includes(b.key));
+  const nextAt = m.state === 'app' ? m.bright : m.state === 'bri' ? m.master : null;
+  const hasAnn = p.counts.annale > 0, hasQcm = p.counts.qcm > 0;
+  const go = (q: string) => `/cours/${itemId}/session?${q}`;
+  const primary = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
+    : hasAnn ? { href: go('mode=express'), label: m.state === 'none' ? 'Commencer · 10 annales' : 'Session express' }
+    : hasQcm ? { href: go('mode=qcm'), label: 'Commencer les QCM' } : null;
+
+  const blockView = (k: BlockKey) => {
+    if (k === 'annales') return (
+      <section key={k} className="n-card cp-card cp-ann">
+        <div className="cp-ch"><div><span className="k gold">ANNALES</span><h2>Les vraies questions des années précédentes</h2><p>Les questions tombées aux partiels, classées par année. Ce sont elles qui rapportent le plus.</p></div>{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
+        {!hasAnn ? <p className="cp-dim">Les annales de ce cours arrivent bientôt.</p> : (
+          <>
+            <div className="cp-modes">
+              <a href={go('mode=express')} className="cp-mode pri"><b>Session express</b><span>{p.settings.session_size} questions tirées des annales</span></a>
+              <a href={p.annales[0] ? go(`mode=annale&annale=${p.annales[0].id}`) : '#'} className="cp-mode"><b>Annale complète</b><span>Toute une année, dans l&apos;ordre du sujet</span></a>
+              <a href={p.errors ? go('mode=erreurs') : undefined} aria-disabled={!p.errors} className={`cp-mode ${p.errors ? '' : 'off'}`}><b>Mes erreurs{p.errors ? ` · ${p.errors}` : ''}</b><span>{p.errors ? 'Les annales que tu as ratées' : 'Aucune pour l’instant'}</span></a>
+            </div>
+            <ul className="cp-al">
+              {p.annales.filter((a) => a.total > 0).map((a) => {
+                const pct = a.total ? Math.round((a.seen / a.total) * 100) : 0;
+                const done = a.seen >= a.total;
+                return (
+                  <li key={a.id} className={done ? 'done' : ''}>
+                    <span className="yr"><b>{a.year}</b><span>{a.label} · {a.total} questions</span></span>
+                    <span className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Avancement ${a.year}`}><span style={{ width: `${pct}%` }} /></span>
+                    <span className="cnt">{a.seen}/{a.total}</span>
+                    <span className={`best ${a.best != null && done ? 'gold' : ''}`}>{a.best != null ? `${done ? '★ ' : ''}${a.best} %` : <i>Jamais jouée</i>}</span>
+                    <a href={go(`mode=annale&annale=${a.id}`)} className={`cp-btn sm ${a.seen && !done ? 'pri' : ''}`}>{done ? 'Rejouer' : a.seen ? 'Continuer' : 'Jouer'}</a>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
+    );
+    if (k === 'qcm') return (
+      <section key={k} className="n-card cp-card">
+        <div className="cp-ch"><div><span className="k">ENTRAÎNEMENT</span><h2>QCM d&apos;entraînement</h2><p>Des questions écrites pour ce cours, par thème. Idéal avant de s&apos;attaquer aux annales.</p></div>{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
+        {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce cours.</p> : (
+          <div className="cp-th">
+            {p.themes.map((t) => (
+              <a key={t.theme} href={go(`mode=qcm&theme=${encodeURIComponent(t.theme)}`)} className="cp-tc">
+                <b>{t.theme}</b><span>{t.total} QCM</span><span className="mini"><span style={{ width: `${Math.round((t.mastered / Math.max(1, t.total)) * 100)}%` }} /></span>
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+    if (k === 'ressources') return (
+      <section key={k} className="n-card cp-card">
+        <div className="cp-ch"><div><span className="k">RESSOURCES</span><h2>Le cours</h2></div></div>
+        {!p.resources.length ? <p className="cp-dim">Le diaporama de ce cours n&apos;a pas encore été déposé.</p> : (
+          <div className="cp-res">
+            {p.resources.map((r) => r.kind === 'pdf' ? (
+              <button key={r.id} type="button" className="cp-doc" onClick={() => openRes(r)}>
+                <span className="thumb" aria-hidden="true"><i /><i /><i /><em>PDF</em></span>
+                <span><b>{r.title}</b><span>{r.size ? fileSize(r.size) : 'PDF'}</span></span>
+                <span className="cp-btn sm">Lire ici</span>
+              </button>
+            ) : (
+              <button key={r.id} type="button" className="cp-link" onClick={() => openRes(r)}>
+                <span className={`rk ${r.kind}`}>{r.kind === 'video' ? 'VIDÉO' : 'LIEN'}</span><b>{r.title}</b><span>↗</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+    if (k === 'revoir') return (
+      <section key={k} className={`n-card cp-card ${p.due ? 'cp-due' : ''}`}>
+        <span className="k">À REVOIR AUJOURD&apos;HUI</span>
+        {p.due ? (
+          <>
+            <div className="cp-drow"><b>{p.due}</b><span>question{p.due > 1 ? 's' : ''} dont tu risques d&apos;oublier la réponse</span></div>
+            <a href={go('mode=revoir')} className="cp-btn pri">Réviser maintenant</a>
+          </>
+        ) : <p className="cp-dim">{m.seen ? 'Rien à revoir aujourd’hui : reviens demain, tes questions ratées t’attendront.' : 'Les questions que tu rates reviendront ici, au bon moment pour ne pas les oublier.'}</p>}
+      </section>
+    );
+    if (k === 'tombe') return p.tombe.length ? (
+      <section key={k} className="n-card cp-card">
+        <span className="k gold">CE QUI TOMBE</span>
+        <p className="cp-dim small">Les thèmes les plus présents dans les annales de ce cours.</p>
+        <ul className="cp-falls">{p.tombe.map((t) => <li key={t.theme}><span>{t.theme}</span><span className="fb"><span style={{ width: `${(t.n / p.tombe[0].n) * 100}%` }} /></span><b>{t.n}×</b></li>)}</ul>
+      </section>
+    ) : null;
+    if (k === 'classement') return (
+      <section key={k} className="n-card cp-card">
+        <div className="cp-rh"><span className="k">CLASSEMENT DU COURS</span>
+          <span className="cp-seg" role="tablist" aria-label="Période">
+            <button type="button" role="tab" aria-selected={scope === 'semaine'} className={scope === 'semaine' ? 'on' : ''} onClick={() => setScope('semaine')}>Semaine</button>
+            <button type="button" role="tab" aria-selected={scope === 'tout'} className={scope === 'tout' ? 'on' : ''} onClick={() => setScope('tout')}>Depuis le début</button>
+          </span>
+        </div>
+        {!ranking?.top.length ? <p className="cp-dim small">Personne n&apos;a encore marqué de points {scope === 'semaine' ? 'cette semaine' : ''}. La première place est à prendre.</p> : (
+          <ol className="cp-rl">
+            {ranking.top.map((r) => <RankRow key={r.pseudo} r={r} />)}
+            {ranking.me && !ranking.top.some((r) => r.me) && <><li className="gap" aria-hidden="true">…</li><RankRow r={{ ...ranking.me, me: true }} /></>}
+          </ol>
+        )}
+        <p className="cp-dim small">
+          {ranking?.me?.gap ? <>Encore <b className="w">{ranking.me.gap} points</b> pour gagner une place. </> : ranking?.me?.rank === 1 ? <>Tu mènes le classement. </> : null}
+          {p.live > 0 && <span className="cp-live"><i />{p.live} révise{p.live > 1 ? 'nt' : ''} en ce moment</span>}
+        </p>
+      </section>
+    );
+    return null;
+  };
+
+  return (
+    <div className="cp">
+      <style>{STAR_CSS}</style>
+      <style>{CSS}</style>
+      <section className="n-card cp-hero">
+        <div className="cp-star"><span className={`star s-${m.state} ${m.pale ? 'pale' : ''} ${m.state !== 'none' ? 'pulse' : ''}`} style={{ width: 64, height: 64 }} aria-hidden="true" /><span className={`cp-chip s-${m.state}`}>{STAR_LABEL[m.state].toUpperCase()}</span></div>
+        <div className="cp-ttl">
+          <nav className="cp-crumb" aria-label="Fil d'Ariane"><a href="/holygraph">Holy graph</a><span>›</span><a href={`/holygraph?ue=${p.item.ue_id}`}>{p.item.ue_code} · {p.item.ue_title}</a><span>›</span><b style={{ color: p.item.color }}>{p.item.subject}</b></nav>
+          <h1>{p.item.title}</h1>
+          <p className="meta">{TYPE_LABEL[p.item.type]}{p.item.teacher ? ` · ${p.item.teacher}` : ''}</p>
+        </div>
+        <div className="cp-stats">
+          <div className="ring" role="img" aria-label={`${m.pct} % maîtrisé`}><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#17375A" strokeWidth="7" />{m.pct > 0 && <circle cx="60" cy="60" r="50" fill="none" stroke="#85B7EB" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(m.pct / 100) * 314} 314`} transform="rotate(-90 60 60)" />}</svg><b>{m.pct} %</b><span>maîtrisé</span></div>
+          <dl><div><dt>Questions</dt><dd>{p.counts.annale + p.counts.qcm}</dd></div><div><dt>XP gagnés ici</dt><dd>{p.xp_here}</dd></div><div><dt>Temps passé</dt><dd>{fmtDuration(p.seconds_here)}</dd></div></dl>
+        </div>
+        <div className="cp-cta">{primary ? <a href={primary.href} className="cp-btn pri big">▶ {primary.label}</a> : <span className="cp-dim">Le contenu de ce cours arrive bientôt.</span>}</div>
+      </section>
+      {p.settings.welcome && <div className="cp-welcome"><span aria-hidden="true">💬</span><p>{p.settings.welcome}</p><em>le bocal</em></div>}
+
+      <div className="cp-grid">
+        <div className="cp-col">{main.map((b) => blockView(b.key))}</div>
+        <aside className="cp-col">
+          <section className="n-card cp-card">
+            <span className="k">TON ASTRE</span>
+            <ol className="cp-ladder">
+              {STARS.map((s) => (
+                <li key={s} className={s === m.state ? 'cur' : STARS.indexOf(s) < STARS.indexOf(m.state) ? 'past' : ''}>
+                  <span className={`star s-${s}`} style={{ width: 22, height: 22 }} aria-hidden="true" />
+                  <span><b>{STAR_LABEL[s]}</b><span>{s === 'none' ? 'Pas encore ouvert' : s === 'app' ? 'Première session jouée' : s === 'bri' ? `${m.bright} % de maîtrise` : `${m.master} % et toutes les annales`}</span></span>
+                  {s === m.state && <em>ICI</em>}
+                </li>
+              ))}
+            </ol>
+            {nextAt != null && (
+              <div className="cp-next"><span>Encore <b>{Math.max(0, nextAt - m.pct)} %</b> de maîtrise pour qu&apos;il devienne {m.state === 'app' ? 'brillant' : 'maîtrisé'}</span>
+                <span className="bar"><span style={{ width: `${Math.min(100, (m.pct / nextAt) * 100)}%` }} /></span></div>
+            )}
+            <p className="cp-fine">{m.pale ? 'Ton astre pâlit : une petite session suffit à le rallumer.' : `Il pâlit doucement si tu ne reviens pas pendant ${p.settings.fade_days} jours. Tu ne perds jamais d'XP, seulement de l'éclat.`}</p>
+          </section>
+          {side.map((b) => blockView(b.key))}
+        </aside>
+      </div>
+
+      {reader && (
+        <div className="cp-reader" role="dialog" aria-modal="true" aria-label={reader.title} onClick={(e) => { if (e.target === e.currentTarget) setReader(null); }}>
+          <div className="cp-rbox">
+            <div className="cp-rbar"><b>{reader.title}</b><a href={reader.url} target="_blank" rel="noreferrer" className="cp-btn sm">Ouvrir à part ↗</a><button type="button" className="cp-btn sm" onClick={() => setReader(null)} aria-label="Fermer">✕</button></div>
+            <iframe src={reader.url} title={reader.title} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RankRow({ r }: { r: Rank }) {
+  return (
+    <li className={`${r.me ? 'me' : ''} p${r.rank}`}>
+      <span className="pos">{r.rank}</span>
+      <span className="av" aria-hidden="true">{r.pseudo.slice(0, 2).toUpperCase()}</span>
+      <span className="nm">{r.pseudo}{r.me ? ' · toi' : ''}</span>
+      <span className="mt">{r.pct} %</span>
+      <b>{r.points.toLocaleString('fr-FR')}</b>
+    </li>
+  );
+}
+
+const CSS = `
+.cp a.cp-mode,.cp a.cp-tc{color:#FFFFFF}.cp a.cp-mode.pri{color:#0B2540}.cp a.cp-btn{color:#CFE3F7}.cp a.cp-btn:hover{color:#FFFFFF}.cp a.cp-btn.pri,.cp a.cp-btn.pri:hover{color:#0B2540}
+
+.cp{display:flex;flex-direction:column;gap:18px;color:#FFFFFF;font-family:Inter,system-ui,sans-serif}
+.cp .k{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#85B7EB}.cp .k.gold{color:#EF9F27}
+.cp h1,.cp h2{margin:0}
+.cp-dim{margin:0;font-size:13px;line-height:1.5;color:#9DBDDC}.cp .small{font-size:12px}.cp .w{color:#FFFFFF}
+.cp-warn{margin:0;font-size:14px;color:#EF9F27}
+.cp-btn{min-height:40px;padding:0 16px;border-radius:6px;border:1px solid #24486E;background:transparent;color:#CFE3F7;font:600 14px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;white-space:nowrap;text-decoration:none;transition:border-color .2s,background .2s,color .2s}
+.cp-btn:hover{border-color:#85B7EB;color:#FFFFFF}
+.cp-btn.pri{background:#FFFFFF;border-color:#FFFFFF;color:#0B2540}.cp-btn.pri:hover{background:#CFE3F7}
+.cp-btn.sm{min-height:32px;padding:0 12px;font-size:12px}.cp-btn.big{min-height:50px;padding:0 22px;font-size:15px;font-weight:700}
+.cp-hero{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:28px!important;padding:24px 28px!important}
+.cp-star{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cp-chip{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:4px 8px;border-radius:4px;background:#17375A;color:#9DBDDC}
+.cp-chip.s-app{background:#378ADD;color:#FFFFFF}.cp-chip.s-bri{background:#CFE3F7;color:#0B2540}.cp-chip.s-gold{background:#EF9F27;color:#0B2540}
+.cp-crumb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:#9DBDDC}
+.cp-crumb a{color:#9DBDDC;text-decoration:none}.cp-crumb a:hover{color:#FFFFFF}.cp-crumb span{color:#4F6F90}
+.cp-ttl h1{font-size:32px;letter-spacing:-.02em;margin:6px 0 4px}
+.cp-ttl .meta{margin:0;font-size:13px;color:#9DBDDC}
+.cp-stats{display:flex;align-items:center;gap:22px;padding-left:24px;border-left:1px solid #17375A}
+.cp-stats .ring{position:relative;width:96px;height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.cp-stats .ring svg{position:absolute;inset:0}.cp-stats .ring circle{transition:stroke-dasharray .8s ease}
+.cp-stats .ring b{font:700 21px 'JetBrains Mono',monospace}.cp-stats .ring span{font-size:11px;color:#9DBDDC}
+.cp-stats dl{margin:0;display:flex;flex-direction:column;gap:6px}
+.cp-stats dl div{display:flex;justify-content:space-between;gap:20px;font-size:13px}
+.cp-stats dt{color:#9DBDDC}.cp-stats dd{margin:0;font:700 13px 'JetBrains Mono',monospace}
+.cp-welcome{display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:8px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.3);color:#F5C77E}
+.cp-welcome p{margin:0;flex:1;font-size:14px;line-height:1.5}.cp-welcome em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.1em;color:#EF9F27;text-transform:uppercase}
+.cp-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+.cp-col{display:flex;flex-direction:column;gap:18px}
+.cp-card{padding:20px!important;gap:12px!important}
+.cp-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.cp-ch h2{font-size:19px;letter-spacing:-.01em;margin:4px 0}.cp-ch p{margin:0;font-size:13px;line-height:1.5;color:#9DBDDC;max-width:560px}
+.cp-ann{background:linear-gradient(160deg,rgba(239,159,39,.10),rgba(11,37,64,.9) 40%)!important}
+.cp-xp2{font:700 12px 'JetBrains Mono',monospace;padding:6px 10px;border-radius:6px;background:#EF9F27;color:#0B2540;white-space:nowrap}
+.cp-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cp-mode{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:8px;background:#10304F;border:1px solid #24486E;color:#FFFFFF;text-decoration:none;transition:border-color .2s,transform .2s}
+.cp-mode:hover{border-color:#85B7EB;transform:translateY(-2px)}
+.cp-mode b{font-size:14px}.cp-mode span{font-size:12px;color:#9DBDDC}
+.cp-mode.pri{background:#EF9F27;border-color:#EF9F27;color:#0B2540}.cp-mode.pri span{color:#5A3A07}
+.cp-mode.off{opacity:.5;pointer-events:none}
+.cp-al{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cp-al li{display:grid;grid-template-columns:200px minmax(0,1fr) 54px 84px 96px;gap:14px;align-items:center;padding:12px 2px;border-top:1px solid #17375A}
+.cp-al .yr{display:flex;flex-direction:column;gap:2px}.cp-al .yr b{font:700 15px 'JetBrains Mono',monospace}.cp-al .yr span{font-size:12px;color:#9DBDDC}
+.bar{display:block;height:6px;border-radius:3px;background:#06182B;overflow:hidden}
+.bar>span{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#185FA5,#85B7EB);transition:width .8s ease}
+.cp-al li.done .bar>span{background:linear-gradient(90deg,#B8730F,#EF9F27)}
+.cp-al .cnt{font:600 12px 'JetBrains Mono',monospace;color:#9DBDDC;text-align:right}
+.cp-al .best{font:700 13px 'JetBrains Mono',monospace;text-align:right}.cp-al .best.gold{color:#EF9F27}.cp-al .best i{font:500 11px Inter,sans-serif;color:#9DBDDC;font-style:normal}
+.cp-th{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.cp-tc{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:8px;background:#10304F;border:1px solid transparent;color:#FFFFFF;text-decoration:none}
+.cp-tc:hover{border-color:#24486E}.cp-tc b{font-size:14px}.cp-tc>span:not(.mini){font-size:12px;color:#9DBDDC}
+.cp-tc .mini{height:4px;border-radius:2px;background:#06182B;margin-top:6px;overflow:hidden}.cp-tc .mini span{display:block;height:100%;background:#378ADD}
+.cp-res{display:flex;flex-direction:column;gap:8px}
+.cp-doc,.cp-link{all:unset;box-sizing:border-box;cursor:pointer;width:100%;border-radius:8px;background:#10304F;transition:background .2s}
+.cp-doc:hover,.cp-link:hover{background:#17375A}.cp-doc:focus-visible,.cp-link:focus-visible{outline:2px solid #85B7EB}
+.cp-doc{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px}
+.cp-doc b{display:block;font-size:14px;margin-bottom:3px}.cp-doc>span>span{font-size:12px;color:#9DBDDC}
+.thumb{position:relative;height:56px;border-radius:4px;background:#E8EEF5;display:flex;flex-direction:column;gap:5px;padding:9px 8px;box-sizing:border-box}
+.thumb i{display:block;height:4px;border-radius:2px;background:#9DB3C9}.thumb i:nth-child(1){width:70%;background:#24486E}.thumb i:nth-child(3){width:55%}
+.thumb em{position:absolute;right:4px;bottom:4px;font:700 8px 'JetBrains Mono',monospace;font-style:normal;padding:2px 4px;border-radius:2px;background:#F09595;color:#0B2540}
+.cp-link{display:flex;align-items:center;gap:12px;padding:12px;font-size:14px}.cp-link b{flex:1;font-weight:600}.cp-link>span:last-child{color:#9DBDDC}
+.rk{font:700 9px 'JetBrains Mono',monospace;padding:3px 6px;border-radius:3px;color:#0B2540}.rk.video{background:#8B85F0}.rk.link{background:#85B7EB}
+.cp-ladder{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cp-ladder li{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px}
+.cp-ladder li>span:nth-child(2){display:flex;flex-direction:column;flex:1}.cp-ladder b{font-size:14px}.cp-ladder li>span>span{font-size:12px;color:#9DBDDC}
+.cp-ladder li.cur{background:#10304F;box-shadow:inset 0 0 0 1px #378ADD}.cp-ladder li.past{opacity:.55}
+.cp-ladder em{font:700 9px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.1em;color:#85B7EB}
+.cp-next{display:flex;flex-direction:column;gap:8px;font-size:13px;color:#9DBDDC}.cp-next b{color:#FFFFFF}
+.cp-fine{margin:0;font-size:12px;line-height:1.5;color:#6F8FB0}
+.cp-due{box-shadow:inset 0 0 0 1px rgba(55,138,221,.5)}
+.cp-drow{display:flex;align-items:center;gap:14px;font-size:13px;color:#CFE3F7;line-height:1.4}.cp-drow b{font:700 40px 'JetBrains Mono',monospace;color:#FFFFFF}
+.cp-falls{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.cp-falls li{display:grid;grid-template-columns:minmax(0,1fr) 80px 30px;gap:10px;align-items:center;font-size:13px}
+.cp-falls li>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb{height:6px;border-radius:3px;background:#06182B;overflow:hidden}.fb span{display:block;height:100%;background:#EF9F27}
+.cp-falls b{font:700 12px 'JetBrains Mono',monospace;color:#EF9F27;text-align:right}
+.cp-rh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cp-seg{display:inline-flex;padding:2px;border-radius:999px;border:1px solid #24486E}
+.cp-seg button{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;font:600 11px Inter,sans-serif;color:#9DBDDC}
+.cp-seg button.on{background:#FFFFFF;color:#0B2540}.cp-seg button:focus-visible{outline:2px solid #85B7EB}
+.cp-rl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cp-rl li{display:grid;grid-template-columns:22px 30px minmax(0,1fr) 42px 56px;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px}
+.cp-rl .pos{font:700 13px 'JetBrains Mono',monospace;color:#6F8FB0;text-align:center}
+.cp-rl .p1 .pos{color:#EF9F27}.cp-rl .p2 .pos{color:#CFE3F7}.cp-rl .p3 .pos{color:#D49A6A}
+.cp-rl .av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#24486E;font:700 10px Inter,sans-serif;color:#CFE3F7}
+.cp-rl .p1 .av{background:#EF9F27;color:#0B2540}.cp-rl .me .av{background:#378ADD;color:#FFFFFF}
+.cp-rl .nm{font-family:'JetBrains Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-rl .mt{font:600 11px 'JetBrains Mono',monospace;color:#9DBDDC;text-align:right}
+.cp-rl b{font:700 13px 'JetBrains Mono',monospace;text-align:right}
+.cp-rl .gap{display:block;text-align:center;color:#4F6F90}
+.cp-rl .me{background:#10304F;box-shadow:inset 0 0 0 1px #378ADD}
+.cp-live{display:inline-flex;align-items:center;gap:6px;color:#7FD3A8}
+.cp-live i{width:7px;height:7px;border-radius:50%;background:#3FCF8E;box-shadow:0 0 8px #3FCF8E;animation:cpblink 1.6s ease-in-out infinite}
+@keyframes cpblink{50%{opacity:.35}}
+.cp-reader{position:fixed;inset:0;z-index:80;background:rgba(3,12,22,.8);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px}
+.cp-rbox{width:min(1100px,100%);height:min(92vh,100%);display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:#0B2540;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.cp-rbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #17375A}.cp-rbar b{flex:1;font-size:14px}
+.cp-rbox iframe{flex:1;border:none;background:#FFFFFF}
+@media (max-width:1100px){.cp-hero{grid-template-columns:auto 1fr}.cp-stats,.cp-cta{grid-column:1/-1}.cp-stats{border-left:none;padding-left:0}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
+`;

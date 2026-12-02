@@ -1,4 +1,4 @@
-import Constellation from '@/components/intra/Constellation';
+import Constellation, { type ItemProgress } from '@/components/intra/Constellation';
 import { getIntraUser } from '@/lib/intra';
 import { createClient } from '@/lib/supabase/server';
 import { snapshotGraph, type PublishedUE } from '@/lib/ue';
@@ -27,7 +27,8 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
     }
   }
 
-  const { data, error } = await supabase.rpc('published_ues');
+  const [{ data, error }, prog] = await Promise.all([supabase.rpc('published_ues'), supabase.rpc('my_items_progress')]);
+  const progress = (!prog.error && prog.data ? prog.data : {}) as Record<string, ItemProgress>;
   const list = (!error && Array.isArray(data) ? (data as PublishedUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
   if (!list.length) return <Constellation />;
   const cur = list.find((u) => u.id === ue) ?? list[0];
@@ -39,7 +40,7 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
           {list.map((u) => <a key={u.id} href={`/holygraph?ue=${u.id}`} aria-current={u.id === cur.id ? 'page' : undefined} title={u.title}>{u.code}</a>)}
         </nav>
       )}
-      <Constellation key={cur.id} data={{ code: cur.code, title: cur.title, graph: snapshotGraph(cur.snapshot) }} />
+      <Constellation key={cur.id} data={{ code: cur.code, title: cur.title, graph: snapshotGraph(cur.snapshot), progress }} />
     </>
   );
 }

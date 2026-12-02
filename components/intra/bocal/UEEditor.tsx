@@ -535,6 +535,7 @@ function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, 
 
   return (
     <div className="ued-form">
+      <a className="ued-manage" href={`/bocal/cours/${it.id}`}><b>Gérer le contenu du cours</b><span>Annales, QCM d&apos;entraînement, réglages de la page</span><em>→</em></a>
       <div className="ued-h"><span>ÉLÉMENT</span>
         <span className="bc-filters" style={{ gap: 4 }}>
           <button type="button" className="ued-ico" aria-label="Monter" onClick={() => shift(-1)}>↑</button>
@@ -607,7 +608,6 @@ function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, 
           <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPdf(f); e.target.value = ''; }} />
         </div>
       )}
-      <a href="#" data-soon className="ued-ai">✦ Générer les questions avec l&apos;IA <em>BIENTÔT</em></a>
 
       <div className="ued-danger">
         <Confirm label="Supprimer l'élément" warn={res.length ? `L'élément et ses ${res.length} ressource${res.length > 1 ? 's' : ''} seront supprimés.` : "L'élément sera supprimé ; ses suites deviendront indépendantes."} onYes={remove} />
@@ -686,6 +686,9 @@ const CSS = `
 .ued-legend .chain{display:inline-block;width:18px;height:2px;background:#FFFFFF;position:relative}
 .ued-legend .chain:after{content:'';position:absolute;right:-2px;top:-3px;border:4px solid transparent;border-left-color:#FFFFFF;border-right:0}
 .ued-form{display:flex;flex-direction:column;gap:12px}
+.ued-manage{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 14px;border-radius:8px;background:linear-gradient(120deg,rgba(239,159,39,.18),rgba(16,48,79,.9));box-shadow:inset 0 0 0 1px rgba(239,159,39,.45);color:#FFFFFF;text-decoration:none;transition:transform .2s}
+.ued-manage:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px #EF9F27}
+.ued-manage b{font-size:14px}.ued-manage span{grid-column:1;font-size:12px;color:#F5C77E}.ued-manage em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:18px;color:#EF9F27}
 .ued-f{display:flex;flex-direction:column;gap:6px}
 .ued-f>span{font:600 12px Inter,sans-serif;color:#9DBDDC}
 .ued-f .bc-input{width:100%;box-sizing:border-box}

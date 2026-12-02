@@ -42,6 +42,10 @@ const COURSES: Course[] = [
 ];
 const CHAINS: [string, string][] = [['adeno', 'cell'], ['cell', 'infg'], ['ed1', 'ed2']];
 const ST_LABEL: Record<Status, string> = { none: 'Pas commencé', app: 'Apprenant', cor: 'Correcteur', ref: 'Référent' };
+/* Holy graph réel : les états de l'astre viennent de la maîtrise du cours (cor = brillant, ref = maîtrisé) */
+const ST_DATA: Record<Status, string> = { none: 'Éteint', app: 'Apprenant', cor: 'Brillant', ref: 'Maîtrisé' };
+const FROM_STATE: Record<string, Status> = { none: 'none', app: 'app', bri: 'cor', gold: 'ref' };
+export type ItemProgress = { pct: number; state: 'none' | 'app' | 'bri' | 'gold'; pale?: boolean; bright?: number; master?: number };
 
 type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; color?: string };
 const byId = Object.fromEntries(COURSES.map((c) => [c.id, c]));
@@ -68,10 +72,10 @@ function pathOf(id: string) {
 }
 
 /* ---------- modèle commun : démonstration ou UE publiée par le bocal ---------- */
-type CNode = Course & { type: ItemType; color?: string; teacher?: string | null };
+type CNode = Course & { type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
 type Model = { code: string; title: string; pct: number; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
-export type ConstellationData = { code: string; title: string; graph: Graph };
+export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress> };
 
 function demoModel(): Model {
   const nodes = COURSES.map((c) => ({ ...c, type: 'cm' as ItemType }));
@@ -83,10 +87,19 @@ function demoModel(): Model {
 }
 function graphModel(d: ConstellationData): Model {
   const g = d.graph;
-  const nodes: CNode[] = g.nodes.map((n) => ({ id: n.id, name: n.name, mod: n.mod, x: n.x, y: n.y, st: 'none' as Status, pct: 0, tot: 0, type: n.type, color: n.color, teacher: n.teacher }));
-  const links: Link[] = g.links.map((l, i) => ({ ...l, on: l.kind === 'hub', d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 }));
+  const nodes: CNode[] = g.nodes.map((n) => {
+    const p = d.progress?.[n.id];
+    return { id: n.id, name: n.name, mod: n.mod, x: n.x, y: n.y, st: FROM_STATE[p?.state ?? 'none'] ?? 'none', pct: p?.pct ?? 0, tot: 0,
+             type: n.type, color: n.color, teacher: n.teacher, pale: !!p?.pale, bright: p?.bright, master: p?.master };
+  });
+  const started = new Set(nodes.filter((n) => n.st !== 'none').map((n) => n.id));
+  const links: Link[] = g.links.map((l, i) => {
+    const target = l.id.slice(2);
+    return { ...l, on: l.kind === 'hub' || started.has(target), d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 };
+  });
+  const pct = nodes.length ? Math.round(nodes.reduce((a, n) => a + n.pct, 0) / nodes.length) : 0;
   return {
-    code: d.code, title: d.title, pct: 0, hub: g.hub, mods: g.mods, nodes, links,
+    code: d.code, title: d.title, pct, hub: g.hub, mods: g.mods, nodes, links,
     byId: Object.fromEntries(nodes.map((n) => [n.id, n])), path: (id) => new Set(g.paths[id] ?? []),
   };
 }
@@ -163,10 +176,10 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
             {model.nodes.map((c) => {
               const dist = Math.hypot(c.x - HUBP.x, c.y - HUBP.y);
-              const tip = data ? `${TYPE_LABEL[c.type]}${c.teacher ? ` · ${c.teacher}` : ''}` : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
+              const tip = data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : `${TYPE_LABEL[c.type]}${c.teacher ? ` · ${c.teacher}` : ''}`) : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
               return (
                 <button key={c.id} type="button"
-                  className={`hg-nd ${c.st} t-${c.type} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
+                  className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
                   style={{ left: `${(c.x / W) * 100}%`, top: `${(c.y / H) * 100}%`, ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
@@ -193,18 +206,20 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
             <div className="row">
               <span className="ring" style={{ ['--p' as string]: cur.pct }}><b>{cur.pct}<small>%</small></b></span>
               <div className="meta">
-                <span className={`chip ${cur.st}`}>{ST_LABEL[cur.st]}</span>
+                <span className={`chip ${cur.st}`}>{(data ? ST_DATA : ST_LABEL)[cur.st]}</span>
                 {cur.tot > 0 && <span>{Math.round((cur.pct * cur.tot) / 100)} / {cur.tot} questions maîtrisées</span>}
                 {cur.teacher && <span>{cur.teacher}</span>}
-                <span className="hint">Correcteur à 70 %</span>
+                <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? 'Une première session pour l’allumer' : cur.st === 'app' ? `Brillant à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Maîtrisé à ${cur.master ?? 85} %` : cur.pale ? 'Il pâlit : reviens le réviser' : 'Astre maîtrisé'}</span>
               </div>
             </div>
-            <a href="#" data-soon="1" className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>
+            {data
+              ? <a href={`/cours/${cur.id}`} className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>
+              : <a href="#" data-soon="1" className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>}
           </aside>
         )}
 
         <div className="hg-hud" aria-hidden="true">
-          <span><i className="lg app" />Apprenant</span><span><i className="lg cor" />Correcteur</span><span><i className="lg ref" />Référent</span>
+          <span><i className="lg app" />Apprenant</span><span><i className="lg cor" />{data ? 'Brillant' : 'Correcteur'}</span><span><i className="lg ref" />{data ? 'Maîtrisé' : 'Référent'}</span>
           <span className="hint">{sel ? 'Échap ou clic dans le vide pour revenir' : 'Survole une étoile · clique pour t’en approcher'}</span>
         </div>
       </div>
@@ -213,6 +228,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 }
 
 const CSS = `
+.hg-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .hg-scroll{overflow-x:auto;padding:24px}
 .hg-view{--mx:0;--my:0;position:relative;width:100%;min-width:980px;aspect-ratio:1320/880;overflow:hidden;background:radial-gradient(ellipse at 52% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none}
 .hg-nebula{position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(ellipse 40% 30% at 22% 30%,rgba(55,138,221,.10),transparent 70%),radial-gradient(ellipse 35% 28% at 82% 70%,rgba(139,133,240,.07),transparent 70%),radial-gradient(ellipse 30% 22% at 70% 18%,rgba(133,183,235,.06),transparent 70%);transform:translate3d(calc(var(--mx) * -40px),calc(var(--my) * -40px),0)}

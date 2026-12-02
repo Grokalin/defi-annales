@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
-const COMPACT_ON = ['/holygraph', '/bocal'];
+const COMPACT_ON = ['/holygraph', '/bocal', '/cours'];
 const isCompact = (p: string) => COMPACT_ON.some((r) => p === r || p.startsWith(`${r}/`));
 
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
@@ -17,6 +17,21 @@ export default function BannerBox({ html }: { html: string }) {
     const onGo = (e: Event) => setCompact(isCompact((e as CustomEvent<string>).detail));
     window.addEventListener('warp:go', onGo);
     return () => window.removeEventListener('warp:go', onGo);
+  }, []);
+  // XP gagnée pendant une session : le niveau du bandeau se met à jour sans recharger la page
+  useEffect(() => {
+    const onXp = (e: Event) => {
+      const { level, pct } = (e as CustomEvent<{ level: number; pct: number }>).detail;
+      const root = document.querySelector('.bx');
+      if (!root) return;
+      root.querySelectorAll('.n-lvlnum').forEach((el) => { el.textContent = String(level); });
+      root.querySelectorAll('.n-blvt').forEach((el) => { el.textContent = `Niveau ${level}`; });
+      root.querySelectorAll('.n-blvp').forEach((el) => { el.textContent = `${pct} %`; });
+      root.querySelectorAll<HTMLElement>('.n-lvlfill').forEach((el) => { el.style.width = `${pct}%`; });
+      root.querySelectorAll<HTMLElement>('.n-lvlmark').forEach((el) => { el.style.left = `${pct}%`; });
+    };
+    window.addEventListener('xp:update', onXp);
+    return () => window.removeEventListener('xp:update', onXp);
   }, []);
   // Même élément à chaque rendu : React ne réécrit pas le HTML, donc les transitions CSS peuvent jouer
   const inner = useMemo(() => <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: html }} />, [html]);

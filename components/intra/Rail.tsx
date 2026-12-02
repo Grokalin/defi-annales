@@ -24,7 +24,7 @@ export default function Rail({ items, isAdmin = false }: { items: Item[]; isAdmi
   return (
     <nav className="n-rail" aria-label="Navigation">
       {items.map((it) => {
-        const on = it.href !== '#' && it.href === path;
+        const on = it.href !== '#' && (it.href === path || (it.href === '/holygraph' && path.startsWith('/cours/')));
         return (
           <a key={it.label} href={it.href} aria-label={it.label} title={it.label} aria-current={on ? 'page' : undefined}
             data-soon={it.href === '#' ? '1' : undefined} style={{ transition: 'background .3s, box-shadow .3s', ...(on ? ON : {}) }}>
