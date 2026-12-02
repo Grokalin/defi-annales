@@ -35,8 +35,9 @@ export default function UEEditor({ id }: { id: string }) {
 
   /* ---------- chargement ---------- */
   const refreshUe = useCallback(async () => {
-    const { data } = await supabase.from('ues').select('id,code,title,subtitle,status,position,pending,published_at').eq('id', id).single();
-    if (data) setUe(data as UERow);
+    // seulement l'état géré par le serveur : jamais les champs en cours de saisie (sinon le texte tapé « saute »)
+    const { data } = await supabase.from('ues').select('status,pending,published_at').eq('id', id).single();
+    if (data) setUe((u) => (u ? { ...u, ...(data as Pick<UERow, 'status' | 'pending' | 'published_at'>) } : u));
   }, [supabase, id]);
 
   useEffect(() => {
@@ -303,9 +304,10 @@ export default function UEEditor({ id }: { id: string }) {
       <header className="ued-top n-card">
         <div className="ued-id">
           <a href="/bocal?onglet=hg" className="ued-back" aria-label="Retour aux holy graphs">←</a>
-          <div>
-            <span className="ued-code">{ue.code}</span>
-            <b className="ued-title">{ue.title}</b>
+          <div className="ued-names">
+            <input className="ued-code" value={ue.code} maxLength={12} aria-label="Code de l'UE" size={Math.max(3, ue.code.length)} onChange={(e) => patchUe({ code: e.target.value })} />
+            <input className="ued-title" value={ue.title} aria-label="Nom de l'UE" placeholder="Nom de l'UE" autoFocus={ue.title === 'Nouvelle UE'}
+              onFocus={(e) => ue.title === 'Nouvelle UE' && e.target.select()} onChange={(e) => patchUe({ title: e.target.value })} />
           </div>
         </div>
         <div className="ued-actions">
@@ -559,8 +561,12 @@ const CSS = `
 .ued-id{display:flex;align-items:center;gap:14px;min-width:0}
 .ued-back{width:36px;height:36px;border-radius:8px;border:1px solid #24486E;display:flex;align-items:center;justify-content:center;color:#CFE3F7;text-decoration:none;font-size:18px;flex:none}
 .ued-back:hover{border-color:#85B7EB;color:#FFFFFF}
-.ued-code{display:block;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#85B7EB}
-.ued-title{font-size:19px;font-weight:700;letter-spacing:-.01em}
+.ued-names{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ued-names input{background:transparent;border:1px solid transparent;border-radius:6px;outline:none;padding:2px 6px;margin-left:-7px;transition:border-color .2s,background .2s}
+.ued-names input:hover{border-color:#24486E}
+.ued-names input:focus{border-color:#378ADD;background:rgba(6,24,43,.8)}
+.ued-code{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#85B7EB;width:auto}
+.ued-title{font:700 19px Inter,sans-serif;letter-spacing:-.01em;color:#FFFFFF;width:min(420px,48vw)}
 .ued-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ued-actions .bc-btn:disabled{opacity:.45;cursor:default}
 .ued-save{font:600 12px Inter,sans-serif;color:#6F8FB0;min-width:96px;text-align:right}
