@@ -1,5 +1,7 @@
 import { BANNER, RAIL, SHELL_CSS, SHELL_TOP } from '../_maquettes/accueil';
 import BannerBox from '@/components/intra/BannerBox';
+import LogtimeBeacon from '@/components/intra/LogtimeBeacon';
+import { getFeatures } from '@/lib/features';
 import Rail from '@/components/intra/Rail';
 import WarpStage from '@/components/intra/WarpStage';
 import { fillUser, getIntraUser } from '@/lib/intra';
@@ -8,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** Cadre commun (barre du haut, menu, bandeau du profil) : il reste en place, seul le contenu change. */
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
-  const user = await getIntraUser();
+  const [user, features] = await Promise.all([getIntraUser(), getFeatures()]);
   return (
     <>
       <style>{SHELL_CSS}</style>
@@ -20,6 +22,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
             <main style={{ flex: '999 1 560px', minWidth: 0, maxWidth: 1360, margin: '0 auto', padding: 24, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
               <BannerBox html={fillUser(BANNER, user)} />
               <WarpStage>{children}</WarpStage>
+              <LogtimeBeacon enabled={features.logtime} />
             </main>
           </div>
         </div>

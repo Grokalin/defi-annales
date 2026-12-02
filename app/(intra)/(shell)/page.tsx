@@ -1,4 +1,5 @@
 import { CARDS } from '../_maquettes/accueil';
+import LogtimeCard from '@/components/intra/LogtimeCard';
 import { getFeatures } from '@/lib/features';
 
 export const dynamic = 'force-dynamic';
@@ -14,5 +15,11 @@ export default async function Home() {
       </section>
     );
   }
-  return <div className="n-grid" dangerouslySetInnerHTML={{ __html: cards.map((c) => c.html).join('\n') }} />;
+  return (
+    <div className="n-grid">
+      {cards.map((c) => (c.key === 'logtime'
+        ? <LogtimeCard key={c.key} />
+        : <div key={c.key} style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: c.html }} />))}
+    </div>
+  );
 }

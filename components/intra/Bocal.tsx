@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { FEATURES } from '@/lib/features-meta';
+import { fmt } from './LogtimeCard';
 
 type Tab = 'vue' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
 type Overview = { inscrits: number; actifs_24h: number; actifs_7j: number; nouveaux_7j: number; bocal: number; cours: number; signalements_ouverts: number; questions: Record<string, number> };
@@ -204,10 +205,13 @@ function Etudiants({ onChange }: { onChange: () => void }) {
   const [q, setQ] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
+  const [week, setWeek] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('bocal_students');
     if (error) setErr(error.message); else setRows((data ?? []) as Student[]);
+    const { data: lt } = await supabase.rpc('bocal_logtime_week');
+    if (lt) setWeek(Object.fromEntries((lt as { user_id: string; seconds: number }[]).map((r) => [r.user_id, r.seconds])));
   }, [supabase]);
   useEffect(() => { load(); }, [load]);
 
@@ -229,13 +233,14 @@ function Etudiants({ onChange }: { onChange: () => void }) {
       </div>
       {msg && <p className="bc-ok" role="status">{msg}</p>}
       <div className="bc-table" role="table">
-        <div className="bc-tr th" role="row"><span>Pseudo</span><span>Adresse</span><span>Inscrit le</span><span>Dernière connexion</span><span>Rôle</span></div>
+        <div className="bc-tr th" role="row"><span>Pseudo</span><span>Adresse</span><span>Inscrit le</span><span>Dernière connexion</span><span>Cette semaine</span><span>Rôle</span></div>
         {list.map((s) => (
           <div key={s.id} className="bc-tr" role="row">
             <span className="mono">{s.pseudo}</span>
             <span className="dim ellip" title={s.email}>{s.email}</span>
             <span className="dim">{day(s.created_at)}</span>
             <span className="dim">{ago(s.last_sign_in_at)}</span>
+            <span className="mono">{week[s.id] ? fmt(week[s.id]) : '–'}</span>
             <span className="role">
               {s.is_admin && <em className="tag">BOCAL</em>}
               <button type="button" className={`bc-mini ${confirm === s.id ? 'warn' : ''}`} onClick={() => toggle(s)}>
@@ -455,7 +460,7 @@ const CSS = `
 .bc-mini.good:hover{background:#185FA5}
 .bc-mini.warn{border-color:#EF9F27;color:#EF9F27}
 .bc-table{display:flex;flex-direction:column;overflow-x:auto}
-.bc-tr{display:grid;grid-template-columns:minmax(90px,1fr) minmax(180px,2fr) minmax(110px,1fr) minmax(130px,1fr) minmax(170px,1.2fr);gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid #17375A;font-size:13px;min-width:780px}
+.bc-tr{display:grid;grid-template-columns:minmax(90px,1fr) minmax(180px,2fr) minmax(100px,1fr) minmax(120px,1fr) minmax(90px,.8fr) minmax(170px,1.2fr);gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid #17375A;font-size:13px;min-width:880px}
 .bc-tr.th{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#6F8FB0}
 .bc-tr.simple{grid-template-columns:1fr auto;min-width:0}
 .bc-tr .mono,.bc-item .mono{font-family:'JetBrains Mono',monospace}
