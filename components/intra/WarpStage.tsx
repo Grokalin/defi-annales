@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { usePathname, useRouter } from 'next/navigation';
 
 /** Écrans reliés par la transition « hyperespace » (le bandeau du profil reste en place). */
-const WARP_ROUTES = ['/', '/holygraph'];
+const WARP_ROUTES = ['/', '/holygraph', '/bocal'];
 const OUT_MS = 260;
 
 type Phase = 'idle' | 'out' | 'wait' | 'in';

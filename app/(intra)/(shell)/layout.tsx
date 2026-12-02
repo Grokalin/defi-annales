@@ -16,7 +16,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
         <div className="n-root-n" style={{ minHeight: '100dvh', background: '#06182B', fontFamily: 'Inter, system-ui, sans-serif', color: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: fillUser(SHELL_TOP, user) }} />
           <div className="n-shell">
-            <Rail items={RAIL} />
+            <Rail items={RAIL} isAdmin={user.isAdmin} />
             <main style={{ flex: '999 1 560px', minWidth: 0, maxWidth: 1360, margin: '0 auto', padding: 24, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
               <BannerBox html={fillUser(BANNER, user)} />
               <WarpStage>{children}</WarpStage>

@@ -7,7 +7,9 @@ type Item = { href: string; label: string; svg: string };
 
 const ON = { background: '#17375A', color: '#FFFFFF', boxShadow: 'inset 3px 0 0 #85B7EB' };
 
-export default function Rail({ items }: { items: Item[] }) {
+const BOCAL_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8"/><path d="M9 3v3.2A8 8 0 0 0 12 21a8 8 0 0 0 3-14.8V3"/><path d="M6.2 13h11.6"/><circle cx="10" cy="16.5" r=".9" fill="currentColor"/><circle cx="14" cy="15.8" r=".6" fill="currentColor"/></svg>';
+
+export default function Rail({ items, isAdmin = false }: { items: Item[]; isAdmin?: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -30,6 +32,13 @@ export default function Rail({ items }: { items: Item[] }) {
           </a>
         );
       })}
+      {isAdmin && (
+        <a href="/bocal" aria-label="Bocal" title="Bocal · pilotage de l'intra" aria-current={path === '/bocal' ? 'page' : undefined}
+          style={{ position: 'relative', transition: 'background .3s, box-shadow .3s', ...(path === '/bocal' ? { ...ON, boxShadow: 'inset 3px 0 0 #EF9F27' } : {}) }}>
+          <span style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: BOCAL_SVG }} />
+          <span aria-hidden="true" style={{ position: 'absolute', top: 9, right: 9, width: 7, height: 7, borderRadius: 4, background: '#EF9F27', boxShadow: '0 0 6px #EF9F27' }} />
+        </a>
+      )}
       <span aria-hidden="true" style={{ width: 28, height: 1, background: '#24486E', margin: '6px 0' }} />
       <button type="button" onClick={logout} disabled={busy} aria-label="Se déconnecter" title="Se déconnecter"
         style={{ width: 52, height: 52, borderRadius: 14, border: 'none', background: 'transparent', color: '#9DBDDC', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: busy ? 'wait' : 'pointer' }}

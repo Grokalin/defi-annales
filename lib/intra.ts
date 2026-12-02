@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
-export type IntraUser = { pseudo: string; name: string; initials: string };
+export type IntraUser = { pseudo: string; name: string; initials: string; isAdmin: boolean };
 
 function nameFromEmail(email: string) {
   const local = (email.split('@')[0] ?? '').replace(/[0-9]+$/, '');
@@ -13,15 +13,15 @@ function nameFromEmail(email: string) {
 /** Étudiant connecté, sinon renvoi vers la connexion de l'intranet. */
 export async function getIntraUser(): Promise<IntraUser> {
   // Aperçu local uniquement (npm run dev avec INTRA_DEMO=1), jamais en production
-  if (process.env.NODE_ENV !== 'production' && process.env.INTRA_DEMO === '1') return { pseudo: 'mleroy', name: 'Mathieu Leroy', initials: 'ML' };
+  if (process.env.NODE_ENV !== 'production' && process.env.INTRA_DEMO === '1') return { pseudo: 'mleroy', name: 'Mathieu Leroy', initials: 'ML', isAdmin: true };
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/connexion');
-  const { data: profile } = await supabase.from('profiles').select('pseudo').eq('id', user.id).single();
+  const { data: profile } = await supabase.from('profiles').select('pseudo, is_admin').eq('id', user.id).single();
   const name = nameFromEmail(user.email ?? '');
   const pseudo = (profile?.pseudo as string | undefined) ?? name.toLowerCase().replace(/\s+/g, '');
   const initials = name.split(' ').map((w) => w.charAt(0)).join('').slice(0, 2).toUpperCase() || pseudo.slice(0, 2).toUpperCase();
-  return { pseudo, name, initials };
+  return { pseudo, name, initials, isAdmin: !!profile?.is_admin };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

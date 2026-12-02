@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
-const COMPACT_ON = ['/holygraph'];
+const COMPACT_ON = ['/holygraph', '/bocal'];
 
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
 export default function BannerBox({ html }: { html: string }) {
