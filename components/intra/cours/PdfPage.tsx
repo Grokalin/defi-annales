@@ -6,6 +6,7 @@ export default function PdfPage({ url, page }: { url: string; page: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'load' | 'ok' | 'fail'>('load');
   const [total, setTotal] = useState<number | null>(null);
+  const [shown, setShown] = useState(page);
 
   useEffect(() => {
     let alive = true;
@@ -23,7 +24,7 @@ export default function PdfPage({ url, page }: { url: string; page: number }) {
         if (!alive || !c) { doc.destroy(); return; }
         c.width = vp.width; c.height = vp.height;
         await p.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
-        if (alive) { setTotal(doc.numPages); setState('ok'); }
+        if (alive) { setTotal(doc.numPages); setShown(n); setState('ok'); }
         doc.destroy();
       } catch {
         if (alive) setState('fail');
@@ -37,7 +38,7 @@ export default function PdfPage({ url, page }: { url: string; page: number }) {
       <canvas ref={ref} aria-label={`Diapo ${page}`} />
       {state === 'load' && <span className="sk" aria-hidden="true" />}
       {state === 'fail' && <p>Aperçu indisponible : ouvre le PDF à part.</p>}
-      {state === 'ok' && total && <span className="pg">{page} / {total}</span>}
+      {state === 'ok' && total && <span className="pg">{shown} / {total}</span>}
     </div>
   );
 }

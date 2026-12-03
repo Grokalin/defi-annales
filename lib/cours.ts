@@ -5,6 +5,7 @@ export type QRow = {
   id: string; item_id: string | null; kind: 'annale' | 'entrainement'; annale_id: string | null; position: number;
   stem: string; options: Opt[]; correct: string[]; single: boolean; correction: string | null; theme: string | null;
   slide: number | null; status: string; ue: string; course_id: string | null; format: string; exam_session: string | null;
+  source?: string | null; external_ref?: string | null; trap?: string | null;
 };
 export type AnnaleRow = { id: string; item_id: string; year: string; label: string; published: boolean; position: number };
 export type Block = { key: BlockKey; on: boolean };
@@ -39,6 +40,16 @@ export function levelOf(xp: number) {
 }
 
 /** Une question est complète quand elle a au moins deux propositions et une bonne réponse. */
+/** Ce qui empêche un QCM d'être mis en ligne, ou '' s'il est prêt. */
+export function issueOf(q: { stem: string; options: Opt[]; correct: string[] }) {
+  if (!q.stem.trim()) return 'Énoncé vide';
+  if (q.options.length < 2) return 'Moins de 2 propositions';
+  const filled = q.options.filter((o) => o.text.trim()).length;
+  if (filled < q.options.length) return `${filled} proposition${filled > 1 ? 's' : ''} remplie${filled > 1 ? 's' : ''} sur ${q.options.length}`;
+  if (!q.correct.length) return 'Aucune bonne réponse cochée';
+  return '';
+}
+
 export const incomplete = (q: Pick<QRow, 'options' | 'correct' | 'stem'>) =>
   !q.stem.trim() || q.options.filter((o) => o.text.trim()).length < 2 || !q.correct.length;
 
