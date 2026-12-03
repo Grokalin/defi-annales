@@ -4,12 +4,13 @@ import { layoutGraph, type Graph, type Item, type ItemType, type Layout, type Su
 export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null; layout: Layout | null };
 export type SubjectRow = { id: string; ue_id: string; name: string; color: string; position: number };
 export type ItemRow = { id: string; ue_id: string; subject_id: string; type: ItemType; title: string; teacher: string | null; description: string | null; parent_id: string | null; position: number; visible: boolean; course_id: string | null };
-export type DocCategory = 'cm' | 'roneo' | 'video' | 'article' | 'audio' | 'autre';
+export type DocCategory = 'cm' | 'referentiel' | 'roneo' | 'video' | 'article' | 'audio' | 'autre';
 export type ResourceRow = { id: string; item_id: string; kind: 'pdf' | 'video' | 'link' | 'audio' | 'file'; title: string; url: string | null; storage_path: string | null; size_bytes: number | null; position: number; category?: DocCategory };
 
 /** Types de documents d'un projet, dans l'ordre d'affichage. */
 export const DOC_CATS: { id: DocCategory; label: string; plural: string; short: string; color: string; accept: string }[] = [
   { id: 'cm', label: 'Cours magistral', plural: 'Cours magistral', short: 'CM', color: '#F09595', accept: 'application/pdf,.pdf' },
+  { id: 'referentiel', label: 'Référentiel', plural: 'Référentiels', short: 'RÉF', color: '#E8C468', accept: 'application/pdf,.pdf' },
   { id: 'roneo', label: 'Ronéo', plural: 'Ronéos', short: 'RONÉO', color: '#85B7EB', accept: 'application/pdf,.pdf' },
   { id: 'audio', label: 'Audio', plural: 'Audio', short: 'AUDIO', color: '#EF9F27', accept: 'audio/*,.mp3,.m4a,.wav,.ogg' },
   { id: 'video', label: 'Vidéo', plural: 'Vidéos', short: 'VIDÉO', color: '#8B85F0', accept: 'video/mp4,video/webm,.mp4,.webm,.mov' },
