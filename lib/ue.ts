@@ -4,7 +4,23 @@ import { layoutGraph, type Graph, type Item, type ItemType, type Layout, type Su
 export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null; layout: Layout | null };
 export type SubjectRow = { id: string; ue_id: string; name: string; color: string; position: number };
 export type ItemRow = { id: string; ue_id: string; subject_id: string; type: ItemType; title: string; teacher: string | null; description: string | null; parent_id: string | null; position: number; visible: boolean; course_id: string | null };
-export type ResourceRow = { id: string; item_id: string; kind: 'pdf' | 'video' | 'link'; title: string; url: string | null; storage_path: string | null; size_bytes: number | null; position: number };
+export type DocCategory = 'cm' | 'roneo' | 'video' | 'article' | 'audio' | 'autre';
+export type ResourceRow = { id: string; item_id: string; kind: 'pdf' | 'video' | 'link' | 'audio' | 'file'; title: string; url: string | null; storage_path: string | null; size_bytes: number | null; position: number; category?: DocCategory };
+
+/** Types de documents d'un projet, dans l'ordre d'affichage. */
+export const DOC_CATS: { id: DocCategory; label: string; plural: string; short: string; color: string; accept: string }[] = [
+  { id: 'cm', label: 'Cours magistral', plural: 'Cours magistral', short: 'CM', color: '#F09595', accept: 'application/pdf,.pdf' },
+  { id: 'roneo', label: 'Ronéo', plural: 'Ronéos', short: 'RONÉO', color: '#85B7EB', accept: 'application/pdf,.pdf' },
+  { id: 'audio', label: 'Audio', plural: 'Audio', short: 'AUDIO', color: '#EF9F27', accept: 'audio/*,.mp3,.m4a,.wav,.ogg' },
+  { id: 'video', label: 'Vidéo', plural: 'Vidéos', short: 'VIDÉO', color: '#8B85F0', accept: 'video/mp4,video/webm,.mp4,.webm,.mov' },
+  { id: 'article', label: 'Article', plural: 'Articles', short: 'ARTICLE', color: '#3FCF8E', accept: 'application/pdf,.pdf' },
+  { id: 'autre', label: 'Autre', plural: 'Autres documents', short: 'DOC', color: '#9DBDDC', accept: '*/*' },
+];
+export const docCat = (c?: string | null) => DOC_CATS.find((d) => d.id === c) ?? DOC_CATS[DOC_CATS.length - 1];
+/** Format de stockage d'un fichier déposé. */
+export const kindOfFile = (f: File): ResourceRow['kind'] =>
+  /pdf/i.test(f.type) || /\.pdf$/i.test(f.name) ? 'pdf' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('video/') ? 'video' : 'file';
+export const catOfFile = (f: File): DocCategory => ({ pdf: 'cm', audio: 'audio', video: 'video', file: 'autre', link: 'article' } as const)[kindOfFile(f)];
 
 /** Copie publiée d'une UE, telle que la renvoient published_ues() et bocal_preview_ue(). */
 export type Snapshot = {

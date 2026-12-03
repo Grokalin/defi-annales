@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { type ItemType } from '@/lib/hg-layout';
 import { BLOCKS, DEFAULT_BLOCKS, STAR_LABEL, type Block, type BlockKey, type Mastery, type Star } from '@/lib/cours';
-import { fileSize } from '@/lib/ue';
+import { DOC_CATS, docCat, fileSize, type DocCategory } from '@/lib/ue';
 import { STAR_CSS } from './stars';
 
 type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
@@ -11,7 +11,7 @@ type Ranking = { top: Rank[]; me: Rank | null; count: number };
 type Page = {
   item: { id: string; title: string; type: ItemType; teacher: string | null; description: string | null; subject: string; color: string; ue_id: string; ue_code: string; ue_title: string };
   settings: { blocks: Block[]; session_size: number; xp_annale: number; xp_qcm: number; bright: number; master: number; fade_days: number; welcome: string | null };
-  resources: { id: string; kind: 'pdf' | 'video' | 'link'; title: string; url: string | null; storage_path: string | null; size: number | null }[];
+  resources: { id: string; kind: 'pdf' | 'video' | 'link' | 'audio' | 'file'; title: string; url: string | null; storage_path: string | null; size: number | null; category?: DocCategory }[];
   annales: { id: string; year: string; label: string; total: number; seen: number; best: number | null }[];
   errors: number; due: number; counts: { annale: number; qcm: number };
   themes: { theme: string; total: number; mastered: number }[];
@@ -28,7 +28,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [err, setErr] = useState('');
   const [scope, setScope] = useState<'semaine' | 'tout'>('semaine');
   const [ranking, setRanking] = useState<Ranking | null>(null);
-  const [reader, setReader] = useState<{ title: string; url: string } | null>(null);
+  const [reader, setReader] = useState<{ title: string; url: string; kind: 'pdf' | 'video' } | null>(null);
+  const [listening, setListening] = useState<{ id: string; url: string } | null>(null);
   const [joining, setJoining] = useState(false);
   const [steps, setSteps] = useState<Steps | null>(null);
 
@@ -55,7 +56,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (!r.storage_path) return;
     const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
     if (error) { setErr(error.message); return; }
-    if (r.kind === 'pdf') setReader({ title: r.title, url: data.signedUrl }); else window.open(data.signedUrl, '_blank', 'noopener');
+    if (r.kind === 'pdf' || r.kind === 'video') setReader({ title: r.title, url: data.signedUrl, kind: r.kind });
+    else if (r.kind === 'audio') setListening({ id: r.id, url: data.signedUrl });
+    else window.open(data.signedUrl, '_blank', 'noopener');
   };
 
   const enroll = async () => {
@@ -166,17 +169,29 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <div className="cp-ch">{stepHead(k, 'Documentation')}</div>
         {!p.resources.length ? <p className="cp-dim">La documentation de ce projet n&apos;a pas encore été déposée.</p> : (
           <div className="cp-res">
-            {p.resources.map((r) => r.kind === 'pdf' ? (
-              <button key={r.id} type="button" className="cp-doc" onClick={() => openRes(r)}>
-                <span className="thumb" aria-hidden="true"><i /><i /><i /><em>PDF</em></span>
-                <span><b>{r.title}</b><span>{r.size ? fileSize(r.size) : 'PDF'}{steps?.docs.viewed.includes(r.id) ? ' · ouvert ✓' : ''}</span></span>
-                <span className="cp-btn sm">{steps?.docs.viewed.includes(r.id) ? 'Relire' : 'Lire ici'}</span>
-              </button>
-            ) : (
-              <button key={r.id} type="button" className="cp-link" onClick={() => openRes(r)}>
-                <span className={`rk ${r.kind}`}>{r.kind === 'video' ? 'VIDÉO' : 'LIEN'}</span><b>{r.title}</b><span>{steps?.docs.viewed.includes(r.id) ? '✓' : '↗'}</span>
-              </button>
-            ))}
+            {DOC_CATS.map((c) => {
+              const list = p.resources.filter((r) => docCat(r.category).id === c.id);
+              if (!list.length) return null;
+              return (
+                <div key={c.id} className="cp-dgroup" style={{ ['--c' as string]: c.color }}>
+                  <span className="cp-dlabel">{c.plural.toUpperCase()}</span>
+                  {list.map((r) => {
+                    const seen = steps?.docs.viewed.includes(r.id);
+                    const action = r.url ? '↗' : r.kind === 'audio' ? 'Écouter' : r.kind === 'video' ? 'Regarder' : r.kind === 'pdf' ? (seen ? 'Relire' : 'Lire') : 'Ouvrir';
+                    return (
+                      <div key={r.id} className="cp-ditem">
+                        <button type="button" className="cp-drow" onClick={() => openRes(r)}>
+                          <span className="ico" aria-hidden="true">{c.id === 'audio' ? '♪' : c.id === 'video' ? '▶' : c.short.slice(0, 3)}</span>
+                          <span className="t"><b>{r.title}</b><span>{r.url ? 'Lien externe' : r.size ? fileSize(r.size) : 'Fichier'}{seen ? ' · ouvert ✓' : ''}</span></span>
+                          <span className="go">{action}</span>
+                        </button>
+                        {listening?.id === r.id && <audio src={listening.url} controls autoPlay className="cp-audio" />}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -256,7 +271,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <div className="cp-reader" role="dialog" aria-modal="true" aria-label={reader.title} onClick={(e) => { if (e.target === e.currentTarget) setReader(null); }}>
           <div className="cp-rbox">
             <div className="cp-rbar"><b>{reader.title}</b><a href={reader.url} target="_blank" rel="noreferrer" className="cp-btn sm">Ouvrir à part ↗</a><button type="button" className="cp-btn sm" onClick={() => setReader(null)} aria-label="Fermer">✕</button></div>
-            <iframe src={reader.url} title={reader.title} />
+            {reader.kind === 'video'
+              ? <video src={reader.url} controls autoPlay className="cp-video" />
+              : <iframe src={reader.url} title={reader.title} />}
           </div>
         </div>
       )}
@@ -350,6 +367,20 @@ function RankRow({ r }: { r: Rank }) {
 }
 
 const CSS = `
+.cp-res{gap:14px!important}
+.cp-dgroup{display:flex;flex-direction:column;gap:6px}
+.cp-dlabel{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.14em;color:var(--c)}
+.cp-ditem{display:flex;flex-direction:column;gap:6px}
+.cp-drow{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;background:#10304F;box-shadow:inset 3px 0 0 var(--c);transition:background .2s}
+.cp-drow:hover{background:#17375A}.cp-drow:focus-visible{outline:2px solid #85B7EB}
+.cp-drow .ico{flex:none;width:34px;height:34px;border-radius:6px;display:flex;align-items:center;justify-content:center;font:700 10px 'JetBrains Mono',monospace;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+.cp-drow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cp-drow{font-family:Inter,system-ui,sans-serif}.cp-drow .t b{font:600 14px/1.3 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.cp-drow .t span{font-size:12px;color:#9DBDDC}
+.cp-drow .go{flex:none;font:600 12px Inter,sans-serif;color:#85B7EB}
+.cp-audio{width:100%;height:36px;color-scheme:dark}
+.cp-video{flex:1;width:100%;background:#000}
+
 .cp-grid aside .cp-doc{grid-template-columns:64px minmax(0,1fr);gap:12px}
 .cp-grid aside .cp-doc .cp-btn{display:none}
 .cp-grid aside .thumb{height:46px}
@@ -447,7 +478,7 @@ const CSS = `
 .cp-ttl .meta{margin:0;font-size:13px;color:#9DBDDC}
 .cp-welcome{display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:8px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.3);color:#F5C77E}
 .cp-welcome p{margin:0;flex:1;font-size:14px;line-height:1.5}.cp-welcome em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.1em;color:#EF9F27;text-transform:uppercase}
-.cp-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+.cp-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}
 .cp-col{display:flex;flex-direction:column;gap:18px}
 .cp-card{padding:20px!important;gap:12px!important}
 .cp-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}

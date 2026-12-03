@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { TYPE_LABEL, type ItemType } from '@/lib/hg-layout';
 import { BLOCKS, DEFAULT_BLOCKS, LETTERS, incomplete, parseSujet, plain, type AnnaleRow, type Block, type Opt, type ParsedQ, type QRow, type Settings } from '@/lib/cours';
-import { fileSize, safeName, type ResourceRow } from '@/lib/ue';
+import { DOC_CATS, docCat, fileSize, kindOfFile, safeName, type DocCategory, type ResourceRow } from '@/lib/ue';
 import { deckMatches, readApkg, type AnkiQ, type AnkiResult } from '@/lib/anki';
 import { CSS as BOCAL_CSS } from '../Bocal';
 
@@ -12,7 +12,7 @@ type Item = { id: string; ue_id: string; title: string; type: ItemType; teacher:
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; key: string; match: Record<string, string>; patch: Record<string, unknown> };
 const Q_COLS = 'id,item_id,kind,annale_id,position,stem,options,correct,single,correction,theme,slide,status,ue,course_id,format,exam_session';
 const MIGRATION = '0013_cours.sql';
-const RES_LABEL = { pdf: 'PDF', video: 'Vidéo', link: 'Lien' } as const;
+const R_COLS = 'id,item_id,kind,title,url,storage_path,size_bytes,position,category';
 const TOUS = '__tous__';
 
 /** Bocal · contenu d'un cours : annales, QCM d'entraînement, ressources, réglages de la page. */
@@ -49,7 +49,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       supabase.from('cours_annales').select('*').eq('item_id', itemId).order('position').order('year', { ascending: false }),
       supabase.from('questions').select(Q_COLS).eq('item_id', itemId).order('position').order('created_at'),
       supabase.from('cours_settings').select('*').eq('item_id', itemId).maybeSingle(),
-      supabase.from('ue_resources').select('id,item_id,kind,title,url,storage_path,size_bytes,position').eq('item_id', itemId).order('position'),
+      supabase.from('ue_resources').select('*').eq('item_id', itemId).order('position'),
     ]);
     const e = i.error ?? a.error ?? q.error ?? s.error ?? r.error;
     if (e) { setErr(e.message); return; }
@@ -243,23 +243,25 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   };
 
   /* ---------- ressources ---------- */
-  const addLink = async (kind: 'link' | 'video', title: string, url: string) => {
-    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind, title: title || url, url, position: res.length }).select('id,item_id,kind,title,url,storage_path,size_bytes,position').single();
-    if (error) return fail(error.message);
+  const migr17 = (m: string) => (/category|kind_check/i.test(m) ? 'Lance 0017_documentation.sql dans Supabase › SQL Editor pour ranger les documents par type.' : m);
+  const addLink = async (category: DocCategory, title: string, url: string) => {
+    const kind = category === 'video' ? 'video' : 'link';
+    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind, category, title: title || url, url, position: res.length }).select(R_COLS).single();
+    if (error) return fail(migr17(error.message));
     setRes((l) => [...l, data as ResourceRow]);
   };
-  const addPdf = async (file: File) => {
+  const addFile = async (file: File, category: DocCategory) => {
     if (!item) return;
     if (file.size > 50 * 1024 * 1024) return fail('Fichier trop lourd : 50 Mo au maximum.');
     setBusy((n) => n + 1);
     const path = `${item.ue_id}/${itemId}/${Date.now()}-${safeName(file.name)}`;
-    const up = await supabase.storage.from('ressources').upload(path, file, { contentType: file.type || 'application/pdf' });
+    const up = await supabase.storage.from('ressources').upload(path, file, { contentType: file.type || 'application/octet-stream' });
     if (up.error) { setBusy((n) => n - 1); return fail(up.error.message); }
-    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: 'pdf', title: file.name.replace(/\.pdf$/i, ''), storage_path: path, size_bytes: file.size, position: res.length }).select('id,item_id,kind,title,url,storage_path,size_bytes,position').single();
+    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: kindOfFile(file), category, title: file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), storage_path: path, size_bytes: file.size, position: res.length }).select(R_COLS).single();
     setBusy((n) => n - 1);
-    if (error) return fail(error.message);
+    if (error) { await supabase.storage.from('ressources').remove([path]); return fail(migr17(error.message)); }
     setRes((l) => [...l, data as ResourceRow]);
-    say('PDF déposé');
+    say(`${docCat(category).label} déposé`);
   };
   const removeRes = async (r: ResourceRow) => {
     const { error } = await supabase.from('ue_resources').delete().eq('id', r.id);
@@ -448,8 +450,8 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
 
       {tab === 'annales' && renderBank('annale')}
       {tab === 'qcm' && renderBank('entrainement')}
-      {tab === 'ressources' && <Resources res={res} addLink={addLink} addPdf={addPdf} removeRes={removeRes} openRes={openRes}
-        rename={(r, title) => { setRes((l) => l.map((x) => (x.id === r.id ? { ...x, title } : x))); queue('ue_resources', { id: r.id }, { title }); }} />}
+      {tab === 'ressources' && <Resources res={res} addLink={addLink} addFile={addFile} removeRes={removeRes} openRes={openRes}
+        patch={(r, pt) => { setRes((l) => l.map((x) => (x.id === r.id ? { ...x, ...pt } : x))); queue('ue_resources', { id: r.id }, pt, pt.category ? 0 : 600); }} />}
       {tab === 'reglages' && <Reglages s={settings} patch={patchS} themes={themesAll} counts={Object.fromEntries(themesAll.map((t) => [t, qs.filter((q) => q.theme === t).length]))} />}
     </div>
   );
@@ -692,44 +694,64 @@ function QEditor({ q, n, kind, themes, annales, patch, remove, busy }: {
   );
 }
 
-function Resources({ res, addLink, addPdf, removeRes, openRes, rename }: {
-  res: ResourceRow[]; addLink: (k: 'link' | 'video', t: string, u: string) => void; addPdf: (f: File) => void;
-  removeRes: (r: ResourceRow) => void; openRes: (r: ResourceRow) => void; rename: (r: ResourceRow, t: string) => void;
+function Resources({ res, addLink, addFile, removeRes, openRes, patch }: {
+  res: ResourceRow[]; addLink: (c: DocCategory, t: string, u: string) => void; addFile: (f: File, c: DocCategory) => void;
+  removeRes: (r: ResourceRow) => void; openRes: (r: ResourceRow) => void; patch: (r: ResourceRow, p: Partial<ResourceRow>) => void;
 }) {
-  const [adding, setAdding] = useState<null | 'link' | 'video'>(null);
+  const [cat, setCat] = useState<DocCategory>('cm');
+  const [linking, setLinking] = useState(false);
   const [t, setT] = useState('');
   const [u, setU] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const urlOk = /^https?:\/\/\S+\.\S+/.test(u.trim());
-  const add = () => { if (adding && urlOk) { addLink(adding, t.trim(), u.trim()); setAdding(null); setT(''); setU(''); } };
+  const add = () => { if (urlOk) { addLink(cat, t.trim(), u.trim()); setLinking(false); setT(''); setU(''); } };
+  const c = docCat(cat);
   return (
     <section className="n-card ca-col ca-res">
-      <div className="ca-h"><span>RESSOURCES DU COURS</span><span className="bc-dim">Le diaporama PDF se lit directement sur la page du cours</span></div>
-      {!res.length && <p className="bc-dim">Dépose le diaporama du cours en PDF, ou ajoute un lien (Moodle, vidéo…).</p>}
-      <ul className="ca-rl">
-        {res.map((r) => (
-          <li key={r.id}>
-            <span className={`k ${r.kind}`}>{RES_LABEL[r.kind]}</span>
-            <input value={r.title} aria-label="Titre de la ressource" onChange={(e) => rename(r, e.target.value)} />
-            {r.size_bytes ? <span className="sz">{fileSize(r.size_bytes)}</span> : null}
-            <button type="button" className="ca-ico" aria-label="Ouvrir" onClick={() => openRes(r)}>↗</button>
-            <button type="button" className="ca-ico" aria-label="Supprimer la ressource" onClick={() => removeRes(r)}>×</button>
-          </li>
-        ))}
-      </ul>
-      {adding ? (
-        <div className="ca-form">
-          <input className="bc-input" placeholder={adding === 'video' ? 'Titre de la vidéo' : 'Titre du lien'} value={t} onChange={(e) => setT(e.target.value)} />
-          <input className="bc-input" placeholder="https://…" value={u} onChange={(e) => setU(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
-          <div className="bc-filters"><button type="button" className="bc-mini good" disabled={!urlOk} onClick={add}>Ajouter</button><button type="button" className="bc-mini" onClick={() => setAdding(null)}>Annuler</button></div>
+      <div className="ca-h"><span>DOCUMENTATION DU PROJET</span><span className="bc-dim">Rangée par type sur la page du projet</span></div>
+      <div className="ca-add-doc">
+        <span className="ca-f"><span>Ajouter</span></span>
+        <div className="ca-cats" role="radiogroup" aria-label="Type de document">
+          {DOC_CATS.map((d) => (
+            <button key={d.id} type="button" role="radio" aria-checked={cat === d.id} className={cat === d.id ? 'on' : ''} style={{ ['--c' as string]: d.color }} onClick={() => setCat(d.id)}>
+              <i aria-hidden="true" />{d.label}
+            </button>
+          ))}
         </div>
-      ) : (
-        <div className="bc-filters">
-          <button type="button" className="bc-mini good" onClick={() => file.current?.click()}>Déposer un PDF</button>
-          <button type="button" className="bc-mini" onClick={() => setAdding('link')}>+ Lien</button>
-          <button type="button" className="bc-mini" onClick={() => setAdding('video')}>+ Vidéo</button>
-          <input ref={file} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPdf(f); e.target.value = ''; }} />
-        </div>
+        {linking ? (
+          <div className="ca-form">
+            <input className="bc-input" placeholder={`Titre (${c.label.toLowerCase()})`} value={t} onChange={(e) => setT(e.target.value)} />
+            <input className="bc-input" placeholder="https://…" value={u} autoFocus onChange={(e) => setU(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
+            <div className="bc-filters"><button type="button" className="bc-mini good" disabled={!urlOk} onClick={add}>Ajouter le lien</button><button type="button" className="bc-mini" onClick={() => setLinking(false)}>Annuler</button></div>
+          </div>
+        ) : (
+          <div className="bc-filters">
+            <button type="button" className="bc-mini good" onClick={() => file.current?.click()}>
+              Déposer {cat === 'audio' ? 'un fichier audio' : cat === 'video' ? 'une vidéo (50 Mo max)' : cat === 'autre' ? 'un fichier' : 'un PDF'}
+            </button>
+            <button type="button" className="bc-mini" onClick={() => setLinking(true)}>+ Lien{cat === 'video' ? ' (YouTube…)' : cat === 'audio' ? ' (podcast…)' : ''}</button>
+            <input ref={file} type="file" accept={c.accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addFile(f, cat); e.target.value = ''; }} />
+          </div>
+        )}
+        {cat === 'audio' && <p className="bc-dim small">Idéal pour un podcast NotebookLM : une première approche du sujet, à écouter directement sur la page du projet.</p>}
+      </div>
+      {!res.length ? <p className="bc-dim">Aucun document pour l&apos;instant.</p> : (
+        <ul className="ca-rl">
+          {res.map((r) => {
+            const d = docCat(r.category);
+            return (
+              <li key={r.id} style={{ ['--c' as string]: d.color }}>
+                <select className="ca-cat" value={r.category ?? 'autre'} aria-label="Type de document" onChange={(e) => patch(r, { category: e.target.value as DocCategory })}>
+                  {DOC_CATS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+                <input value={r.title} aria-label="Titre du document" onChange={(e) => patch(r, { title: e.target.value })} />
+                <span className="sz">{r.storage_path ? (r.size_bytes ? fileSize(r.size_bytes) : 'fichier') : 'lien'}</span>
+                <button type="button" className="ca-ico" aria-label="Ouvrir" onClick={() => openRes(r)}>↗</button>
+                <button type="button" className="ca-ico" aria-label="Supprimer le document" onClick={() => removeRes(r)}>×</button>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
@@ -808,6 +830,15 @@ function Reglages({ s, patch, themes, counts }: { s: Settings; patch: (p: Partia
 }
 
 const CSS = `
+.ca-add-doc{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:8px;background:#06182B}
+.ca-cats{display:flex;gap:6px;flex-wrap:wrap}
+.ca-cats button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#10304F;font:600 12px Inter,sans-serif;color:#CFE3F7;border:1px solid transparent}
+.ca-cats button i{width:8px;height:8px;border-radius:2px;background:var(--c)}
+.ca-cats button:hover{border-color:#24486E}.ca-cats button.on{border-color:var(--c);color:#FFFFFF;background:#17375A}
+.ca-cats button:focus-visible{outline:2px solid #85B7EB}
+.ca-rl li{box-shadow:inset 3px 0 0 var(--c,#24486E)}
+.ca-cat{flex:none;min-height:30px;border-radius:6px;border:1px solid #24486E;background:#0B2540;color:var(--c,#CFE3F7);font:700 11px Inter,sans-serif;padding:0 6px;cursor:pointer}
+
 .ca-dkw{border-radius:8px;background:#06182B;padding:8px;display:flex;flex-direction:column;gap:4px}
 .ca-dkroot{font:600 11px 'JetBrains Mono',monospace;color:#6F8FB0;padding:4px 8px}
 .ca-dkw .ca-dk{background:transparent;padding:0}

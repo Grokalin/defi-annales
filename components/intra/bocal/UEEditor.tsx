@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { layoutGraph, PRESETS, SUBJECT_COLORS, TYPE_LABEL, type ItemType, type Layout, type Pt } from '@/lib/hg-layout';
-import { descendants, fileSize, MIGRATION_UE, safeName, treeOrder, type ItemRow, type ResourceRow, type SubjectRow, type UERow } from '@/lib/ue';
+import { catOfFile, descendants, docCat, fileSize, kindOfFile, MIGRATION_UE, safeName, treeOrder, type ItemRow, type ResourceRow, type SubjectRow, type UERow } from '@/lib/ue';
 import { CSS as BOCAL_CSS, ErrBox } from '../Bocal';
 import HGPreview, { type DragPhase } from './HGPreview';
 
@@ -11,7 +11,6 @@ type Sel = { kind: 'item' | 'subject'; id: string } | null;
 type Course = { id: string; name: string; ue: string };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; id: string; patch: Record<string, unknown> };
 const TYPES: ItemType[] = ['cm', 'tp', 'ed', 'el'];
-const RES_LABEL = { pdf: 'PDF', video: 'Vidéo', link: 'Lien' } as const;
 const MAX_PDF = 50 * 1024 * 1024;
 
 /** Constructeur d'une UE : arbre à gauche, holy graph en direct au centre, inspecteur à droite. */
@@ -59,7 +58,7 @@ export default function UEEditor({ id }: { id: string }) {
       setCourses((c.data as Course[]) ?? []);
       const ids = (i.data as ItemRow[]).map((x) => x.id);
       if (ids.length) {
-        const r = await supabase.from('ue_resources').select('id,item_id,kind,title,url,storage_path,size_bytes,position').in('item_id', ids).order('position');
+        const r = await supabase.from('ue_resources').select('*').in('item_id', ids).order('position');
         if (!r.error) setRes(r.data as ResourceRow[]);
       }
     })();
@@ -226,7 +225,7 @@ export default function UEEditor({ id }: { id: string }) {
   /* ---------- ressources ---------- */
   const addLink = async (itemId: string, kind: 'link' | 'video', title: string, url: string) => {
     const position = res.filter((r) => r.item_id === itemId).length;
-    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind, title: title || url, url, position }).select('id,item_id,kind,title,url,storage_path,size_bytes,position').single();
+    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind, title: title || url, url, position, category: kind === 'video' ? 'video' : 'article' }).select('*').single();
     if (error) return fail(error.message);
     setRes((l) => [...l, data as ResourceRow]);
     refreshUe();
@@ -235,10 +234,10 @@ export default function UEEditor({ id }: { id: string }) {
     if (file.size > MAX_PDF) return fail('Fichier trop lourd : 50 Mo au maximum.');
     setBusy((n) => n + 1);
     const path = `${id}/${itemId}/${Date.now()}-${safeName(file.name)}`;
-    const up = await supabase.storage.from('ressources').upload(path, file, { contentType: file.type || 'application/pdf' });
+    const up = await supabase.storage.from('ressources').upload(path, file, { contentType: file.type || 'application/octet-stream' });
     if (up.error) { setBusy((n) => n - 1); return fail(/bucket/i.test(up.error.message) ? `Stockage introuvable : lance ${MIGRATION_UE} dans Supabase.` : up.error.message); }
     const position = res.filter((r) => r.item_id === itemId).length;
-    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: 'pdf', title: file.name.replace(/\.pdf$/i, ''), storage_path: path, size_bytes: file.size, position }).select('id,item_id,kind,title,url,storage_path,size_bytes,position').single();
+    const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: kindOfFile(file), category: catOfFile(file), title: file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), storage_path: path, size_bytes: file.size, position }).select('*').single();
     setBusy((n) => n - 1);
     if (error) return fail(error.message);
     setRes((l) => [...l, data as ResourceRow]);
@@ -583,7 +582,7 @@ function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, 
       <ul className="ued-res">
         {res.map((r) => (
           <li key={r.id}>
-            <span className={`k ${r.kind}`}>{RES_LABEL[r.kind]}</span>
+            <span className="k" style={{ background: docCat(r.category).color, color: '#0B2540' }}>{docCat(r.category).short}</span>
             <input className="t" value={r.title} aria-label="Titre de la ressource" onChange={(e) => renameRes(r, e.target.value)} />
             {r.size_bytes ? <span className="sz">{fileSize(r.size_bytes)}</span> : null}
             <button type="button" className="ued-ico" aria-label="Ouvrir" onClick={() => openRes(r)}>↗</button>
@@ -602,10 +601,10 @@ function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, 
         </div>
       ) : (
         <div className="bc-filters">
-          <button type="button" className="bc-mini good" onClick={() => fileRef.current?.click()}>Déposer un PDF</button>
+          <button type="button" className="bc-mini good" onClick={() => fileRef.current?.click()}>Déposer un fichier</button>
           <button type="button" className="bc-mini" onClick={() => setAdding('link')}>+ Lien</button>
           <button type="button" className="bc-mini" onClick={() => setAdding('video')}>+ Vidéo</button>
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPdf(f); e.target.value = ''; }} />
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf,audio/*,video/mp4,video/webm" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPdf(f); e.target.value = ''; }} />
         </div>
       )}
 
