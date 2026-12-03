@@ -906,8 +906,8 @@ const CSS = `
 .ca-drl .t{display:flex;flex-direction:column;gap:3px}.ca-drl .t b{font-size:15px}
 .ca-drl .go{font:700 12px Inter,sans-serif;color:#85B7EB}
 .ca-drl .swc{height:34px}
-.ca-sty{grid-template-columns:repeat(4,minmax(0,1fr))}
-.dd-styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ca-sty{grid-template-columns:repeat(5,minmax(0,1fr))}
+.dd-styles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .dd-styles button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:5px;border:1.5px solid #17375A;border-radius:6px}
 .dd-styles button.on{border-color:#FFFFFF}.dd-styles button:focus-visible{outline:2px solid #85B7EB}
 .dd-styles b{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#CFE3F7}
@@ -915,6 +915,7 @@ const CSS = `
 .ca .swc-suture{background:linear-gradient(160deg,#1A416A,#0B2540);color:#85B7EB}
 .ca .swc-nephron{background:radial-gradient(ellipse at 85% 0%,#127066,#082E2B);color:#3FCF8E}
 .ca .swc-papier{background:#F5EFE0;color:#B4442C;font-family:Fraunces,Georgia,serif}
+.ca .swc-epure{background:#FFFFFF;color:#1C1C1E;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;box-shadow:inset 0 0 0 1px rgba(136,136,136,.4)}
 .ca .swc-neon{background:#0A0614;color:#FF4FD8;text-shadow:0 0 8px #FF4FD8}
 .ca-ankichk{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:8px;background:#06182B;font-size:13px;color:#CFE3F7}
 .ca-ankichk span{display:flex;align-items:center;gap:8px}.ca-ankichk b{font-family:'JetBrains Mono',monospace}

@@ -193,6 +193,7 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
             </div>
             <div className={`qc t-${style} sr-sheet`}>
               <span className="deco" aria-hidden="true" />
+              {q.theme && <p className="qth">{q.theme}</p>}
               <p className="stem">{q.stem}</p>
               <ul className="opts" role={q.single ? 'radiogroup' : 'group'} aria-label="Propositions">
                 {q.options.map((o) => {
@@ -216,7 +217,7 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
                     <span className="nx">{ans.interval == null ? (mode === 'partiel' ? 'HORS PLANNING' : '') : `REVIENT ${ans.interval <= 1 ? 'DEMAIN' : `DANS ${ans.interval} J`}`}</span>
                   </div>
                   {ans.correction && <p className="corr">{ans.correction}</p>}
-                  {ans.trap && <p className="corr trap"><b>Piège :</b> {ans.trap}</p>}
+                  {ans.trap && <p className="corr trap"><b>⚠️ Piège :</b> {ans.trap}</p>}
                 </>
               )}
             </div>

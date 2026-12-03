@@ -1,12 +1,13 @@
 /* Styles des QCM (comme les modèles d'Anki) : le bocal en choisit un par projet, les étudiants le découvrent en séance.
    Chaque style ne définit que des variables et un décor : le contenu de la carte s'y adapte tout seul. */
 
-export type CardStyle = 'suture' | 'nephron' | 'papier' | 'neon';
+export type CardStyle = 'suture' | 'nephron' | 'papier' | 'neon' | 'epure';
 export const CARD_STYLES: { id: CardStyle; label: string; hint: string }[] = [
   { id: 'suture', label: 'Suture', hint: 'bleu nuit, ligne de suture' },
   { id: 'nephron', label: 'Néphron', hint: 'vert profond, cercles concentriques' },
   { id: 'papier', label: 'Papier', hint: 'cahier ligné, police à empattements' },
   { id: 'neon', label: 'Néon', hint: 'noir, néons rose et cyan' },
+  { id: 'epure', label: 'Épuré', hint: 'comme le deck Anki « Intra · QCM entraînement » : fond clair, police système' },
 ];
 export const styleOf = (s: string | null | undefined): CardStyle => (CARD_STYLES.some((c) => c.id === s) ? (s as CardStyle) : 'suture');
 
@@ -52,4 +53,22 @@ export const CARD_CSS = `
 .qc .corr{position:relative;margin:12px 0 0;font:var(--bf);font-size:14px;color:var(--ink);opacity:.9;white-space:pre-line}
 .qc .corr.trap b{color:#EF9F27}
 .qc .peers{font:600 11px 'JetBrains Mono',monospace;color:var(--dim)}
+.qc .qth{display:none}
+/* Épuré : repris du deck Anki « Intra · QCM entraînement » (carte claire, police système, propositions encadrées) */
+.qc.t-epure{--bg:#FFFFFF;--ink:#1C1C1E;--dim:#6B6B70;--acc:#2F6FD6;--line:rgba(136,136,136,.27);--opt:transparent;--ok:#2E9E5B;--bad:#D64545;
+  --qf:700 17px/1.45 -apple-system,'Segoe UI',Roboto,sans-serif;--bf:400 16px/1.45 -apple-system,'Segoe UI',Roboto,sans-serif;clip-path:none;border-radius:12px}
+.qc.t-epure .qth{display:block;position:relative;margin:0 0 6px;font:500 12px -apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);opacity:.6}
+.qc.t-epure .stem{margin-bottom:12px}
+.qc.t-epure .opts{gap:6px}
+.qc.t-epure .opt{grid-template-columns:auto minmax(0,1fr) 20px;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;clip-path:none}
+.qc.t-epure .opt .L{width:auto;height:auto;border:none;background:none!important;font:700 16px -apple-system,'Segoe UI',Roboto,sans-serif;text-transform:uppercase;color:var(--ink)!important}
+.qc.t-epure .opt.pick{border-color:var(--acc);background:rgba(47,111,214,.08);box-shadow:none}
+.qc.t-epure .opt.ok{border-color:var(--ok);background:rgba(46,158,91,.13);box-shadow:none}
+.qc.t-epure .opt.bad{border-color:var(--bad);background:rgba(214,69,69,.1);box-shadow:none}
+.qc.t-epure .opt.miss{border:1px dashed var(--ok)}
+.qc.t-epure .res{border-top:1px solid var(--line)}
+.qc.t-epure .src{border-radius:8px}
+.qc.t-epure .corr{opacity:1}
+.qc.t-epure .corr.trap{padding:10px;border:1px solid #E0A800;border-radius:8px}
+.qc.t-epure .corr.trap b{color:#1C1C1E}
 `;

@@ -209,6 +209,7 @@ export default function QcmBase({ qs, themes, style, cm, pages, stats, focus, pa
               <div className={`qc t-${styleOf(style)} qb-sheet`}>
                 <span className="deco" aria-hidden="true" />
                 <span className="qk">QCM{cur.theme ? ` · ${cur.theme.toUpperCase()}` : ''}</span>
+                {cur.theme && <p className="qth">{cur.theme}</p>}
                 <p className="stem">{cur.stem || 'Énoncé à écrire'}</p>
                 <ul className="opts">
                   {cur.options.map((o) => {
@@ -311,6 +312,8 @@ const CSS = `
 .qb-sheet .opt{padding:7px 9px;grid-template-columns:22px minmax(0,1fr) 14px;cursor:default}
 .qb-sheet .opt .L{width:20px;height:20px;font-size:10px}
 .qb-sheet .stem{margin-bottom:12px}
+.qc.t-epure.qb-sheet{--qf:700 15px/1.45 -apple-system,'Segoe UI',Roboto,sans-serif;--bf:400 13.5px/1.45 -apple-system,'Segoe UI',Roboto,sans-serif}
+.qc.t-epure .qk{display:none}
 .qb-sheet .qk{position:relative;display:inline-block;margin-bottom:10px;font:700 9px 'JetBrains Mono',monospace;letter-spacing:.12em;padding:4px 8px;background:var(--acc);color:#0B0B12}
 .qb .pp{position:relative;min-height:120px;background:#FFFFFF;box-shadow:0 0 0 2px rgba(133,183,235,.4)}
 .qb .pp canvas{display:block;width:100%;height:auto}
