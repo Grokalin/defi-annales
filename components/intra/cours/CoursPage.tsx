@@ -83,7 +83,10 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const blocks = [...saved, ...DEFAULT_BLOCKS.filter((d) => !saved.some((b) => b.key === d.key))].filter((b) => b.on && BLOCKS[b.key]);
   // les trois étapes du parcours, toujours dans l'ordre : documentation, QCM, annales
   const main = (['ressources', 'qcm', 'annales'] as BlockKey[]).filter((k) => blocks.some((b) => b.key === k)).map((key) => ({ key, on: true }));
-  const side = blocks.filter((b) => SIDE.includes(b.key));
+  // « À revoir » et le classement sont mis de côté pour l'instant
+  const side = blocks.filter((b) => SIDE.includes(b.key) && b.key !== 'revoir' && b.key !== 'classement');
+  const docsOn = main.some((b) => b.key === 'ressources');
+  const mainCol = main.filter((b) => b.key !== 'ressources');
   const hasAnn = p.counts.annale > 0, hasQcm = p.counts.qcm > 0;
   const go = (q: string) => `/cours/${itemId}/session?${q}`;
   const enrolled = p.enrolled !== false;
@@ -103,14 +106,12 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     : hasQcm ? { href: go('mode=qcm'), label: 'Lancer des QCM' } : null;
   // en-tête des trois cartes du parcours : 01 Documentation, 02 Entraînement, 03 Annales
   const stepHead = (k: BlockKey, title: string) => {
-    const n = main.findIndex((b) => b.key === k) + 1;
     const x = stepList.find((y) => y.key === k);
     const st = !x || x.total === 0 ? '' : x.done >= x.total ? 'done' : current?.key === k ? 'cur' : '';
     return (
       <div className={`cp-sh ${st}`}>
-        <span className="num" aria-hidden="true">{st === 'done' ? '✓' : String(n).padStart(2, '0')}</span>
         <h2>{title}</h2>
-        {x && x.total > 0 && <span className="cnt">{x.done} / {x.total}</span>}
+        {x && x.total > 0 && <span className="cnt">{st === 'done' ? '✓ ' : ''}{x.done} / {x.total}</span>}
       </div>
     );
   };
@@ -244,8 +245,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       {enrolled && p.settings.welcome && <div className="cp-welcome"><span aria-hidden="true">💬</span><p>{p.settings.welcome}</p><em>le bocal</em></div>}
 
       {enrolled && <div className="cp-grid">
-        <div className="cp-col">{main.map((b) => blockView(b.key))}</div>
+        <div className="cp-col">{mainCol.map((b) => blockView(b.key))}</div>
         <aside className="cp-col">
+          {docsOn && blockView('ressources')}
           {side.map((b) => blockView(b.key))}
         </aside>
       </div>}
@@ -348,6 +350,11 @@ function RankRow({ r }: { r: Rank }) {
 }
 
 const CSS = `
+.cp-grid aside .cp-doc{grid-template-columns:64px minmax(0,1fr);gap:12px}
+.cp-grid aside .cp-doc .cp-btn{display:none}
+.cp-grid aside .thumb{height:46px}
+.cp-sh{gap:12px}.cp-grid aside .cp-sh h2{font-size:18px}
+
 .cp-sh{display:flex;align-items:center;gap:14px}
 .cp-sh h2{font-size:21px;letter-spacing:-.01em;margin:0}
 .cp-sh .num{flex:none;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font:700 15px 'JetBrains Mono',monospace;color:#9DBDDC;border:1.5px solid #24486E;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
