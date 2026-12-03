@@ -217,7 +217,7 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
                     <span className="nx">{ans.interval == null ? (mode === 'partiel' ? 'HORS PLANNING' : '') : `REVIENT ${ans.interval <= 1 ? 'DEMAIN' : `DANS ${ans.interval} J`}`}</span>
                   </div>
                   {ans.correction && <p className="corr">{ans.correction}</p>}
-                  {ans.trap && <p className="corr trap"><b>⚠️ Piège :</b> {ans.trap}</p>}
+                  {ans.trap && <p className="corr qtrap"><b>⚠️ Piège :</b> {ans.trap}</p>}
                 </>
               )}
             </div>

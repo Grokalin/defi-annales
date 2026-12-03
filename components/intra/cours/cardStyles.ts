@@ -20,6 +20,7 @@ export const CARD_CSS = `
   position:relative;background:var(--bg);color:var(--ink);clip-path:polygon(0 0,calc(100% - 28px) 0,100% 28px,100% 100%,28px 100%,0 calc(100% - 28px));overflow:hidden;box-sizing:border-box}
 .qc.t-suture{--bg:linear-gradient(160deg,#1A416A,#0B2540 70%)}
 .qc.t-nephron{--bg:radial-gradient(ellipse at 85% 0%,#127066,#082E2B 62%,#061B1A);--ink:#E8FFF8;--dim:#8FC9BE;--acc:#3FCF8E;--line:#1F5A52;--opt:rgba(0,20,18,.45);--qf:500 21px/1.45 Inter,sans-serif}
+.qc.t-papier .corr.qtrap b{color:#9A5E0C}
 .qc.t-papier{--bg:#F5EFE0;--ink:#2A2118;--dim:#7A6A55;--acc:#B4442C;--line:rgba(42,33,24,.22);--opt:rgba(42,33,24,.05);--ok:#2E8B57;--bad:#B4442C;--qf:500 22px/1.45 Fraunces,Georgia,serif;--bf:400 16px/1.55 Fraunces,Georgia,serif}
 .qc.t-neon{--bg:#0A0614;--ink:#F7EEFF;--dim:#A99BC9;--acc:#FF4FD8;--line:#3A2560;--opt:rgba(255,79,216,.05);--ok:#5FF4FF;--bad:#FF4F7A;--qf:700 20px/1.45 'Space Grotesk',sans-serif;--glow:0 0 12px rgba(255,79,216,.75),0 0 30px rgba(255,79,216,.35)}
 .qc .deco{position:absolute;pointer-events:none}
@@ -51,7 +52,8 @@ export const CARD_CSS = `
 .qc .src:hover{border-color:var(--acc)}.qc .src:focus-visible{outline:2px solid var(--acc)}
 .qc .src i{font-style:normal;font:700 9px 'JetBrains Mono',monospace;padding:3px 5px;background:#F09595;color:#0B2540}
 .qc .corr{position:relative;margin:12px 0 0;font:var(--bf);font-size:14px;color:var(--ink);opacity:.9;white-space:pre-line}
-.qc .corr.trap b{color:#EF9F27}
+.qc .corr.qtrap{margin-top:14px;padding:10px 12px;border:1px solid rgba(239,159,39,.5);border-radius:8px;background:rgba(239,159,39,.1);color:var(--ink);opacity:1}
+.qc .corr.qtrap b{color:#EF9F27}
 .qc .peers{font:600 11px 'JetBrains Mono',monospace;color:var(--dim)}
 .qc .qth{display:none}
 /* Épuré : repris du deck Anki « Intra · QCM entraînement » (carte claire, police système, propositions encadrées) */
@@ -69,6 +71,6 @@ export const CARD_CSS = `
 .qc.t-epure .res{border-top:1px solid var(--line)}
 .qc.t-epure .src{border-radius:8px}
 .qc.t-epure .corr{opacity:1}
-.qc.t-epure .corr.trap{padding:10px;border:1px solid #E0A800;border-radius:8px}
-.qc.t-epure .corr.trap b{color:#1C1C1E}
+.qc.t-epure .corr.qtrap{padding:10px;border:1px solid #E0A800;border-radius:8px;background:transparent}
+.qc.t-epure .corr.qtrap b{color:#1C1C1E}
 `;

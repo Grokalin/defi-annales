@@ -1,4 +1,5 @@
 'use client';
+import { MAX_UPLOAD, uploadFile } from '@/lib/upload';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -11,7 +12,7 @@ type Sel = { kind: 'item' | 'subject'; id: string } | null;
 type Course = { id: string; name: string; ue: string };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; id: string; patch: Record<string, unknown> };
 const TYPES: ItemType[] = ['cm', 'tp', 'ed', 'el'];
-const MAX_PDF = 50 * 1024 * 1024;
+
 
 /** Constructeur d'une UE : arbre à gauche, holy graph en direct au centre, inspecteur à droite. */
 export default function UEEditor({ id }: { id: string }) {
@@ -231,11 +232,11 @@ export default function UEEditor({ id }: { id: string }) {
     refreshUe();
   };
   const addPdf = async (itemId: string, file: File) => {
-    if (file.size > MAX_PDF) return fail('Fichier trop lourd : 50 Mo au maximum.');
+    if (file.size > MAX_UPLOAD) return fail('Fichier trop lourd : 150 Mo au maximum.');
     setBusy((n) => n + 1);
     const path = `${id}/${itemId}/${Date.now()}-${safeName(file.name)}`;
-    const up = await supabase.storage.from('ressources').upload(path, file, { contentType: file.type || 'application/octet-stream' });
-    if (up.error) { setBusy((n) => n - 1); return fail(/bucket/i.test(up.error.message) ? `Stockage introuvable : lance ${MIGRATION_UE} dans Supabase.` : up.error.message); }
+    const up = await uploadFile(supabase, 'ressources', path, file);
+    if (up.error) { setBusy((n) => n - 1); return fail(/bucket/i.test(up.error) ? `Stockage introuvable : lance ${MIGRATION_UE} dans Supabase.` : up.error); }
     const position = res.filter((r) => r.item_id === itemId).length;
     const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: kindOfFile(file), category: catOfFile(file), title: file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), storage_path: path, size_bytes: file.size, position }).select('*').single();
     setBusy((n) => n - 1);

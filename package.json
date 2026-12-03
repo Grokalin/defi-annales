@@ -17,7 +17,8 @@
     "pdfjs-dist": "^4.10.38",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sql.js": "^1.17.0"
+    "sql.js": "^1.17.0",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "@types/node": "^22",
