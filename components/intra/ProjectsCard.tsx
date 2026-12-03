@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { STAR_LABEL, type Mastery } from '@/lib/cours';
+import { type Mastery } from '@/lib/cours';
 import { STAR_CSS } from './cours/stars';
 
 type Proj = { id: string; title: string; color: string; ue_code: string; mastery: Mastery; due: number; last_at: string | null };
@@ -43,18 +43,12 @@ export default function ProjectsCard() {
             <li key={p.id}>
               <a href={`/cours/${p.id}`} className="pj-row">
                 <span className={`star s-${p.mastery.state === 'none' ? 'app' : p.mastery.state} ${p.mastery.pale ? 'pale' : ''}`} style={{ width: 26, height: 26 }} aria-hidden="true" />
-                <span className="pj-t">
-                  <b>{p.title}</b>
-                  <span>{p.ue_code} · {STAR_LABEL[p.mastery.state === 'none' ? 'app' : p.mastery.state]} · {p.mastery.pct} %{p.mastery.pale ? ' · pâlit' : ''}</span>
-                  <span className="pj-bar"><span style={{ width: `${p.mastery.pct}%` }} /></span>
-                </span>
-                {p.due > 0 ? <span className="pj-due">{p.due} à revoir</span> : <span className="pj-go2">Reprendre</span>}
+                <b className="pj-t">{p.title}</b>
               </a>
             </li>
           ))}
         </ul>
       )}
-      {list && list.length > 0 && <a href="/holygraph" className="pj-more">Explorer d&apos;autres projets dans le holy graph →</a>}
     </section>
   );
 }
@@ -70,8 +64,7 @@ const CSS = `
 .pj-card a.pj-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;background:#10304F;color:#FFFFFF;text-decoration:none;transition:background .2s,transform .2s}
 .pj-card a.pj-row:hover{background:#17375A;transform:translateX(2px)}
 .pj-card a.pj-row:focus-visible{outline:2px solid #85B7EB}
-.pj-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.pj-t b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-t{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-t>span:not(.pj-bar){font-size:11px;color:#9DBDDC}
 .pj-bar{display:block;height:4px;border-radius:2px;background:#06182B;overflow:hidden}
 .pj-bar span{display:block;height:100%;background:linear-gradient(90deg,#185FA5,#85B7EB)}
