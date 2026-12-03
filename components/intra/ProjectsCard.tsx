@@ -5,9 +5,8 @@ import { STAR_LABEL, type Mastery } from '@/lib/cours';
 import { STAR_CSS } from './cours/stars';
 
 type Proj = { id: string; title: string; color: string; ue_code: string; mastery: Mastery; due: number; last_at: string | null };
-const MAX = 5;
 
-/** Accueil : les projets auxquels l'étudiant est inscrit, les plus urgents d'abord. */
+/** Accueil · « Mes projets » : tous les projets auxquels l'étudiant est inscrit, les plus urgents d'abord. */
 export default function ProjectsCard() {
   const supabase = useMemo(() => createClient(), []);
   const [list, setList] = useState<Proj[] | null>(null);
@@ -20,8 +19,7 @@ export default function ProjectsCard() {
     });
   }, [supabase]);
 
-  const shown = (list ?? []).slice(0, MAX);
-  const rest = (list?.length ?? 0) - shown.length;
+  const shown = list ?? [];
 
   return (
     <section className="n-card pj-card">
@@ -30,7 +28,7 @@ export default function ProjectsCard() {
       <div className="n-ch">
         <h2 className="n-ct">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#85B7EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4z" /><path d="M3 12l9 4 9-4M3 17l9 4 9-4" /></svg>
-          Projets en cours
+          Mes projets
         </h2>
         {list && list.length > 0 && <span className="pj-n">{list.length}</span>}
       </div>
@@ -56,7 +54,7 @@ export default function ProjectsCard() {
           ))}
         </ul>
       )}
-      {rest > 0 && <a href="/holygraph" className="pj-more">+ {rest} autre{rest > 1 ? 's' : ''} projet{rest > 1 ? 's' : ''} dans le holy graph</a>}
+      {list && list.length > 0 && <a href="/holygraph" className="pj-more">Explorer d&apos;autres projets dans le holy graph →</a>}
     </section>
   );
 }
@@ -68,7 +66,7 @@ const CSS = `
 .pj-empty{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .pj-empty p{margin:0;font-size:13px;line-height:1.5;color:#9DBDDC}
 .pj-card a.pj-go{font:600 13px Inter,sans-serif;color:#85B7EB;text-decoration:none}.pj-card a.pj-go:hover{color:#FFFFFF}
-.pj-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pj-list{list-style:none;margin:0;padding:0 2px 0 0;display:flex;flex-direction:column;gap:6px;max-height:380px;overflow-y:auto}
 .pj-card a.pj-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;background:#10304F;color:#FFFFFF;text-decoration:none;transition:background .2s,transform .2s}
 .pj-card a.pj-row:hover{background:#17375A;transform:translateX(2px)}
 .pj-card a.pj-row:focus-visible{outline:2px solid #85B7EB}
