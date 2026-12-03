@@ -222,10 +222,6 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
           </aside>
         )}
 
-        <div className="hg-hud" aria-hidden="true">
-          <span><i className="lg app" />{data ? 'Lueur' : 'Apprenant'}</span><span><i className="lg cor" />{data ? 'Éclat' : 'Correcteur'}</span><span><i className="lg ref" />{data ? 'Nova' : 'Référent'}</span>
-          <span className="hint">{sel ? 'Échap ou clic dans le vide pour revenir' : 'Survole une étoile · clique pour t’en approcher'}</span>
-        </div>
       </div>
     </div>
   );
