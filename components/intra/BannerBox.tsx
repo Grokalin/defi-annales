@@ -4,6 +4,8 @@ import { usePathname } from 'next/navigation';
 
 const COMPACT_ON = ['/holygraph', '/bocal', '/cours'];
 const isCompact = (p: string) => COMPACT_ON.some((r) => p === r || p.startsWith(`${r}/`));
+/* Pages d'un projet : pas de bandeau du profil, le projet prend toute la place */
+const isHidden = (p: string) => p.startsWith('/cours/');
 
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
 export default function BannerBox({ html }: { html: string }) {
@@ -36,7 +38,7 @@ export default function BannerBox({ html }: { html: string }) {
   // Même élément à chaque rendu : React ne réécrit pas le HTML, donc les transitions CSS peuvent jouer
   const inner = useMemo(() => <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: html }} />, [html]);
   return (
-    <div className={`bx ${mode === 'big' ? '' : mode}`} style={{ display: 'contents' }}>
+    <div className={`bx ${mode === 'big' ? '' : mode} ${isHidden(path) ? 'gone' : ''}`} style={{ display: 'contents' }}>
       <style>{CSS}</style>
       {inner}
     </div>
@@ -45,6 +47,7 @@ export default function BannerBox({ html }: { html: string }) {
 
 const E = 'cubic-bezier(.4,0,.2,1)';
 const CSS = `
+.bx.gone .n-banner-n{display:none}
 .bx .n-banner-n{position:relative;z-index:3;transition:transform .38s ${E}}
 .bx .n-bt{transition:padding .38s ${E},gap .38s ${E}}
 .bx .n-hexwrap{transition:width .38s ${E},height .38s ${E}}
