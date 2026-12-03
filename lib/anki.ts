@@ -1,6 +1,7 @@
 /* Lecture d'un deck Anki (.apkg) dans le navigateur : decks, notes, et conversion en QCM.
    Formats reconnus : « Internat · Restitution » (div.opt / div.opt.ok, qcm-st, qcm-th) et questions écrites en clair
    (« A. … », « Réponse : A, C »). Les cartes sans propositions (fiches de cours) sont ignorées. */
+import type JSZip from 'jszip';
 import { LETTERS, parseSujet, type Opt } from './cours';
 
 export type AnkiQ = {
@@ -79,8 +80,9 @@ const rows = (db: Db, sql: string) => {
 };
 const hasTable = (db: Db, t: string) => rows(db, `select name from sqlite_master where type='table' and name='${t}'`).length > 0;
 
-/** Ouvre un .apkg et en extrait les decks et les QCM. */
-export async function readApkg(file: File): Promise<AnkiResult> {
+type Opened = { zip: JSZip; db: Db };
+/** Ouvre la collection d'un .apkg (ancien ou nouveau format) en mémoire. */
+async function openApkg(file: File): Promise<Opened> {
   const [{ default: JSZip }, initSqlJs] = await Promise.all([
     import('jszip'),
     import('sql.js/dist/sql-wasm-browser.js').then((m) => (m as unknown as { default: (o: object) => Promise<{ Database: new (b: Uint8Array) => Db }> }).default),
@@ -106,21 +108,33 @@ export async function readApkg(file: File): Promise<AnkiResult> {
     db.close();
     db = new SQL.Database(fixed);
   }
-  try {
-    // decks et champs des types de note : tables séparées (Anki récent) ou JSON dans la table col (ancien format)
-    const deckName: Record<string, string> = {};
-    const fieldNames: Record<string, string[]> = {};
-    if (hasTable(db, 'decks')) {
-      for (const d of rows(db, 'select id, name from decks')) deckName[String(d.id)] = String(d.name).split('\x1f').join('::');
-      for (const f of rows(db, 'select ntid, ord, name from fields order by ntid, ord')) (fieldNames[String(f.ntid)] ??= [])[Number(f.ord)] = String(f.name);
-    } else {
-      const col = rows(db, 'select decks, models from col')[0] ?? {};
-      for (const d of Object.values(JSON.parse(String(col.decks || '{}')) as Record<string, { id: number; name: string }>)) deckName[String(d.id)] = d.name;
-      for (const m of Object.values(JSON.parse(String(col.models || '{}')) as Record<string, { id: number; flds: { name: string; ord: number }[] }>)) {
-        fieldNames[String(m.id)] = m.flds.sort((a, b) => a.ord - b.ord).map((f) => f.name);
-      }
+  return { zip, db };
+}
+
+/** Noms des decks et des champs de chaque type de note. */
+function schemaOf(db: Db) {
+  const deckName: Record<string, string> = {};
+  const fieldNames: Record<string, string[]> = {};
+  if (hasTable(db, 'decks')) {
+    for (const d of rows(db, 'select id, name from decks')) deckName[String(d.id)] = String(d.name).split('\x1f').join('::');
+    for (const f of rows(db, 'select ntid, ord, name from fields order by ntid, ord')) (fieldNames[String(f.ntid)] ??= [])[Number(f.ord)] = String(f.name);
+  } else {
+    const col = rows(db, 'select decks, models from col')[0] ?? {};
+    for (const d of Object.values(JSON.parse(String(col.decks || '{}')) as Record<string, { id: number; name: string }>)) deckName[String(d.id)] = d.name;
+    for (const m of Object.values(JSON.parse(String(col.models || '{}')) as Record<string, { id: number; flds: { name: string; ord: number }[] }>)) {
+      fieldNames[String(m.id)] = m.flds.sort((a, b) => a.ord - b.ord).map((f) => f.name);
     }
-    const notes = rows(db, 'select n.id as id, n.mid as mid, n.tags as tags, n.flds as flds, min(c.did) as did from notes n left join cards c on c.nid = n.id group by n.id order by n.id');
+  }
+  return { deckName, fieldNames };
+}
+const notesOf = (db: Db) => rows(db, 'select n.id as id, n.mid as mid, n.tags as tags, n.flds as flds, min(c.did) as did from notes n left join cards c on c.nid = n.id group by n.id order by n.id');
+
+/** Ouvre un .apkg et en extrait les decks et les QCM. */
+export async function readApkg(file: File): Promise<AnkiResult> {
+  const { db } = await openApkg(file);
+  try {
+    const { deckName, fieldNames } = schemaOf(db);
+    const notes = notesOf(db);
     const questions: AnkiQ[] = [];
     const count: Record<string, { total: number; qcm: number }> = {};
     let skipped = 0, images = 0;
@@ -145,4 +159,125 @@ export function deckMatches(deck: string, title: string) {
   const words = norm(title).split(' ').filter((w) => w.length > 3);
   const d = norm(deck);
   return words.length > 0 && words.every((w) => d.includes(w));
+}
+
+/* ---------------- image occlusion ---------------- */
+export type IoShape = { x: number; y: number; w: number; h: number; e?: boolean };
+export type IoMaskIn = { ord: number; label: string | null; shapes: IoShape[] };
+export type AnkiIo = {
+  ref: string; deck: string; title: string; note: string | null; mode: 'all' | 'one';
+  file: string; blob: Blob | null; masks: IoMaskIn[]; pixels: boolean;
+};
+export type AnkiIoResult = { decks: { name: string; n: number }[]; images: AnkiIo[]; missing: number };
+
+/** Lit un entier « varint » de protobuf. */
+function varint(b: Uint8Array, p: { i: number }) {
+  let r = 0, m = 1;
+  for (;;) { const x = b[p.i++]; r += (x & 0x7f) * m; if (x < 0x80) return r; m *= 128; }
+}
+/** Table « media » du nouveau format : protobuf (MediaEntries) compressé en zstd. */
+function mediaEntries(b: Uint8Array) {
+  const names: Record<string, string> = {};
+  const p = { i: 0 };
+  let idx = 0;
+  while (p.i < b.length) {
+    const key = varint(b, p);
+    if ((key & 7) !== 2) break;
+    const len = varint(b, p), end = p.i + len;
+    if (key >> 3 === 1) {
+      let name = '', legacy: number | null = null;
+      const q = { i: p.i };
+      while (q.i < end) {
+        const k = varint(b, q), f = k >> 3, w = k & 7;
+        if (w === 0) { const v = varint(b, q); if (f === 255) legacy = v; }
+        else if (w === 2) { const l = varint(b, q); if (f === 1) name = new TextDecoder().decode(b.subarray(q.i, q.i + l)); q.i += l; }
+        else break;
+      }
+      names[String(legacy ?? idx)] = name;
+      idx++;
+    }
+    p.i = end;
+  }
+  return names;
+}
+const isZstd = (b: Uint8Array) => b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' };
+
+/** Masques d'un champ « Occlusion » : {{c3::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1:oi=1}} */
+export function parseOcclusion(field: string) {
+  const byOrd: Record<number, IoShape[]> = {};
+  let hideAll = false, pixels = false;
+  const rx = /\{\{c(\d+)::image-occlusion:(rect|ellipse|polygon):([^}]*)\}\}/gi;
+  for (const m of field.matchAll(rx)) {
+    const props: Record<string, string> = {};
+    for (const kv of m[3].split(':')) { const i = kv.indexOf('='); if (i > 0) props[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); }
+    if (props.oi === '1') hideAll = true;
+    let sh: IoShape | null = null;
+    if (m[2] === 'polygon' && props.points) {
+      const pts = props.points.split(/\s+/).map((xy) => xy.split(',').map(Number)).filter((a) => a.length === 2 && a.every(Number.isFinite));
+      if (pts.length) {
+        const xs = pts.map((a) => a[0]), ys = pts.map((a) => a[1]);
+        sh = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      }
+    } else {
+      const n = (k: string) => Number(props[k]);
+      if ([n('left'), n('top'), n('width'), n('height')].every(Number.isFinite)) sh = { x: n('left'), y: n('top'), w: n('width'), h: n('height'), ...(m[2] === 'ellipse' ? { e: true } : {}) };
+    }
+    if (!sh || sh.w <= 0 || sh.h <= 0) continue;
+    if (sh.x + sh.w > 1.5 || sh.y + sh.h > 1.5) pixels = true;
+    (byOrd[Number(m[1])] ??= []).push(sh);
+  }
+  const masks: IoMaskIn[] = Object.entries(byOrd).map(([o, shapes]) => ({ ord: Number(o), label: null, shapes })).sort((a, b) => a.ord - b.ord);
+  return { masks, mode: (hideAll ? 'all' : 'one') as 'all' | 'one', pixels };
+}
+
+/** Ouvre un .apkg et en extrait les notes « Image Occlusion » d'Anki, avec leurs images. */
+export async function readIoApkg(file: File): Promise<AnkiIoResult> {
+  const { zip, db } = await openApkg(file);
+  let notes: Record<string, unknown>[] = [];
+  let deckName: Record<string, string> = {}, fieldNames: Record<string, string[]> = {};
+  try {
+    ({ deckName, fieldNames } = schemaOf(db));
+    notes = notesOf(db);
+  } finally {
+    db.close();
+  }
+  // correspondance numéro de fichier du zip → nom du média
+  let media: Record<string, string> = {};
+  const mf = zip.file('media');
+  if (mf) {
+    let b = await mf.async('uint8array');
+    if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); media = mediaEntries(b); }
+    else { try { media = JSON.parse(new TextDecoder().decode(b)); } catch { media = {}; } }
+  }
+  const byName: Record<string, string> = Object.fromEntries(Object.entries(media).map(([k, v]) => [v, k]));
+
+  const images: AnkiIo[] = [];
+  const count: Record<string, number> = {};
+  let missing = 0;
+  for (const n of notes) {
+    const fields = String(n.flds).split('\x1f');
+    const names = fieldNames[String(n.mid)] ?? [];
+    const oi = fields.findIndex((f) => /image-occlusion:/i.test(f));
+    if (oi < 0) continue;
+    const { masks, mode, pixels } = parseOcclusion(fields[oi]);
+    if (!masks.length) continue;
+    const imgField = fields.find((f, i) => i !== oi && /<img\b/i.test(f)) ?? '';
+    const src = decode(imgField.match(/<img[^>]*\bsrc=["']?([^"' >]+)/i)?.[1] ?? '');
+    const deck = deckName[String(n.did)] ?? 'Sans deck';
+    const header = htmlText(pick(names, fields, /^(header|en-?t[êe]te|titre)/i));
+    const extra = htmlText(pick(names, fields, /^(back ?extra|extra|verso|remarques?)/i));
+    let blob: Blob | null = null;
+    const zipName = byName[src];
+    const zf = zipName != null ? zip.file(zipName) : null;
+    if (zf) {
+      let b = await zf.async('uint8array');
+      if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); }
+      blob = new Blob([b as BlobPart], { type: MIME[src.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream' });
+    } else missing++;
+    images.push({ ref: `anki:${n.id}`, deck, title: header || src.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ') || 'Image', note: extra || null, mode, file: src, blob, masks, pixels });
+    count[deck] = (count[deck] ?? 0) + 1;
+  }
+  const decks = Object.entries(count).map(([name, c]) => ({ name, n: c })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  return { decks, images, missing };
 }

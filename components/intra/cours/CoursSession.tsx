@@ -451,3 +451,4 @@ kbd{display:inline-block;min-width:18px;padding:2px 6px;border-radius:3px;backgr
 @media (max-width:1000px){.sr-arena,.sr-end{grid-template-columns:1fr}.sr-side{position:static}.sr-sheet{padding:28px 22px!important}.qc.t-papier{padding-left:60px!important}.sr-hud{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){.sr *{animation:none!important;transition:none!important}}
 `;
+export const SR_CSS = CSS;

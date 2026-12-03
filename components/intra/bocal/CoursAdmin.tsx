@@ -10,8 +10,9 @@ import { CARD_STYLES, styleOf } from '../cours/cardStyles';
 import { MAX_UPLOAD, uploadFile } from '@/lib/upload';
 import QcmBase, { type Focus, type QStat } from './QcmBase';
 import ProjetSuivi, { useCmPages } from './ProjetSuivi';
+import IoAdmin from './IoAdmin';
 
-type Tab = 'annales' | 'qcm' | 'suivi' | 'ressources' | 'reglages';
+type Tab = 'annales' | 'qcm' | 'io' | 'suivi' | 'ressources' | 'reglages';
 type Item = { id: string; ue_id: string; title: string; type: ItemType; teacher: string | null; course_id: string | null; ue_subjects: { name: string; color: string } | null; ues: { code: string; title: string } | null };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; key: string; match: Record<string, string>; patch: Record<string, unknown> };
 const Q_COLS = 'id,item_id,kind,annale_id,position,stem,options,correct,single,correction,theme,slide,status,ue,course_id,format,exam_session,source,external_ref,trap';
@@ -41,6 +42,8 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   const [stats, setStats] = useState<Record<string, QStat>>({});
   const [focus, setFocus] = useState<Focus | null>(null);
   const [upPct, setUpPct] = useState<number | null>(null);
+  const [nIo, setNIo] = useState<number | null>(null);
+  const ioErr = useCallback((m: string) => setSaveErr(/PGRST|schema cache|does not exist/i.test(m) ? `Lance la migration 0022_image_occlusion.sql dans Supabase › SQL Editor. (${m})` : m), []);
   const ankiInput = useRef<HTMLInputElement>(null);
   const timers = useRef<Record<string, Queued>>({});
   const drag = useRef<string | null>(null);
@@ -82,6 +85,9 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
     setErr('');
   }, [supabase, itemId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    supabase.from('io_images').select('id', { count: 'exact', head: true }).eq('item_id', itemId).then(({ count, error }) => { if (!error) setNIo(count ?? 0); });
+  }, [supabase, itemId]);
 
   /* ---------- enregistrement automatique ---------- */
   const run = useCallback(async (table: string, match: Record<string, string>, patch: Record<string, unknown>) => {
@@ -487,7 +493,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         <div className="ca-st"><span><b>{nAnn}</b> questions d&apos;annale</span><span><b>{nQcm}</b> QCM</span><span><b>{res.length}</b> ressource{res.length > 1 ? 's' : ''}</span></div>
       </div>
       <nav className="ca-tabs" aria-label="Contenu du cours">
-        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['ressources', 'Holodex', res.length], ['suivi', 'Suivi', null], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
+        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['io', 'Image occlusion', nIo], ['ressources', 'Holodex', res.length], ['suivi', 'Suivi', null], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
           <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setQSel(null); setPaste(false); setFilter('toutes'); }}>
             {l}{n !== null && <span>{n}</span>}
           </button>
@@ -502,6 +508,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
           onPatch={(id, p, d) => patchQ(id, p, d)} onCreate={createQcm} onRemove={removeQ} onStatus={setStatus}
           onAnki={() => ankiInput.current?.click()} onPaste={() => { setPaste(true); setAnkiFile(null); }} onBank={importBank} />
       )}
+      {tab === 'io' && <IoAdmin supabase={supabase} itemId={itemId} title={item.title} themes={themesAll} onCount={setNIo} onError={ioErr} />}
       {tab === 'suivi' && (
         <ProjetSuivi itemId={itemId} qs={qs} pages={cmPages} onOpen={openQuestion}
           onTheme={(t) => { setTab('qcm'); setFocus({ nonce: Date.now(), status: 'live', theme: t, slide: null }); }}
