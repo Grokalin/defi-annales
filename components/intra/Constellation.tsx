@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import { useMouseVars } from './useMouseVars';
 import { type Graph, type ItemType } from '@/lib/hg-layout';
-import { createClient } from '@/lib/supabase/client';
 
 /* ---------- données de démonstration (UE1) ---------- */
 type Status = 'none' | 'app' | 'cor' | 'ref';
@@ -106,24 +105,6 @@ function graphModel(d: ConstellationData): Model {
 }
 
 const DUST = Array.from({ length: 26 }, (_, i) => ({ x: (i * 397) % 100, y: (i * 233 + 17) % 100, s: 1 + ((i * 7) % 3), d: (i * 1.37) % 9 }));
-
-/** S'inscrire à un projet depuis la fiche de l'astre, puis ouvrir sa page. */
-function EnrollButton({ id }: { id: string }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const go = async () => {
-    setBusy(true); setErr('');
-    const { error } = await createClient().rpc('project_enroll', { p_item: id });
-    if (error) { setBusy(false); setErr(/PGRST|could not find|schema cache/i.test(error.message) ? 'Inscriptions bientôt ouvertes.' : 'Inscription impossible, réessaie.'); return; }
-    window.location.href = `/cours/${id}`;
-  };
-  return (
-    <>
-      <button type="button" className="go" onClick={go} disabled={busy}>{busy ? 'Inscription…' : 'S’inscrire au projet →'}</button>
-      {err ? <span className="hint" role="alert">{err}</span> : <a href={`/cours/${id}`} className="peek">Voir le projet d&apos;abord</a>}
-    </>
-  );
-}
 
 export default function Constellation({ data }: { data?: ConstellationData }) {
   const view = useRef<HTMLDivElement>(null);
@@ -236,7 +217,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
             {data
               ? (data.progress?.[cur.id]
                 ? <a href={`/cours/${cur.id}`} className="go">Reprendre le projet →</a>
-                : <EnrollButton id={cur.id} />)
+                : <a href={`/cours/${cur.id}`} className="go">Voir le projet →</a>)
               : <a href="#" data-soon="1" className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>}
           </aside>
         )}
@@ -251,8 +232,6 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 }
 
 const CSS = `
-.hg-card button.go{border:none;cursor:pointer;font-family:Inter,sans-serif;font-weight:700;font-size:14px;width:100%}.hg-card button.go:disabled{opacity:.6;cursor:default}
-.hg-card .peek{display:block;margin-top:10px;text-align:center;font-size:12px;color:#85B7EB;text-decoration:none}.hg-card .peek:hover{color:#FFFFFF}
 .hg-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .hg-scroll{overflow-x:auto;padding:24px}
 .hg-view{--mx:0;--my:0;position:relative;width:100%;min-width:980px;aspect-ratio:1320/880;overflow:hidden;background:radial-gradient(ellipse at 52% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none}
