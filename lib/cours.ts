@@ -11,7 +11,7 @@ export type Block = { key: BlockKey; on: boolean };
 export type BlockKey = 'annales' | 'qcm' | 'ressources' | 'revoir' | 'tombe' | 'classement';
 export type Settings = {
   item_id: string; blocks: Block[]; themes: string[]; session_size: number; xp_annale: number; xp_qcm: number;
-  bright: number; master: number; fade_days: number; welcome: string | null;
+  bright: number; master: number; fade_days: number; welcome: string | null; card_style?: string;
 };
 export const BLOCKS: Record<BlockKey, { label: string; hint: string }> = {
   annales: { label: 'Annales', hint: 'Les années, les trois façons de jouer' },

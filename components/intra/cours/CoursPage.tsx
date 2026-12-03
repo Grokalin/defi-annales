@@ -15,7 +15,9 @@ type Page = {
   resources: { id: string; kind: 'pdf' | 'video' | 'link' | 'audio' | 'file'; title: string; url: string | null; storage_path: string | null; size: number | null; category?: DocCategory }[];
   annales: { id: string; year: string; label: string; total: number; seen: number; best: number | null }[];
   errors: number; due: number; counts: { annale: number; qcm: number };
-  themes: { theme: string; total: number; mastered: number }[];
+  themes: { theme: string; total: number; mastered: number; acquired?: number; learning?: number; slide_min?: number | null; slide_max?: number | null }[];
+  train?: { due: number; unseen: number; learning: number; acquired: number; missed: number; next_due: string | null };
+  cm?: { id: string; title: string; storage_path: string } | null;
   tombe: { theme: string; n: number }[];
   mastery: Mastery; xp_here: number; seconds_here: number; live: number; opened: number; ranking: Ranking;
   enrolled?: boolean; enrolled_count?: number;
@@ -75,6 +77,14 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     window.location.href = data.signedUrl;
   };
 
+  const openCm = async (page: number) => {
+    if (!p?.cm) return;
+    supabase.rpc('project_view_resource', { p_resource: p.cm.id }).then(({ error }) => { if (!error) loadSteps(); });
+    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(p.cm.storage_path, 3600);
+    if (error) { setErr(error.message); return; }
+    setReader({ title: p.cm.title, url: `${data.signedUrl}#page=${page}`, kind: 'pdf' });
+  };
+
   const enroll = async () => {
     setJoining(true);
     const { error } = await supabase.rpc('project_enroll', { p_item: itemId });
@@ -117,7 +127,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const firstUnread = p.resources.find((r) => !steps?.docs.viewed.includes(r.id)) ?? p.resources[0];
   const primary: { href?: string; onClick?: () => void; label: string } | null = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
     : current?.key === 'ressources' && firstUnread ? { onClick: () => openRes(firstUnread), label: 'Ouvrir l’Holodex' }
-    : current?.key === 'qcm' ? { href: go('mode=qcm'), label: 'S’entraîner aux QCM' }
+    : current?.key === 'qcm' ? { href: go(p.train && p.train.due + p.train.unseen > 0 ? 'mode=jour' : 'mode=qcm'), label: 'S’entraîner aux QCM' }
     : current?.key === 'annales' ? { href: go('mode=express'), label: 'Attaquer les annales' }
     : hasAnn ? { href: go('mode=express'), label: 'Session express' }
     : hasQcm ? { href: go('mode=qcm'), label: 'Lancer des QCM' } : null;
@@ -164,20 +174,60 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         )}
       </section>
     );
-    if (k === 'qcm') return (
-      <section key={k} id="etape-qcm" className={`n-card cp-card ${stepClass(k)}`}>
-        <div className="cp-ch">{stepHead(k, 'Entraînement')}{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
-        {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p> : (
-          <div className="cp-th">
-            {p.themes.map((t) => (
-              <a key={t.theme} href={go(`mode=qcm&theme=${encodeURIComponent(t.theme)}`)} className="cp-tc">
-                <b>{t.theme}</b><span>{t.total} QCM</span><span className="mini"><span style={{ width: `${Math.round((t.mastered / Math.max(1, t.total)) * 100)}%` }} /></span>
-              </a>
-            ))}
-          </div>
-        )}
-      </section>
-    );
+    if (k === 'qcm') {
+      const t = p.train;
+      const fresh = t ? Math.min(10, t.unseen) : 0;
+      const today = t ? t.due + fresh : 0;
+      const tot = t ? t.unseen + t.learning + t.acquired : p.counts.qcm;
+      const nextDue = t?.next_due ? new Date(`${t.next_due}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
+      return (
+        <section key={k} id="etape-qcm" className={`n-card cp-card cp-train ${stepClass(k)}`}>
+          <div className="cp-ch">{stepHead(k, 'Entraînement')}</div>
+          {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p> : !t ? (
+            <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>
+          ) : (
+            <>
+              {today > 0 ? (
+                <a href={go('mode=jour')} className="cp-today">
+                  <span className="tl"><span className="k">RÉVISION DU JOUR</span>
+                    <b>{[t.due && `${t.due} QCM à revoir`, fresh && `${fresh} nouveau${fresh > 1 ? 'x' : ''}`].filter(Boolean).join(' · ')}</b>
+                    <span className="cp-dim small">environ {Math.max(1, Math.round(today * 0.6))} min</span></span>
+                  <span className="go">▶ Commencer</span>
+                </a>
+              ) : (
+                <div className="cp-today done"><span className="tl"><span className="k">RÉVISION DU JOUR</span><b>Rien à revoir aujourd&apos;hui ✓</b>
+                  <span className="cp-dim small">{nextDue ? `Prochaine révision ${nextDue}.` : 'Tous les QCM sont acquis.'}</span></span></div>
+              )}
+              <div className="cp-modes">
+                <a href={t.unseen ? go('mode=nouveaux') : undefined} aria-disabled={!t.unseen} className={`cp-mode ${t.unseen ? '' : 'off'}`}><b>Nouveaux QCM</b><span>{t.unseen ? `${t.unseen} jamais vu${t.unseen > 1 ? 's' : ''}` : 'Tu les as tous vus'}</span></a>
+                <a href={t.missed ? go('mode=rates') : undefined} aria-disabled={!t.missed} className={`cp-mode ${t.missed ? '' : 'off'}`}><b>Mes erreurs</b><span>{t.missed ? `${t.missed} raté${t.missed > 1 ? 's' : ''} récemment` : 'Aucune pour l’instant'}</span></a>
+                <a href={go('mode=partiel')} className="cp-mode"><b>Veille de partiel</b><span>Tout revoir, sans toucher au planning</span></a>
+              </div>
+              <div className="cp-states" aria-label={`${t.acquired} acquis, ${t.learning} en cours, ${t.unseen} nouveaux`}>
+                <span className="sbar">{t.acquired > 0 && <i className="a" style={{ flex: t.acquired }} />}{t.learning > 0 && <i className="c" style={{ flex: t.learning }} />}{t.unseen > 0 && <i className="n" style={{ flex: t.unseen }} />}</span>
+                <span className="lg"><span><i className="a" />{t.acquired} acquis</span><span><i className="c" />{t.learning} en cours</span><span><i className="n" />{t.unseen} nouveau{t.unseen > 1 ? 'x' : ''}</span><span className="tot">{tot} QCM</span></span>
+              </div>
+              {p.themes.length > 1 || (p.themes[0] && p.themes[0].theme !== 'Général') ? (
+                <ul className="cp-tl">
+                  {p.themes.map((th) => {
+                    const acq = th.acquired ?? 0, lrn = th.learning ?? 0, nw = Math.max(0, th.total - acq - lrn);
+                    const slides = th.slide_min ? (th.slide_max && th.slide_max !== th.slide_min ? `diapos ${th.slide_min}–${th.slide_max}` : `diapo ${th.slide_min}`) : null;
+                    return (
+                      <li key={th.theme}>
+                        <a href={go(`mode=qcm&theme=${encodeURIComponent(th.theme)}`)} className="play" aria-label={`Réviser ${th.theme}`}><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor" /></svg></a>
+                        <span className="tn"><b>{th.theme}</b><span>{th.total} QCM</span></span>
+                        <span className="sbar" aria-hidden="true">{acq > 0 && <i className="a" style={{ flex: acq }} />}{lrn > 0 && <i className="c" style={{ flex: lrn }} />}{nw > 0 && <i className="n" style={{ flex: nw }} />}</span>
+                        {slides && p.cm ? <button type="button" className="hx" onClick={() => openCm(th.slide_min ?? 1)}><em>CM</em>{slides}</button> : <span />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </>
+          )}
+        </section>
+      );
+    }
     if (k === 'ressources') return (
       <section key={k} id="etape-ressources" className={`n-card cp-card ${stepClass(k)}`}>
         <div className="cp-ch">{stepHead(k, 'Holodex')}</div>
@@ -599,4 +649,31 @@ const CSS = `
 .cp-rbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #17375A}.cp-rbar b{flex:1;font-size:14px}
 .cp-rbox iframe{flex:1;border:none;background:#FFFFFF}
 @media (max-width:1100px){.cp-hero{grid-template-columns:auto 1fr}.cp-cta{grid-column:1/-1}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
+
+.cp-train{gap:16px!important}
+.cp a.cp-today{color:#FFFFFF}
+.cp-today{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;border-radius:10px;background:radial-gradient(ellipse at 0% 0%,rgba(55,138,221,.35),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(133,183,235,.3);text-decoration:none;transition:transform .15s}
+a.cp-today:hover{transform:translateY(-2px)}
+.cp-today.done{background:#0E2C49;box-shadow:inset 0 0 0 1px rgba(63,207,142,.3)}
+.cp-today .tl{display:flex;flex-direction:column;gap:5px}
+.cp-today .tl b{font-size:19px}
+.cp-today .go{min-height:46px;padding:0 20px;border-radius:9px;background:#FFFFFF;color:#0B2540;font-weight:700;font-size:15px;display:flex;align-items:center;white-space:nowrap}
+.cp-mode.off{opacity:.5;pointer-events:none}
+.cp-states{display:flex;flex-direction:column;gap:8px}
+.cp-states .sbar,.cp-tl .sbar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:#17375A}
+.cp-states i,.cp-tl .sbar i,.cp-states .lg i{display:block}
+.cp-train .a{background:#85B7EB}.cp-train .c{background:#378ADD;opacity:.75}.cp-train .n{background:#24486E}
+.cp-states .lg{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#9DBDDC}
+.cp-states .lg span{display:flex;align-items:center;gap:6px}.cp-states .lg i{width:9px;height:9px;border-radius:2px}
+.cp-states .lg .tot{margin-left:auto;font:700 11px 'JetBrains Mono',monospace;color:#6F8FB0}
+.cp-tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cp-tl li{display:grid;grid-template-columns:34px minmax(0,180px) minmax(60px,1fr) auto;gap:14px;align-items:center;padding:9px 12px;border-radius:9px;background:#0E2C49}
+.cp-tl .play{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#17375A;color:#CFE3F7}
+.cp-tl .play:hover{background:#FFFFFF;color:#0B2540}
+.cp-tl .tn{display:flex;flex-direction:column;gap:2px;min-width:0}.cp-tl .tn b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cp-tl .tn span{font-size:11px;color:#6F8FB0}
+.cp-tl .sbar{height:6px}
+.cp-tl .hx{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 9px 0 5px;border-radius:6px;border:1px solid #24486E;font-size:12px;color:#CFE3F7;white-space:nowrap}
+.cp-tl .hx:hover{border-color:#85B7EB;color:#FFFFFF}.cp-tl .hx:focus-visible{outline:2px solid #85B7EB}
+.cp-tl .hx em{font:700 9.5px 'JetBrains Mono',monospace;font-style:normal;padding:2px 5px;border-radius:3px;background:#F09595;color:#0B2540}
+@media (max-width:700px){.cp-tl li{grid-template-columns:34px minmax(0,1fr) auto}.cp-tl .sbar{display:none}.cp-today{flex-direction:column;align-items:stretch}}
 `;

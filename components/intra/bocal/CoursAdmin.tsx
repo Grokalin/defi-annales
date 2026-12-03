@@ -6,12 +6,14 @@ import { BLOCKS, DEFAULT_BLOCKS, LETTERS, incomplete, parseSujet, plain, type An
 import { DOC_CATS, docCat, fileSize, kindOfFile, safeName, type DocCategory, type ResourceRow } from '@/lib/ue';
 import { deckMatches, readApkg, type AnkiQ, type AnkiResult } from '@/lib/anki';
 import { CSS as BOCAL_CSS } from '../Bocal';
+import DeckDraft, { issueOf, type Draft } from './DeckDraft';
+import { CARD_STYLES, styleOf, type CardStyle } from '../cours/cardStyles';
 
-type Tab = 'annales' | 'qcm' | 'ressources' | 'reglages';
+type Tab = 'annales' | 'qcm' | 'brouillons' | 'ressources' | 'reglages';
 type Item = { id: string; ue_id: string; title: string; type: ItemType; teacher: string | null; course_id: string | null; ue_subjects: { name: string; color: string } | null; ues: { code: string; title: string } | null };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; key: string; match: Record<string, string>; patch: Record<string, unknown> };
 const Q_COLS = 'id,item_id,kind,annale_id,position,stem,options,correct,single,correction,theme,slide,status,ue,course_id,format,exam_session';
-const MIGRATION = '0013_cours.sql';
+const MIGRATION = 'les migrations jusqu’à 0018_entrainement.sql';
 const R_COLS = 'id,item_id,kind,title,url,storage_path,size_bytes,position,category';
 const TOUS = '__tous__';
 
@@ -34,6 +36,8 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   const [filter, setFilter] = useState<string>('toutes');
   const [paste, setPaste] = useState(false);
   const [ankiFile, setAnkiFile] = useState<File | null>(null);
+  const [drafts, setDrafts] = useState<(Draft & { n: number })[]>([]);
+  const [draftSel, setDraftSel] = useState<string | null>(null);
   const ankiInput = useRef<HTMLInputElement>(null);
   const timers = useRef<Record<string, Queued>>({});
   const drag = useRef<string | null>(null);
@@ -47,7 +51,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
     const [i, a, q, s, r] = await Promise.all([
       supabase.from('ue_items').select('id,ue_id,title,type,teacher,course_id,ue_subjects(name,color),ues(code,title)').eq('id', itemId).maybeSingle(),
       supabase.from('cours_annales').select('*').eq('item_id', itemId).order('position').order('year', { ascending: false }),
-      supabase.from('questions').select(Q_COLS).eq('item_id', itemId).order('position').order('created_at'),
+      supabase.from('questions').select(Q_COLS).eq('item_id', itemId).is('draft_id', null).order('position').order('created_at'),
       supabase.from('cours_settings').select('*').eq('item_id', itemId).maybeSingle(),
       supabase.from('ue_resources').select('*').eq('item_id', itemId).order('position'),
     ]);
@@ -60,6 +64,9 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
     setAnnSel((cur) => cur ?? anns[0]?.id ?? null);
     setQs((q.data as QRow[]).map((x) => ({ ...x, options: Array.isArray(x.options) ? x.options : [], correct: x.correct ?? [] })));
     setRes(r.data as ResourceRow[]);
+    const d = await supabase.from('cours_drafts').select('id,item_id,title,file_name,style,created_at,questions(count)').eq('item_id', itemId).order('created_at', { ascending: false });
+    if (d.error) { setErr(d.error.message); return; }
+    setDrafts((d.data as (Draft & { questions: { count: number }[] })[]).map((x) => ({ ...x, n: x.questions?.[0]?.count ?? 0 })));
     if (s.data) setSettings({ ...(s.data as Settings), blocks: (s.data as Settings).blocks?.length ? (s.data as Settings).blocks : DEFAULT_BLOCKS });
     else {
       const ins = await supabase.from('cours_settings').insert({ item_id: itemId }).select('*').single();
@@ -185,12 +192,22 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
     say(d.annales + d.qcm ? `${d.annales} annales et ${d.qcm} QCM rattachés` : 'Rien de nouveau dans la banque pour ce cours');
   };
 
-  /* ---------- import d'un deck Anki ---------- */
-  const importAnki = async (list: AnkiQ[]) => {
+  /* ---------- import d'un deck Anki : tout arrive dans un brouillon, relu avant publication ---------- */
+  const importAnki = async (list: AnkiQ[], style: CardStyle, fileName: string) => {
     if (!item) return;
     await flush();
-    // années d'annale manquantes : créées en brouillon, à mettre en ligne après relecture
-    const years = Array.from(new Set(list.filter((q) => q.kind === 'annale').map((q) => q.year ?? 'Sans année')));
+    // QCM déjà sur l'intra ou dans un autre brouillon (même note Anki) : ignorés
+    const refs = list.map((q) => q.ref);
+    const known = new Set<string>();
+    for (let i = 0; i < refs.length; i += 150) {
+      const { data, error } = await supabase.from('questions').select('external_ref').in('external_ref', refs.slice(i, i + 150));
+      if (error) return fail(error.message);
+      (data as { external_ref: string }[]).forEach((r) => known.add(r.external_ref));
+    }
+    const fresh = list.filter((q) => !known.has(q.ref));
+    if (!fresh.length) { setAnkiFile(null); say(`Les ${list.length} QCM de ce deck sont déjà sur l’intra ou dans un brouillon`); return; }
+    // années d'annale manquantes : créées hors ligne, elles passeront en ligne à la publication
+    const years = Array.from(new Set(fresh.filter((q) => q.kind === 'annale').map((q) => q.year ?? 'Sans année')));
     const yearId: Record<string, string> = Object.fromEntries(annales.map((a) => [a.year, a.id]));
     let posY = annales.length;
     for (const y of years) {
@@ -199,14 +216,9 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       if (error) return fail(error.message);
       yearId[y] = data.id;
     }
-    // questions déjà importées (même note Anki) : mises à jour plutôt que dupliquées
-    const refs = list.map((q) => q.ref);
-    const existing: Record<string, string> = {};
-    for (let i = 0; i < refs.length; i += 150) {
-      const { data, error } = await supabase.from('questions').select('id,external_ref').in('external_ref', refs.slice(i, i + 150));
-      if (error) return fail(error.message);
-      (data as { id: string; external_ref: string }[]).forEach((r) => { existing[r.external_ref] = r.id; });
-    }
+    const title = fileName.replace(/\.(apkg|colpkg)$/i, '');
+    const dr = await supabase.from('cours_drafts').insert({ item_id: itemId, title, file_name: fileName, style }).select('id').single();
+    if (dr.error) return fail(dr.error.message);
     const groupPos: Record<string, number> = {};
     const nextPos = (key: string, kind: string, annId: string | null) => {
       if (groupPos[key] === undefined) {
@@ -215,31 +227,24 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       }
       return groupPos[key]++;
     };
-    const content = (q: AnkiQ) => {
+    const rows = fresh.map((q) => {
       const annId = q.kind === 'annale' ? yearId[q.year ?? 'Sans année'] : null;
       return {
         item_id: itemId, kind: q.kind, annale_id: annId, stem: q.stem, options: q.options, correct: q.correct, single: false,
-        correction: q.correction, trap: q.trap, theme: q.theme, format: 'qcm',
-        exam_session: q.kind === 'annale' ? q.year : null,
+        correction: q.correction, trap: q.trap, theme: q.theme, format: 'qcm', exam_session: q.kind === 'annale' ? q.year : null,
+        external_ref: q.ref, status: 'brouillon', draft_id: dr.data.id, ue: item.ues?.code ?? 'UE1', course_id: item.course_id,
+        position: nextPos(`${q.kind}:${annId}`, q.kind, annId),
       };
-    };
-    const fresh = list.filter((q) => !existing[q.ref]).map((q) => {
-      const c = content(q);
-      return { ...c, external_ref: q.ref, status: 'validee', ue: item.ues?.code ?? 'UE1', course_id: item.course_id, position: nextPos(`${q.kind}:${c.annale_id}`, q.kind, c.annale_id) };
     });
-    for (let i = 0; i < fresh.length; i += 100) {
-      const { error } = await supabase.from('questions').insert(fresh.slice(i, i + 100));
-      if (error) return fail(error.message);
-    }
-    const upd = list.filter((q) => existing[q.ref]);
-    for (let i = 0; i < upd.length; i += 20) {
-      const results = await Promise.all(upd.slice(i, i + 20).map((q) => supabase.from('questions').update(content(q)).eq('id', existing[q.ref])));
-      const e = results.find((r) => r.error)?.error;
-      if (e) return fail(e.message);
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await supabase.from('questions').insert(rows.slice(i, i + 100));
+      if (error) { await supabase.from('cours_drafts').delete().eq('id', dr.data.id); return fail(error.message); }
     }
     setAnkiFile(null);
     await load();
-    say(`${fresh.length} question${fresh.length > 1 ? 's' : ''} ajoutée${fresh.length > 1 ? 's' : ''}${upd.length ? `, ${upd.length} mise${upd.length > 1 ? 's' : ''} à jour` : ''}`);
+    setDraftSel(dr.data.id); setTab('brouillons');
+    const skipped = list.length - fresh.length;
+    say(`Brouillon créé : ${fresh.length} QCM à relire${skipped ? ` (${skipped} déjà présents, ignorés)` : ''}`);
   };
 
   /* ---------- ressources ---------- */
@@ -295,6 +300,37 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   const nQcm = qs.filter((q) => q.kind === 'entrainement').length;
   const color = item.ue_subjects?.color ?? '#378ADD';
 
+  const patchDraft = (id: string, p: Partial<Draft>) => {
+    setDrafts((l) => l.map((d) => (d.id === id ? { ...d, ...p } : d)));
+    queue('cours_drafts', { id }, p as Record<string, unknown>, p.style ? 0 : 600);
+  };
+  const renderDrafts = () => {
+    const d = drafts.find((x) => x.id === draftSel) ?? null;
+    if (d) return (
+      <div className="ca-drw">
+        <button type="button" className="ca-link" onClick={() => setDraftSel(null)}>← Tous les brouillons</button>
+        <DeckDraft key={d.id} draft={d} annales={annales} themes={themesAll} onPatchDraft={(p) => patchDraft(d.id, p)}
+          onDeleted={async () => { setDraftSel(null); await load(); say('Brouillon supprimé'); }}
+          onPublished={async (n) => { setDraftSel(null); await load(); setTab('qcm'); say(`${n} QCM publiés sur l’intra`); }} />
+      </div>
+    );
+    return (
+      <section className="n-card ca-col">
+        <div className="ca-h"><span>DECKS À RELIRE AVANT PUBLICATION</span></div>
+        {!drafts.length && <p className="bc-dim">Aucun brouillon. Importe un deck Anki depuis l&apos;onglet QCM ou Annales.</p>}
+        <ul className="ca-drl">
+          {drafts.map((x) => (
+            <li key={x.id}><button type="button" onClick={() => setDraftSel(x.id)}>
+              <span className={`swc swc-${styleOf(x.style)}`}>Aa</span>
+              <span className="t"><b>{x.title}</b><span className="bc-dim small">{x.n} QCM · importé le {new Date(x.created_at).toLocaleDateString('fr-FR')}</span></span>
+              <span className="go">Relire →</span>
+            </button></li>
+          ))}
+        </ul>
+      </section>
+    );
+  };
+
   const renderBank = (kind: 'annale' | 'entrainement') => {
     const list = qs.filter((q) => inGroup(q, kind)).sort((a, b) => a.position - b.position);
     const todo = list.filter(incomplete).length;
@@ -345,7 +381,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
           <div className="ca-imp">
             <span className="ca-h"><span>IMPORTER</span></span>
             <button type="button" className="ca-ib" disabled={!canAdd} onClick={() => { setPaste(true); setQSel(null); }}><b>Coller le sujet</b><span>Je découpe les questions et les propositions A–E</span></button>
-            <button type="button" className="ca-ib anki" onClick={() => ankiInput.current?.click()}><b>Depuis un deck Anki (.apkg)</b><span>Annales et QCM d&apos;un coup, sans doublon si tu réimportes</span></button>
+            <button type="button" className="ca-ib anki" onClick={() => ankiInput.current?.click()}><b>Depuis un deck Anki (.apkg)</b><span>Arrive dans un brouillon, que tu relis avant de publier</span></button>
             <input ref={ankiInput} type="file" accept=".apkg,.colpkg" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setAnkiFile(f); setPaste(false); setQSel(null); } e.target.value = ''; }} />
             <a href="#" data-soon className="ca-ib"><b>Depuis un PDF d&apos;annale</b><span>Bientôt</span></a>
             <button type="button" className="ca-ib" disabled={!item.course_id} onClick={importBank}>
@@ -357,7 +393,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         {/* ---- colonne du centre : questions ---- */}
         <section className="n-card ca-col">
           {ankiFile ? (
-            <AnkiPanel file={ankiFile} title={item.title} onCancel={() => setAnkiFile(null)} onImport={importAnki} />
+            <AnkiPanel file={ankiFile} title={item.title} style={styleOf(settings.card_style)} onCancel={() => setAnkiFile(null)} onImport={importAnki} />
           ) : kind === 'annale' && !ann ? (
             <div className="ca-empty"><b>Commence par une année</b><p className="bc-dim">Ajoute l&apos;année du sujet (par exemple 2023-2024) dans la colonne de gauche, puis colle le sujet ou crée les questions une par une.</p></div>
           ) : paste ? (
@@ -441,7 +477,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         <div className="ca-st"><span><b>{nAnn}</b> questions d&apos;annale</span><span><b>{nQcm}</b> QCM</span><span><b>{res.length}</b> ressource{res.length > 1 ? 's' : ''}</span></div>
       </div>
       <nav className="ca-tabs" aria-label="Contenu du cours">
-        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['ressources', 'Holodex', res.length], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
+        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ...(drafts.length ? [['brouillons', 'Brouillons', drafts.length]] : []), ['ressources', 'Holodex', res.length], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
           <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setQSel(null); setPaste(false); setFilter('toutes'); }}>
             {l}{n !== null && <span>{n}</span>}
           </button>
@@ -450,6 +486,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
 
       {tab === 'annales' && renderBank('annale')}
       {tab === 'qcm' && renderBank('entrainement')}
+      {tab === 'brouillons' && renderDrafts()}
       {tab === 'ressources' && <Resources res={res} addLink={addLink} addFile={addFile} removeRes={removeRes} openRes={openRes}
         patch={(r, pt) => { setRes((l) => l.map((x) => (x.id === r.id ? { ...x, ...pt } : x))); queue('ue_resources', { id: r.id }, pt, pt.category ? 0 : 600); }} />}
       {tab === 'reglages' && <Reglages s={settings} patch={patchS} themes={themesAll} counts={Object.fromEntries(themesAll.map((t) => [t, qs.filter((q) => q.theme === t).length]))} />}
@@ -535,8 +572,9 @@ function PastePanel({ onAdd, onCancel }: { onAdd: (p: ParsedQ[]) => void; onCanc
   );
 }
 
-function AnkiPanel({ file, title, onCancel, onImport }: { file: File; title: string; onCancel: () => void; onImport: (q: AnkiQ[]) => Promise<void> }) {
+function AnkiPanel({ file, title, style: style0, onCancel, onImport }: { file: File; title: string; style: CardStyle; onCancel: () => void; onImport: (q: AnkiQ[], s: CardStyle, f: string) => Promise<void> }) {
   const [res, setRes] = useState<AnkiResult | null>(null);
+  const [style, setStyle] = useState<CardStyle>(style0);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -614,11 +652,25 @@ function AnkiPanel({ file, title, onCancel, onImport }: { file: File; title: str
               {imgs > 0 && <span className="tag">{imgs} image{imgs > 1 ? 's' : ''} non importée{imgs > 1 ? 's' : ''}</span>}
             </div>
           )}
-          <p className="bc-dim small">Les années créées arrivent en brouillon : relis, puis mets-les en ligne. Réimporter le même deck met les questions à jour.</p>
+          <div className="ca-h"><span>STYLE DES QCM</span></div>
+          <div className="dd-styles ca-sty" role="radiogroup" aria-label="Style des QCM">
+            {CARD_STYLES.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={style === c.id} className={style === c.id ? 'on' : ''} title={c.hint} onClick={() => setStyle(c.id)}>
+                <span className={`swc swc-${c.id}`}>Aa</span><b>{c.label.toUpperCase()}</b>
+              </button>
+            ))}
+          </div>
+          {chosen.length > 0 && (
+            <div className="ca-ankichk">
+              <span><i className="ok" /><b>{chosen.length - chosen.filter((q) => issueOf(q)).length}</b> QCM complets</span>
+              {chosen.some((q) => issueOf(q)) && <span><i className="warn" /><b>{chosen.filter((q) => issueOf(q)).length}</b> à corriger (bonne réponse ou proposition manquante)</span>}
+            </div>
+          )}
+          <p className="bc-dim small">Rien n&apos;est publié : les QCM arrivent dans un brouillon que tu relis et corriges, puis tu publies. Les QCM déjà présents sur l&apos;intra sont ignorés.</p>
           <div className="bc-row">
             <button type="button" className="bc-mini" onClick={onCancel}>Annuler</button>
-            <button type="button" className="bc-btn" disabled={!chosen.length || busy} onClick={async () => { setBusy(true); await onImport(chosen); setBusy(false); }}>
-              {busy ? 'Import…' : `Importer ${chosen.length} question${chosen.length > 1 ? 's' : ''}`}
+            <button type="button" className="bc-btn" disabled={!chosen.length || busy} onClick={async () => { setBusy(true); await onImport(chosen, style, file.name); setBusy(false); }}>
+              {busy ? 'Création…' : `Créer le brouillon · ${chosen.length} QCM`}
             </button>
           </div>
         </>
@@ -808,6 +860,16 @@ function Reglages({ s, patch, themes, counts }: { s: Settings; patch: (p: Partia
           <p className="bc-dim small">Une question ne rapporte de l&apos;XP qu&apos;une fois par jour. Bonus : +15 toutes les 5 bonnes réponses d&apos;affilée, +20 par session terminée, +30 si elle est parfaite.</p>
         </section>
         <section className="n-card ca-col">
+          <div className="ca-h"><span>STYLE DES QCM</span><span className="bc-dim">La surprise des étudiants en séance</span></div>
+          <div className="dd-styles ca-sty" role="radiogroup" aria-label="Style des QCM">
+            {CARD_STYLES.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={styleOf(s.card_style) === c.id} className={styleOf(s.card_style) === c.id ? 'on' : ''} title={c.hint} onClick={() => patch({ card_style: c.id }, 0)}>
+                <span className={`swc swc-${c.id}`}>Aa</span><b>{c.label.toUpperCase()}</b>
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="n-card ca-col">
           <div className="ca-h"><span>MESSAGE D&apos;ACCUEIL (FACULTATIF)</span></div>
           <textarea className="bc-input ca-ta" rows={3} value={s.welcome ?? ''} placeholder="ex. Cours très tombé : commence par l'épilepsie et les anticoagulants." onChange={(e) => patch({ welcome: e.target.value || null })} />
           <span className="bc-dim small">Affiché en haut de la page du cours, signé « le bocal ».</span>
@@ -830,6 +892,26 @@ function Reglages({ s, patch, themes, counts }: { s: Settings; patch: (p: Partia
 }
 
 const CSS = `
+.ca-drw{display:flex;flex-direction:column;gap:10px}
+.ca-drl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ca-drl button{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 14px;border-radius:8px;background:#10304F}
+.ca-drl button:hover{background:#17375A}.ca-drl button:focus-visible{outline:2px solid #85B7EB}
+.ca-drl .t{display:flex;flex-direction:column;gap:3px}.ca-drl .t b{font-size:15px}
+.ca-drl .go{font:700 12px Inter,sans-serif;color:#85B7EB}
+.ca-drl .swc{height:34px}
+.ca-sty{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dd-styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dd-styles button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:5px;border:1.5px solid #17375A;border-radius:6px}
+.dd-styles button.on{border-color:#FFFFFF}.dd-styles button:focus-visible{outline:2px solid #85B7EB}
+.dd-styles b{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#CFE3F7}
+.ca .swc{height:26px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;border-radius:3px}
+.ca .swc-suture{background:linear-gradient(160deg,#1A416A,#0B2540);color:#85B7EB}
+.ca .swc-nephron{background:radial-gradient(ellipse at 85% 0%,#127066,#082E2B);color:#3FCF8E}
+.ca .swc-papier{background:#F5EFE0;color:#B4442C;font-family:Fraunces,Georgia,serif}
+.ca .swc-neon{background:#0A0614;color:#FF4FD8;text-shadow:0 0 8px #FF4FD8}
+.ca-ankichk{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:8px;background:#06182B;font-size:13px;color:#CFE3F7}
+.ca-ankichk span{display:flex;align-items:center;gap:8px}.ca-ankichk b{font-family:'JetBrains Mono',monospace}
+.ca-ankichk i{width:8px;height:8px;border-radius:50%}.ca-ankichk i.ok{background:#3FCF8E}.ca-ankichk i.warn{background:#EF9F27}
 .ca-add-doc{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:8px;background:#06182B}
 .ca-cats{display:flex;gap:6px;flex-wrap:wrap}
 .ca-cats button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#10304F;font:600 12px Inter,sans-serif;color:#CFE3F7;border:1px solid transparent}

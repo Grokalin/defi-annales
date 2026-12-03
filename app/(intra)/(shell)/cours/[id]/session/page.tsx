@@ -4,7 +4,7 @@ import { getIntraUser } from '@/lib/intra';
 
 export const dynamic = 'force-dynamic';
 
-const MODES = ['express', 'annale', 'erreurs', 'revoir', 'qcm'];
+const MODES = ['express', 'annale', 'erreurs', 'revoir', 'qcm', 'jour', 'nouveaux', 'rates', 'partiel'];
 
 export default async function SessionRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mode?: string; annale?: string; theme?: string }> }) {
   await getIntraUser();
