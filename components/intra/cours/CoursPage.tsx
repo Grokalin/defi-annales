@@ -102,7 +102,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const current = stepList.find((x) => x.total > 0 && x.done < x.total) ?? null;
   const firstUnread = p.resources.find((r) => !steps?.docs.viewed.includes(r.id)) ?? p.resources[0];
   const primary: { href?: string; onClick?: () => void; label: string } | null = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
-    : current?.key === 'ressources' && firstUnread ? { onClick: () => openRes(firstUnread), label: 'Lire la documentation' }
+    : current?.key === 'ressources' && firstUnread ? { onClick: () => openRes(firstUnread), label: 'Ouvrir l’Holodex' }
     : current?.key === 'qcm' ? { href: go('mode=qcm'), label: 'S’entraîner aux QCM' }
     : current?.key === 'annales' ? { href: go('mode=express'), label: 'Attaquer les annales' }
     : hasAnn ? { href: go('mode=express'), label: 'Session express' }
@@ -166,8 +166,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     );
     if (k === 'ressources') return (
       <section key={k} id="etape-ressources" className={`n-card cp-card ${stepClass(k)}`}>
-        <div className="cp-ch">{stepHead(k, 'Documentation')}</div>
-        {!p.resources.length ? <p className="cp-dim">La documentation de ce projet n&apos;a pas encore été déposée.</p> : (
+        <div className="cp-ch">{stepHead(k, 'Holodex')}</div>
+        {!p.resources.length ? <p className="cp-dim">L&apos;Holodex de ce projet est encore vide.</p> : (
           <div className="cp-res">
             {DOC_CATS.map((c) => {
               const list = p.resources.filter((r) => docCat(r.category).id === c.id);

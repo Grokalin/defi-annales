@@ -16,7 +16,7 @@ export type Settings = {
 export const BLOCKS: Record<BlockKey, { label: string; hint: string }> = {
   annales: { label: 'Annales', hint: 'Les années, les trois façons de jouer' },
   qcm: { label: "QCM d'entraînement", hint: 'Par thème, avant les annales' },
-  ressources: { label: 'Ressources', hint: 'Diaporama, liens, vidéos' },
+  ressources: { label: 'Holodex', hint: 'CM, ronéos, audio, vidéos, articles' },
   revoir: { label: "À revoir aujourd'hui", hint: 'Révision espacée des questions ratées' },
   tombe: { label: 'Ce qui tombe', hint: 'Thèmes les plus présents dans les annales (calculé)' },
   classement: { label: 'Classement du projet', hint: 'Semaine et depuis le début' },

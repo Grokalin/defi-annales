@@ -441,7 +441,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         <div className="ca-st"><span><b>{nAnn}</b> questions d&apos;annale</span><span><b>{nQcm}</b> QCM</span><span><b>{res.length}</b> ressource{res.length > 1 ? 's' : ''}</span></div>
       </div>
       <nav className="ca-tabs" aria-label="Contenu du cours">
-        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['ressources', 'Ressources', res.length], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
+        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['ressources', 'Holodex', res.length], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
           <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setQSel(null); setPaste(false); setFilter('toutes'); }}>
             {l}{n !== null && <span>{n}</span>}
           </button>
@@ -708,7 +708,7 @@ function Resources({ res, addLink, addFile, removeRes, openRes, patch }: {
   const c = docCat(cat);
   return (
     <section className="n-card ca-col ca-res">
-      <div className="ca-h"><span>DOCUMENTATION DU PROJET</span><span className="bc-dim">Rangée par type sur la page du projet</span></div>
+      <div className="ca-h"><span>HOLODEX DU PROJET</span><span className="bc-dim">Les documents du projet, rangés par type</span></div>
       <div className="ca-add-doc">
         <span className="ca-f"><span>Ajouter</span></span>
         <div className="ca-cats" role="radiogroup" aria-label="Type de document">
