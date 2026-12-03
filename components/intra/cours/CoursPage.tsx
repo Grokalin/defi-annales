@@ -19,7 +19,6 @@ type Page = {
   mastery: Mastery; xp_here: number; seconds_here: number; live: number; opened: number; ranking: Ranking;
   enrolled?: boolean; enrolled_count?: number;
 };
-const STARS: Star[] = ['none', 'app', 'bri', 'gold'];
 const SIDE: BlockKey[] = ['revoir', 'tombe', 'classement'];
 
 /** Page d'un cours côté étudiant : l'astre, les annales, l'entraînement, les ressources, la révision et le classement. */
@@ -31,6 +30,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [ranking, setRanking] = useState<Ranking | null>(null);
   const [reader, setReader] = useState<{ title: string; url: string } | null>(null);
   const [joining, setJoining] = useState(false);
+  const [steps, setSteps] = useState<Steps | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
@@ -38,12 +38,19 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     setP(data as Page); setRanking((data as Page).ranking); setErr('');
   }, [supabase, itemId]);
   useEffect(() => { load(); }, [load]);
+  const loadSteps = useCallback(async () => {
+    const { data, error } = await supabase.rpc('project_steps', { p_item: itemId });
+    if (!error) setSteps(data as Steps);
+  }, [supabase, itemId]);
+  useEffect(() => { if (p?.enrolled) loadSteps(); }, [p?.enrolled, loadSteps]);
   useEffect(() => {
     if (!p) return;
     supabase.rpc('cours_ranking', { p_item: itemId, p_scope: scope }).then(({ data, error }) => { if (!error) setRanking(data as Ranking); });
   }, [scope, supabase, itemId, p]);
 
   const openRes = async (r: Page['resources'][number]) => {
+    // étape 1 du parcours : on retient que la ressource a été ouverte
+    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
     if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
     if (!r.storage_path) return;
     const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
@@ -73,20 +80,32 @@ export default function CoursPage({ itemId }: { itemId: string }) {
 
   const m = p.mastery;
   const blocks = [...(p.settings.blocks?.length ? p.settings.blocks : DEFAULT_BLOCKS), ...DEFAULT_BLOCKS.filter((d) => !(p.settings.blocks ?? []).some((b) => b.key === d.key))].filter((b) => b.on && BLOCKS[b.key]);
-  const main = blocks.filter((b) => !SIDE.includes(b.key));
+  // les trois étapes du parcours, toujours dans l'ordre : documentation, QCM, annales
+  const main = (['ressources', 'qcm', 'annales'] as BlockKey[]).filter((k) => blocks.some((b) => b.key === k)).map((key) => ({ key, on: true }));
   const side = blocks.filter((b) => SIDE.includes(b.key));
-  const nextAt = m.state === 'app' ? m.bright : m.state === 'bri' ? m.master : null;
   const hasAnn = p.counts.annale > 0, hasQcm = p.counts.qcm > 0;
   const go = (q: string) => `/cours/${itemId}/session?${q}`;
   const enrolled = p.enrolled !== false;
-  const primary = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
-    : hasAnn ? { href: go('mode=express'), label: m.state === 'none' ? 'Commencer · 10 annales' : 'Session express' }
-    : hasQcm ? { href: go('mode=qcm'), label: 'Commencer les QCM' } : null;
+  const onStep = (k: BlockKey) => main.some((b) => b.key === k);
+  const stepList: StepDef[] = steps ? [
+    { key: 'ressources' as BlockKey, n: 1, title: 'Explorer la documentation', unit: 'ressource', verb: 'ouverte', total: steps.docs.total, done: steps.docs.done },
+    { key: 'qcm' as BlockKey, n: 2, title: 'S’entraîner aux QCM', unit: 'QCM', verb: 'fait', total: steps.qcm.total, done: steps.qcm.done },
+    { key: 'annales' as BlockKey, n: 3, title: 'Affronter les annales', unit: 'question', verb: 'jouée', total: steps.annales.total, done: steps.annales.done },
+  ].filter((x) => onStep(x.key)).map((x, i) => ({ ...x, n: i + 1 })) : [];
+  const current = stepList.find((x) => x.total > 0 && x.done < x.total) ?? null;
+  const firstUnread = p.resources.find((r) => !steps?.docs.viewed.includes(r.id)) ?? p.resources[0];
+  const primary: { href?: string; onClick?: () => void; label: string } | null = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
+    : current?.key === 'ressources' && firstUnread ? { onClick: () => openRes(firstUnread), label: 'Lire la documentation' }
+    : current?.key === 'qcm' ? { href: go('mode=qcm'), label: 'S’entraîner aux QCM' }
+    : current?.key === 'annales' ? { href: go('mode=express'), label: 'Attaquer les annales' }
+    : hasAnn ? { href: go('mode=express'), label: 'Session express' }
+    : hasQcm ? { href: go('mode=qcm'), label: 'Lancer des QCM' } : null;
+  const stepTag = (k: BlockKey) => { const x = stepList.find((y) => y.key === k); return x ? `ÉTAPE ${x.n} · ` : ''; };
 
   const blockView = (k: BlockKey) => {
     if (k === 'annales') return (
-      <section key={k} className="n-card cp-card cp-ann">
-        <div className="cp-ch"><div><span className="k gold">ANNALES</span><h2>Les vraies questions des années précédentes</h2><p>Les questions tombées aux partiels, classées par année. Ce sont elles qui rapportent le plus.</p></div>{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
+      <section key={k} id="etape-annales" className="n-card cp-card cp-ann">
+        <div className="cp-ch"><div><span className="k gold">{stepTag(k)}ANNALES</span><h2>Les vraies questions des années précédentes</h2><p>Les questions tombées aux partiels, classées par année. Ce sont elles qui rapportent le plus.</p></div>{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
         {!hasAnn ? <p className="cp-dim">Les annales de ce projet arrivent bientôt.</p> : (
           <>
             <div className="cp-modes">
@@ -114,8 +133,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       </section>
     );
     if (k === 'qcm') return (
-      <section key={k} className="n-card cp-card">
-        <div className="cp-ch"><div><span className="k">ENTRAÎNEMENT</span><h2>QCM d&apos;entraînement</h2><p>Des questions écrites pour ce projet, par thème. Idéal avant de s&apos;attaquer aux annales.</p></div>{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
+      <section key={k} id="etape-qcm" className="n-card cp-card">
+        <div className="cp-ch"><div><span className="k">{stepTag(k)}ENTRAÎNEMENT</span><h2>QCM d&apos;entraînement</h2><p>Des questions écrites pour ce projet, par thème. Idéal avant de s&apos;attaquer aux annales.</p></div>{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
         {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p> : (
           <div className="cp-th">
             {p.themes.map((t) => (
@@ -128,19 +147,19 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       </section>
     );
     if (k === 'ressources') return (
-      <section key={k} className="n-card cp-card">
-        <div className="cp-ch"><div><span className="k">RESSOURCES</span><h2>La documentation</h2></div></div>
+      <section key={k} id="etape-ressources" className="n-card cp-card">
+        <div className="cp-ch"><div><span className="k">{stepTag(k)}DOCUMENTATION</span><h2>Comprendre le sujet</h2><p>Le diaporama, les vidéos et les documents du projet. Commence par là avant de t&apos;entraîner.</p></div></div>
         {!p.resources.length ? <p className="cp-dim">La documentation de ce projet n&apos;a pas encore été déposée.</p> : (
           <div className="cp-res">
             {p.resources.map((r) => r.kind === 'pdf' ? (
               <button key={r.id} type="button" className="cp-doc" onClick={() => openRes(r)}>
                 <span className="thumb" aria-hidden="true"><i /><i /><i /><em>PDF</em></span>
-                <span><b>{r.title}</b><span>{r.size ? fileSize(r.size) : 'PDF'}</span></span>
-                <span className="cp-btn sm">Lire ici</span>
+                <span><b>{r.title}</b><span>{r.size ? fileSize(r.size) : 'PDF'}{steps?.docs.viewed.includes(r.id) ? ' · ouvert ✓' : ''}</span></span>
+                <span className="cp-btn sm">{steps?.docs.viewed.includes(r.id) ? 'Relire' : 'Lire ici'}</span>
               </button>
             ) : (
               <button key={r.id} type="button" className="cp-link" onClick={() => openRes(r)}>
-                <span className={`rk ${r.kind}`}>{r.kind === 'video' ? 'VIDÉO' : 'LIEN'}</span><b>{r.title}</b><span>↗</span>
+                <span className={`rk ${r.kind}`}>{r.kind === 'video' ? 'VIDÉO' : 'LIEN'}</span><b>{r.title}</b><span>{steps?.docs.viewed.includes(r.id) ? '✓' : '↗'}</span>
               </button>
             ))}
           </div>
@@ -193,47 +212,28 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       <style>{STAR_CSS}</style>
       <style>{CSS}</style>
       <section className="n-card cp-hero">
-        <div className="cp-star"><span className={`star s-${m.state} ${m.pale ? 'pale' : ''} ${m.state !== 'none' ? 'pulse' : ''}`} style={{ width: 64, height: 64 }} aria-hidden="true" /><span className={`cp-chip s-${m.state}`}>{STAR_LABEL[m.state].toUpperCase()}</span></div>
+        <div className="cp-star">
+          <span className={`star s-${m.state} ${m.pale ? 'pale' : ''} ${m.state !== 'none' ? 'pulse' : ''} cp-hstar`} style={{ width: 76, height: 76 }} role={enrolled ? 'img' : undefined} aria-label={enrolled ? `${m.pct} % maîtrisé` : undefined}>
+            {enrolled && <b>{m.pct}<small>%</small></b>}
+          </span>
+          <span className={`cp-chip s-${m.state}`}>{STAR_LABEL[m.state].toUpperCase()}</span>
+        </div>
         <div className="cp-ttl">
           <nav className="cp-crumb" aria-label="Fil d'Ariane"><a href={`/holygraph?ue=${p.item.ue_id}`}>{p.item.ue_code} · {p.item.ue_title}</a><span>›</span><b style={{ color: p.item.color }}>{p.item.subject}</b></nav>
           <h1>{p.item.title}</h1>
           <p className="meta">Projet{p.enrolled_count ? ` · ${p.enrolled_count} inscrit${p.enrolled_count > 1 ? 's' : ''}` : ''}{enrolled ? ' · tu y es inscrit' : ''}</p>
         </div>
-        <div className="cp-stats">
-          <div className="ring" role="img" aria-label={`${m.pct} % maîtrisé`}><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#17375A" strokeWidth="7" />{m.pct > 0 && <circle cx="60" cy="60" r="50" fill="none" stroke="#85B7EB" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(m.pct / 100) * 314} 314`} transform="rotate(-90 60 60)" />}</svg><b>{m.pct} %</b><span>maîtrisé</span></div>
-        </div>
         <div className="cp-cta">{!enrolled
           ? <Launch onClick={enroll} busy={joining} label={joining ? 'Inscription…' : 'S’inscrire au projet'} />
-          : primary ? <Launch href={primary.href} label={primary.label} /> : <span className="cp-dim">Les épreuves de ce projet arrivent bientôt.</span>}</div>
+          : primary ? <Launch href={primary.href} onClick={primary.onClick} label={primary.label} /> : <span className="cp-dim">Les épreuves de ce projet arrivent bientôt.</span>}</div>
       </section>
+      {enrolled && stepList.length > 0 && <Mission steps={stepList} current={current} />}
       {!enrolled && <ProjectPulse itemId={itemId} />}
       {enrolled && p.settings.welcome && <div className="cp-welcome"><span aria-hidden="true">💬</span><p>{p.settings.welcome}</p><em>le bocal</em></div>}
 
       {enrolled && <div className="cp-grid">
         <div className="cp-col">{main.map((b) => blockView(b.key))}</div>
         <aside className="cp-col">
-          <section className="n-card cp-card">
-            <span className="k">TON ASTRE</span>
-            <ol className="cp-ladder">
-              {STARS.map((s) => (
-                <li key={s} className={s === m.state ? 'cur' : STARS.indexOf(s) < STARS.indexOf(m.state) ? 'past' : ''}>
-                  <span className={`star s-${s}`} style={{ width: 22, height: 22 }} aria-hidden="true" />
-                  <span><b>{STAR_LABEL[s]}</b><span>{s === 'none' ? 'Pas encore inscrit' : s === 'app' ? 'Inscrit au projet' : s === 'bri' ? `${m.bright} % de maîtrise` : `${m.master} % et toutes les annales`}</span></span>
-                  {s === m.state && <em>ICI</em>}
-                </li>
-              ))}
-              <li className="soon">
-                <span className="cp-val" aria-hidden="true">✓</span>
-                <span><b>Validé</b><span>Corrigé par un pair : une note et un gros bonus d&apos;XP · bientôt</span></span>
-              </li>
-            </ol>
-            {nextAt != null && (
-              <div className="cp-next"><span>Encore <b>{Math.max(0, nextAt - m.pct)} %</b> de maîtrise pour passer en {m.state === 'app' ? 'Éclat' : 'Nova'}</span>
-                <span className="bar"><span style={{ width: `${Math.min(100, (m.pct / nextAt) * 100)}%` }} /></span></div>
-            )}
-            <p className="cp-fine">{m.pale ? 'Ton astre pâlit : une petite session suffit à le rallumer.' : m.state === 'gold' ? 'Ta Nova pourra bientôt être corrigée par un pair pour valider le projet.' : `Il pâlit doucement si tu ne reviens pas pendant ${p.settings.fade_days} jours. Tu ne perds jamais d'XP, seulement de l'éclat.`}</p>
-
-          </section>
           {side.map((b) => blockView(b.key))}
         </aside>
       </div>}
@@ -247,6 +247,34 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+type Steps = { docs: { total: number; done: number; viewed: string[] }; qcm: { total: number; done: number }; annales: { total: number; done: number } };
+type StepDef = { key: BlockKey; n: number; title: string; unit: string; verb: string; total: number; done: number };
+
+/** Le parcours du projet en 3 étapes : on voit où l'on en est et ce qui vient ensuite. */
+function Mission({ steps, current }: { steps: StepDef[]; current: StepDef | null }) {
+  const plural = (n: number, w: string) => `${w}${n > 1 && !w.endsWith('M') ? 's' : ''}`;
+  return (
+    <nav className="cp-mission" aria-label="Parcours du projet">
+      {steps.map((x, i) => {
+        const st = x.total === 0 ? 'empty' : x.done >= x.total ? 'done' : current?.key === x.key ? 'cur' : 'next';
+        const pct = x.total ? Math.round((x.done / x.total) * 100) : 0;
+        return (
+          <a key={x.key} href={`#etape-${x.key}`} className={`cp-step ${st}`} aria-current={st === 'cur' ? 'step' : undefined}>
+            {i > 0 && <span className="link" aria-hidden="true" />}
+            <span className="num">{st === 'done' ? '✓' : String(x.n).padStart(2, '0')}</span>
+            <span className="txt">
+              <span className="lbl">{st === 'done' ? 'TERMINÉE' : st === 'cur' ? 'EN COURS' : st === 'empty' ? 'RIEN POUR L’INSTANT' : 'ENSUITE'}</span>
+              <b>{x.title}</b>
+              <span className="det">{x.total ? `${x.done} / ${x.total} ${plural(x.total, x.unit)} ${plural(x.total, x.verb)}` : 'Le bocal n’a encore rien déposé'}</span>
+              <span className="bar"><span style={{ width: `${pct}%` }} /></span>
+            </span>
+          </a>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -332,6 +360,27 @@ function RankRow({ r }: { r: Rank }) {
 }
 
 const CSS = `
+.cp-hstar{display:flex;align-items:center;justify-content:center}
+.cp-hstar b{font:700 18px 'JetBrains Mono',monospace;color:#FFFFFF;text-shadow:0 1px 6px rgba(6,24,43,.6)}.cp-hstar b small{font-size:11px;margin-left:1px}
+.cp-hstar.s-bri b{color:#0B2540;text-shadow:none}.cp-hstar.s-gold b{color:#3A2405;text-shadow:none}
+.cp-mission{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:14px}
+.cp a.cp-step{position:relative;display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:10px;background:rgba(11,37,64,.86);border:1px solid #17375A;color:#FFFFFF;text-decoration:none;transition:border-color .25s,transform .2s}
+.cp a.cp-step:hover{border-color:#378ADD;transform:translateY(-1px)}
+.cp-step .link{position:absolute;left:-15px;top:50%;width:16px;height:2px;background:#24486E}
+.cp-step.done .link,.cp-step.cur .link{background:linear-gradient(90deg,#3FCF8E,#378ADD)}
+.cp-step .num{flex:none;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font:700 14px 'JetBrains Mono',monospace;color:#9DBDDC;border:1.5px solid #24486E;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.cp-step .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cp-step .lbl{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#6F8FB0}
+.cp-step b{font-size:15px}.cp-step .det{font-size:12px;color:#9DBDDC}
+.cp-step .bar{margin-top:6px}
+.cp-step.cur{border-color:#85B7EB;background:linear-gradient(135deg,rgba(55,138,221,.25),rgba(11,37,64,.92) 60%);box-shadow:0 0 24px rgba(55,138,221,.25)}
+.cp-step.cur .num{background:#378ADD;border-color:#85B7EB;color:#FFFFFF;box-shadow:0 0 14px rgba(55,138,221,.7)}
+.cp-step.cur .lbl{color:#85B7EB}
+.cp-step.done .num{background:rgba(63,207,142,.16);border-color:#3FCF8E;color:#3FCF8E}
+.cp-step.done .lbl{color:#7FD3A8}.cp-step.done .bar>span{background:#3FCF8E}
+.cp-step.next,.cp-step.empty{opacity:.75}
+@media (max-width:900px){.cp-mission{grid-template-columns:1fr}.cp-step .link{display:none}}
+
 .cp-launch{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;gap:16px;min-height:58px;padding:0 26px 0 30px;cursor:pointer;isolation:isolate;
   clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);background:linear-gradient(120deg,#85B7EB,#378ADD 45%,#85B7EB);
   font:700 13px 'JetBrains Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:#EAF4FF;text-shadow:0 0 12px rgba(133,183,235,.8);transition:filter .25s,transform .2s}
@@ -381,7 +430,7 @@ const CSS = `
 .cp-btn:hover{border-color:#85B7EB;color:#FFFFFF}
 .cp-btn.pri{background:#FFFFFF;border-color:#FFFFFF;color:#0B2540}.cp-btn.pri:hover{background:#CFE3F7}
 .cp-btn.sm{min-height:32px;padding:0 12px;font-size:12px}.cp-btn.big{min-height:50px;padding:0 22px;font-size:15px;font-weight:700}
-.cp-hero{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:28px!important;padding:24px 28px!important}
+.cp-hero{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:28px!important;padding:24px 28px!important}
 .cp-star{display:flex;flex-direction:column;align-items:center;gap:10px}
 .cp-chip{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:4px 8px;border-radius:4px;background:#17375A;color:#9DBDDC}
 .cp-chip.s-app{background:#378ADD;color:#FFFFFF}.cp-chip.s-bri{background:#CFE3F7;color:#0B2540}.cp-chip.s-gold{background:#EF9F27;color:#0B2540}
@@ -389,13 +438,6 @@ const CSS = `
 .cp-crumb a{color:#9DBDDC;text-decoration:none}.cp-crumb a:hover{color:#FFFFFF}.cp-crumb span{color:#4F6F90}
 .cp-ttl h1{font-size:32px;letter-spacing:-.02em;margin:6px 0 4px}
 .cp-ttl .meta{margin:0;font-size:13px;color:#9DBDDC}
-.cp-stats{display:flex;align-items:center;gap:22px;padding-left:24px;border-left:1px solid #17375A}
-.cp-stats .ring{position:relative;width:96px;height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.cp-stats .ring svg{position:absolute;inset:0}.cp-stats .ring circle{transition:stroke-dasharray .8s ease}
-.cp-stats .ring b{font:700 21px 'JetBrains Mono',monospace}.cp-stats .ring span{font-size:11px;color:#9DBDDC}
-.cp-stats dl{margin:0;display:flex;flex-direction:column;gap:6px}
-.cp-stats dl div{display:flex;justify-content:space-between;gap:20px;font-size:13px}
-.cp-stats dt{color:#9DBDDC}.cp-stats dd{margin:0;font:700 13px 'JetBrains Mono',monospace}
 .cp-welcome{display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:8px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.3);color:#F5C77E}
 .cp-welcome p{margin:0;flex:1;font-size:14px;line-height:1.5}.cp-welcome em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.1em;color:#EF9F27;text-transform:uppercase}
 .cp-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
@@ -469,5 +511,5 @@ const CSS = `
 .cp-rbox{width:min(1100px,100%);height:min(92vh,100%);display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:#0B2540;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .cp-rbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #17375A}.cp-rbar b{flex:1;font-size:14px}
 .cp-rbox iframe{flex:1;border:none;background:#FFFFFF}
-@media (max-width:1100px){.cp-hero{grid-template-columns:auto 1fr}.cp-stats,.cp-cta{grid-column:1/-1}.cp-stats{border-left:none;padding-left:0}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
+@media (max-width:1100px){.cp-hero{grid-template-columns:auto 1fr}.cp-cta{grid-column:1/-1}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
 `;
