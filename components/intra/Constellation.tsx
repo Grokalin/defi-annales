@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import { useMouseVars } from './useMouseVars';
-import { TYPE_LABEL, type Graph, type ItemType } from '@/lib/hg-layout';
+import { type Graph, type ItemType } from '@/lib/hg-layout';
 
 /* ---------- données de démonstration (UE1) ---------- */
 type Status = 'none' | 'app' | 'cor' | 'ref';
@@ -176,7 +176,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
             {model.nodes.map((c) => {
               const dist = Math.hypot(c.x - HUBP.x, c.y - HUBP.y);
-              const tip = data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : `${TYPE_LABEL[c.type]}${c.teacher ? ` · ${c.teacher}` : ''}`) : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
+              const tip = data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : 'Éteint') : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
               return (
                 <button key={c.id} type="button"
                   className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
@@ -201,19 +201,19 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
         {cur && (
           <aside className="hg-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Revenir à la constellation">×</button>
-            <span className="mod">{(model.mods.find((m) => m.id === cur.mod)?.label ?? '').toUpperCase()}{data ? ` · ${TYPE_LABEL[cur.type].toUpperCase()}` : ''}</span>
+            {!data && <span className="mod">{(model.mods.find((m) => m.id === cur.mod)?.label ?? '').toUpperCase()}</span>}
             <h2>{cur.name}</h2>
             <div className="row">
               <span className="ring" style={{ ['--p' as string]: cur.pct }}><b>{cur.pct}<small>%</small></b></span>
               <div className="meta">
                 <span className={`chip ${cur.st}`}>{(data ? ST_DATA : ST_LABEL)[cur.st]}</span>
                 {cur.tot > 0 && <span>{Math.round((cur.pct * cur.tot) / 100)} / {cur.tot} questions maîtrisées</span>}
-                {cur.teacher && <span>{cur.teacher}</span>}
-                <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? 'Une première session pour l’allumer' : cur.st === 'app' ? `Brillant à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Maîtrisé à ${cur.master ?? 85} %` : cur.pale ? 'Il pâlit : reviens le réviser' : 'Astre maîtrisé'}</span>
+                {!data && cur.teacher && <span>{cur.teacher}</span>}
+                <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? '' : cur.st === 'app' ? `Brillant à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Maîtrisé à ${cur.master ?? 85} %` : cur.pale ? 'Il pâlit : reviens le réviser' : 'Astre maîtrisé'}</span>
               </div>
             </div>
             {data
-              ? <a href={`/cours/${cur.id}`} className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>
+              ? <a href={`/cours/${cur.id}`} className="go">{cur.st === 'none' ? 'Voir le projet' : 'Reprendre le projet'} →</a>
               : <a href="#" data-soon="1" className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>}
           </aside>
         )}
