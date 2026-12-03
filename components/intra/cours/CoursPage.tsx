@@ -5,6 +5,7 @@ import { type ItemType } from '@/lib/hg-layout';
 import { BLOCKS, DEFAULT_BLOCKS, STAR_LABEL, type Block, type BlockKey, type Mastery, type Star } from '@/lib/cours';
 import { DOC_CATS, docCat, fileSize, type DocCategory } from '@/lib/ue';
 import { STAR_CSS } from './stars';
+import PdfThumb from './PdfThumb';
 
 type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
 type Ranking = { top: Rank[]; me: Rank | null; count: number };
@@ -59,6 +60,19 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (r.kind === 'pdf' || r.kind === 'video') setReader({ title: r.title, url: data.signedUrl, kind: r.kind });
     else if (r.kind === 'audio') setListening({ id: r.id, url: data.signedUrl });
     else window.open(data.signedUrl, '_blank', 'noopener');
+  };
+
+  const signed = useCallback(async (path: string) => {
+    const { data } = await supabase.storage.from('ressources').createSignedUrl(path, 3600);
+    return data?.signedUrl ?? null;
+  }, [supabase]);
+  const download = async (r: Page['resources'][number]) => {
+    if (!r.storage_path) return;
+    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
+    const ext = r.storage_path.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '';
+    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 600, { download: `${r.title}${ext}` });
+    if (error) { setErr(error.message); return; }
+    window.location.href = data.signedUrl;
   };
 
   const enroll = async () => {
@@ -177,14 +191,19 @@ export default function CoursPage({ itemId }: { itemId: string }) {
                   <span className="cp-dlabel">{c.plural.toUpperCase()}</span>
                   {list.map((r) => {
                     const seen = steps?.docs.viewed.includes(r.id);
-                    const action = r.url ? '↗' : r.kind === 'audio' ? 'Écouter' : r.kind === 'video' ? 'Regarder' : r.kind === 'pdf' ? (seen ? 'Relire' : 'Lire') : 'Ouvrir';
+                    const action = r.url ? 'Ouvrir ↗' : r.kind === 'audio' ? '▶ Écouter' : r.kind === 'video' ? '▶ Regarder' : r.kind === 'pdf' ? (seen ? 'Relire' : 'Lire') : 'Ouvrir';
                     return (
                       <div key={r.id} className="cp-ditem">
-                        <button type="button" className="cp-drow" onClick={() => openRes(r)}>
+                        {r.kind === 'pdf' && r.storage_path && <PdfThumb id={r.id} title={r.title} getUrl={() => signed(r.storage_path!)} onOpen={() => openRes(r)} />}
+                        <div className={`cp-drow ${r.kind === 'pdf' && r.storage_path ? 'joined' : ''}`}>
                           <span className="ico" aria-hidden="true">{c.id === 'audio' ? '♪' : c.id === 'video' ? '▶' : c.short.slice(0, 3)}</span>
-                          <span className="t"><b>{r.title}</b><span>{r.url ? 'Lien externe' : r.size ? fileSize(r.size) : 'Fichier'}{seen ? ' · ouvert ✓' : ''}</span></span>
-                          <span className="go">{action}</span>
-                        </button>
+                          <span className="t"><b>{r.title}</b><span className="meta"><em className="fmt">{formatOf(r)}</em>{r.url ? 'Lien externe' : r.size ? fileSize(r.size) : 'Fichier'}{seen ? ' · ouvert ✓' : ''}</span>
+                            <span className="acts">
+                              <button type="button" className="a pri" onClick={() => openRes(r)}>{action}</button>
+                              {r.storage_path && <button type="button" className="a" onClick={() => download(r)}>⤓ Télécharger</button>}
+                            </span>
+                          </span>
+                        </div>
                         {listening?.id === r.id && <audio src={listening.url} controls autoPlay className="cp-audio" />}
                       </div>
                     );
@@ -285,6 +304,18 @@ type Steps = { docs: { total: number; done: number; viewed: string[] }; qcm: { t
 type StepDef = { key: BlockKey; n: number; title: string; unit: string; verb: string; total: number; done: number };
 
 
+/** Format d'une ressource en un coup d'œil : extension du fichier, ou nature du lien. */
+function formatOf(r: { url: string | null; storage_path: string | null; kind: string }) {
+  if (r.storage_path) {
+    const ext = r.storage_path.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toUpperCase();
+    return ext ?? (r.kind === 'pdf' ? 'PDF' : r.kind === 'audio' ? 'AUDIO' : r.kind === 'video' ? 'VIDÉO' : 'FICHIER');
+  }
+  if (r.url && /youtu\.?be/i.test(r.url)) return 'YOUTUBE';
+  if (r.url && /vimeo/i.test(r.url)) return 'VIMEO';
+  if (r.url && /\.pdf($|\?)/i.test(r.url)) return 'PDF';
+  return 'WEB';
+}
+
 /** Bouton de commande du vaisseau : coins coupés, liseré lumineux, reflet qui balaie. */
 function Launch({ label, href, onClick, busy }: { label: string; href?: string; onClick?: () => void; busy?: boolean }) {
   const inner = (<><span className="in" aria-hidden="true" /><span className="sheen" aria-hidden="true" /><span className="tx">{label}</span><span className="chev" aria-hidden="true"><i>›</i><i>›</i><i>›</i></span></>);
@@ -367,17 +398,35 @@ function RankRow({ r }: { r: Rank }) {
 }
 
 const CSS = `
+.cp-drow .ico{align-self:flex-start}
+.cp-drow .meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cp-drow .fmt{font:700 9px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.08em;padding:2px 6px;border-radius:3px;background:#06182B;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.cp-thumb{all:unset;box-sizing:border-box;position:relative;display:block;width:100%;height:170px;cursor:pointer;overflow:hidden;border-radius:8px 8px 0 0;background:#E8EEF5;box-shadow:inset 3px 0 0 var(--c)}
+.cp-thumb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;transition:transform .5s ease}
+.cp-thumb:hover img{transform:scale(1.03)}
+.cp-thumb:focus-visible{outline:2px solid #85B7EB}
+.cp-thumb .sk{position:absolute;inset:0;background:linear-gradient(100deg,#17375A 30%,#24486E 50%,#17375A 70%);background-size:200% 100%;animation:cpsk 1.4s linear infinite}
+@keyframes cpsk{to{background-position:-200% 0}}
+.cp-thumb .pg{position:absolute;right:8px;bottom:8px;font:700 10px 'JetBrains Mono',monospace;padding:3px 7px;border-radius:4px;background:rgba(6,24,43,.85);color:#FFFFFF}
+.cp-thumb::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(16,48,79,.55));pointer-events:none}
+.cp-ditem{gap:0!important}.cp-ditem .cp-audio{margin-top:6px}
+.cp-drow.joined{border-radius:0 0 8px 8px}
+
 .cp-res{gap:14px!important}
 .cp-dgroup{display:flex;flex-direction:column;gap:6px}
 .cp-dlabel{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.14em;color:var(--c)}
 .cp-ditem{display:flex;flex-direction:column;gap:6px}
-.cp-drow{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;background:#10304F;box-shadow:inset 3px 0 0 var(--c);transition:background .2s}
-.cp-drow:hover{background:#17375A}.cp-drow:focus-visible{outline:2px solid #85B7EB}
+.cp-drow{box-sizing:border-box;width:100%;display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:8px;background:#10304F;box-shadow:inset 3px 0 0 var(--c)}
+.cp-drow .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.cp-drow .a{min-height:30px;padding:0 12px;border-radius:6px;border:1px solid #24486E;background:transparent;color:#CFE3F7;font:600 12px Inter,sans-serif;cursor:pointer;transition:border-color .2s,background .2s,color .2s}
+.cp-drow .a:hover{border-color:var(--c);color:#FFFFFF}
+.cp-drow .a.pri{background:color-mix(in srgb,var(--c) 22%,transparent);border-color:color-mix(in srgb,var(--c) 55%,transparent);color:#FFFFFF}
+.cp-drow .a.pri:hover{background:color-mix(in srgb,var(--c) 35%,transparent)}
+.cp-drow .a:focus-visible{outline:2px solid #85B7EB}
 .cp-drow .ico{flex:none;width:34px;height:34px;border-radius:6px;display:flex;align-items:center;justify-content:center;font:700 10px 'JetBrains Mono',monospace;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
 .cp-drow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .cp-drow{font-family:Inter,system-ui,sans-serif}.cp-drow .t b{font:600 14px/1.3 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .cp-drow .t span{font-size:12px;color:#9DBDDC}
-.cp-drow .go{flex:none;font:600 12px Inter,sans-serif;color:#85B7EB}
 .cp-audio{width:100%;height:36px;color-scheme:dark}
 .cp-video{flex:1;width:100%;background:#000}
 
