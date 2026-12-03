@@ -4,8 +4,8 @@ import { usePathname } from 'next/navigation';
 
 const COMPACT_ON = ['/holygraph', '/bocal', '/cours'];
 const isCompact = (p: string) => COMPACT_ON.some((r) => p === r || p.startsWith(`${r}/`));
-/* Pages d'un projet : pas de bandeau du profil, le projet prend toute la place */
-const isHidden = (p: string) => p.startsWith('/cours/');
+/* Holy graph et pages d'un projet : pas de bandeau du profil, le contenu prend toute la place */
+const isHidden = (p: string) => p.startsWith('/cours/') || p === '/holygraph' || p.startsWith('/holygraph/');
 
 /** Bandeau du profil : grand sur l'accueil, compact sur le holy graph pour lui laisser la place. */
 export default function BannerBox({ html }: { html: string }) {
