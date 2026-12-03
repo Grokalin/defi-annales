@@ -35,11 +35,8 @@ begin
   return jsonb_build_object('enrolled', true, 'count', (select count(*) from public.project_enrollments where item_id = p_item));
 end $$;
 
--- Quitter un projet : il sort de la liste, la progression est gardée pour plus tard
-create or replace function public.project_leave(p_item uuid)
-returns void language sql security definer set search_path = public as $$
-  delete from public.project_enrollments where user_id = auth.uid() and item_id = p_item
-$$;
+-- On ne quitte pas un projet : une inscription est définitive
+drop function if exists public.project_leave(uuid);
 
 -- Nombre d'inscrits par projet (fiches du holy graph)
 create or replace function public.project_counts()
@@ -223,5 +220,5 @@ begin
 end $$;
 
 revoke execute on function public.cours_mastery(uuid, uuid) from public, anon, authenticated;
-revoke execute on function public.project_enroll(uuid), public.project_leave(uuid), public.project_counts(), public.my_projects() from public, anon;
-grant execute on function public.project_enroll(uuid), public.project_leave(uuid), public.project_counts(), public.my_projects() to authenticated;
+revoke execute on function public.project_enroll(uuid), public.project_counts(), public.my_projects() from public, anon;
+grant execute on function public.project_enroll(uuid), public.project_counts(), public.my_projects() to authenticated;

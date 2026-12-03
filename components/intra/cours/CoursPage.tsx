@@ -31,7 +31,6 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [ranking, setRanking] = useState<Ranking | null>(null);
   const [reader, setReader] = useState<{ title: string; url: string } | null>(null);
   const [joining, setJoining] = useState(false);
-  const [leaving, setLeaving] = useState<'no' | 'ask' | 'busy'>('no');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
@@ -58,12 +57,6 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     setJoining(false);
     if (error) { setErr(error.message); return; }
     await load();
-  };
-  const leave = async () => {
-    setLeaving('busy');
-    const { error } = await supabase.rpc('project_leave', { p_item: itemId });
-    if (error) { setLeaving('no'); setErr(error.message); return; }
-    window.location.href = '/holygraph';
   };
 
   if (err) {
@@ -240,10 +233,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
                 <span className="bar"><span style={{ width: `${Math.min(100, (m.pct / nextAt) * 100)}%` }} /></span></div>
             )}
             <p className="cp-fine">{m.pale ? 'Ton astre pâlit : une petite session suffit à le rallumer.' : m.state === 'gold' ? 'Ta Nova pourra bientôt être corrigée par un pair pour valider le projet.' : `Il pâlit doucement si tu ne reviens pas pendant ${p.settings.fade_days} jours. Tu ne perds jamais d'XP, seulement de l'éclat.`}</p>
-            {enrolled && (leaving === 'no'
-              ? <button type="button" className="cp-leave" onClick={() => setLeaving('ask')}>Quitter le projet</button>
-              : <div className="cp-leaveask"><span>Le projet sort de tes projets en cours. Ta progression est gardée si tu reviens.</span>
-                  <span><button type="button" className="cp-btn sm" onClick={() => setLeaving('no')}>Rester</button><button type="button" className="cp-btn sm" onClick={leave} disabled={leaving === 'busy'}>Quitter</button></span></div>)}
+
           </section>
           {side.map((b) => blockView(b.key))}
         </aside>
@@ -280,9 +270,6 @@ const CSS = `
 .cp-btn:disabled{opacity:.6;cursor:default}
 .cp-ladder li.soon{opacity:.55;border:1px dashed #24486E}
 .cp-val{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px dashed #85B7EB;color:#85B7EB;font-size:11px;font-weight:700;flex:none}
-.cp-leave{all:unset;cursor:pointer;align-self:flex-start;font-size:12px;color:#6F8FB0}.cp-leave:hover{color:#F09595}.cp-leave:focus-visible{outline:2px solid #85B7EB}
-.cp-leaveask{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:rgba(240,149,149,.08);font-size:12px;color:#F5B5B5}
-.cp-leaveask>span:last-child{display:flex;gap:8px}
 
 .cp a.cp-mode,.cp a.cp-tc{color:#FFFFFF}.cp a.cp-mode.pri{color:#0B2540}.cp a.cp-btn{color:#CFE3F7}.cp a.cp-btn:hover{color:#FFFFFF}.cp a.cp-btn.pri,.cp a.cp-btn.pri:hover{color:#0B2540}
 
