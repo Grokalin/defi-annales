@@ -19,14 +19,15 @@ export const BLOCKS: Record<BlockKey, { label: string; hint: string }> = {
   ressources: { label: 'Ressources', hint: 'Diaporama, liens, vidéos' },
   revoir: { label: "À revoir aujourd'hui", hint: 'Révision espacée des questions ratées' },
   tombe: { label: 'Ce qui tombe', hint: 'Thèmes les plus présents dans les annales (calculé)' },
-  classement: { label: 'Classement du cours', hint: 'Semaine et depuis le début' },
+  classement: { label: 'Classement du projet', hint: 'Semaine et depuis le début' },
 };
 export const DEFAULT_BLOCKS: Block[] = (['annales', 'qcm', 'ressources', 'revoir', 'tombe', 'classement'] as BlockKey[]).map((key) => ({ key, on: true }));
 export const LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
 
 /** États de l'astre d'un cours. */
 export type Star = 'none' | 'app' | 'bri' | 'gold';
-export const STAR_LABEL: Record<Star, string> = { none: 'Éteint', app: 'Apprenant', bri: 'Brillant', gold: 'Maîtrisé' };
+/* Éteint (pas inscrit) → Lueur (inscrit) → Éclat → Nova. La validation par un pair viendra avec le peer to peer. */
+export const STAR_LABEL: Record<Star, string> = { none: 'Éteint', app: 'Lueur', bri: 'Éclat', gold: 'Nova' };
 export type Mastery = { pct: number; state: Star; seen: number; pale: boolean; bright: number; master: number };
 
 /** Niveau à partir de l'XP total : le niveau N commence à 50·N·(N−1) XP (0, 100, 300, 600, 1000…). */

@@ -122,8 +122,8 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
     return (
       <section className="n-card" style={{ padding: 24, gap: 12 }}>
         <style>{CSS}</style>
-        <p className="cs-warn">{/aucune question/i.test(err) ? 'Aucune question disponible pour ce mode pour le moment.' : /PGRST|schema cache|could not find/i.test(err) ? 'Le jeu arrive : le bocal doit encore lancer la migration 0013_cours.sql.' : `Oups : ${err}`}</p>
-        <a className="cs-btn" href={`/cours/${itemId}`}>← Retour au cours</a>
+        <p className="cs-warn">{/inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune question/i.test(err) ? 'Aucune question disponible pour ce mode pour le moment.' : /PGRST|schema cache|could not find/i.test(err) ? 'Le jeu arrive : le bocal doit encore lancer la migration 0013_cours.sql.' : `Oups : ${err}`}</p>
+        <a className="cs-btn" href={`/cours/${itemId}`}>← Retour au projet</a>
       </section>
     );
   }
@@ -240,10 +240,10 @@ function Bilan({ f, again, itemId }: { f: Finish; again: string; itemId: string 
           {after > before && <span className="gain" style={{ left: `${before}%`, width: `${after - before}%` }} />}
           {nextAt != null && <i style={{ left: `${nextAt}%` }} />}
         </div>
-        {nextAt != null && <span className="cs-dim">{f.mastery.state === 'bri' ? 'Maîtrisé' : 'Brillant'} à {nextAt} % · encore {Math.max(0, nextAt - after)} %</span>}
+        {nextAt != null && <span className="cs-dim">{f.mastery.state === 'bri' ? 'Nova' : 'Éclat'} à {nextAt} % · encore {Math.max(0, nextAt - after)} %</span>}
         <div className="cs-bact">
           <a href={again} className="cs-btn pri big">Encore une session</a>
-          <a href={`/cours/${itemId}`} className="cs-btn big">Retour au cours</a>
+          <a href={`/cours/${itemId}`} className="cs-btn big">Retour au projet</a>
           <a href="/holygraph" className="cs-btn big">Holy graph</a>
         </div>
       </section>
@@ -271,7 +271,7 @@ function Bilan({ f, again, itemId }: { f: Finish; again: string; itemId: string 
         )}
         {f.rank != null && (
           <section className="n-card cs-card cs-brag">
-            <span className="k">CLASSEMENT DU COURS</span>
+            <span className="k">CLASSEMENT DU PROJET</span>
             <p className="cs-dim">{gained && gained > 0 ? <>Tu gagnes <b className="w">{gained} place{gained > 1 ? 's' : ''}</b> : </> : <>Tu es </>}<b className="w">{f.rank === 1 ? '1er' : `${f.rank}ᵉ`}</b> cette semaine.{f.best_streak >= 3 ? <> Meilleure série : <b className="w">{f.best_streak}</b> 🔥</> : null}</p>
           </section>
         )}

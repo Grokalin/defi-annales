@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { TYPE_LABEL, type ItemType } from '@/lib/hg-layout';
+import { type ItemType } from '@/lib/hg-layout';
 import { BLOCKS, DEFAULT_BLOCKS, STAR_LABEL, fmtDuration, type Block, type BlockKey, type Mastery, type Star } from '@/lib/cours';
 import { fileSize } from '@/lib/ue';
 import { STAR_CSS } from './stars';
@@ -17,6 +17,7 @@ type Page = {
   themes: { theme: string; total: number; mastered: number }[];
   tombe: { theme: string; n: number }[];
   mastery: Mastery; xp_here: number; seconds_here: number; live: number; opened: number; ranking: Ranking;
+  enrolled?: boolean; enrolled_count?: number;
 };
 const STARS: Star[] = ['none', 'app', 'bri', 'gold'];
 const SIDE: BlockKey[] = ['revoir', 'tombe', 'classement'];
@@ -29,6 +30,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [scope, setScope] = useState<'semaine' | 'tout'>('semaine');
   const [ranking, setRanking] = useState<Ranking | null>(null);
   const [reader, setReader] = useState<{ title: string; url: string } | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState<'no' | 'ask' | 'busy'>('no');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
@@ -49,17 +52,31 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (r.kind === 'pdf') setReader({ title: r.title, url: data.signedUrl }); else window.open(data.signedUrl, '_blank', 'noopener');
   };
 
+  const enroll = async () => {
+    setJoining(true);
+    const { error } = await supabase.rpc('project_enroll', { p_item: itemId });
+    setJoining(false);
+    if (error) { setErr(error.message); return; }
+    await load();
+  };
+  const leave = async () => {
+    setLeaving('busy');
+    const { error } = await supabase.rpc('project_leave', { p_item: itemId });
+    if (error) { setLeaving('no'); setErr(error.message); return; }
+    window.location.href = '/holygraph';
+  };
+
   if (err) {
     const migr = /PGRST|schema cache|does not exist|could not find/i.test(err);
     return (
       <section className="n-card" style={{ padding: 24, gap: 10 }}>
         <style>{CSS}</style>
-        <p className="cp-warn">{migr ? 'La page des cours arrive : le bocal doit encore lancer la migration 0013_cours.sql.' : /indisponible/i.test(err) ? "Ce cours n'est pas encore publié." : 'Impossible de charger ce cours. Recharge la page.'}</p>
+        <p className="cp-warn">{migr ? 'Les projets arrivent : le bocal doit encore lancer les migrations 0013_cours.sql et 0014_projets.sql.' : /indisponible/i.test(err) ? "Ce projet n'est pas encore publié." : 'Impossible de charger ce projet. Recharge la page.'}</p>
         <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>
       </section>
     );
   }
-  if (!p) return <section className="n-card" style={{ padding: 24 }}><p style={{ margin: 0, color: '#9DBDDC' }}>Ouverture du cours…</p></section>;
+  if (!p) return <section className="n-card" style={{ padding: 24 }}><p style={{ margin: 0, color: '#9DBDDC' }}>Ouverture du projet…</p></section>;
 
   const m = p.mastery;
   const blocks = [...(p.settings.blocks?.length ? p.settings.blocks : DEFAULT_BLOCKS), ...DEFAULT_BLOCKS.filter((d) => !(p.settings.blocks ?? []).some((b) => b.key === d.key))].filter((b) => b.on && BLOCKS[b.key]);
@@ -68,6 +85,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const nextAt = m.state === 'app' ? m.bright : m.state === 'bri' ? m.master : null;
   const hasAnn = p.counts.annale > 0, hasQcm = p.counts.qcm > 0;
   const go = (q: string) => `/cours/${itemId}/session?${q}`;
+  const enrolled = p.enrolled !== false;
   const primary = p.due > 0 ? { href: go('mode=revoir'), label: `Reprendre · ${p.due} à revoir` }
     : hasAnn ? { href: go('mode=express'), label: m.state === 'none' ? 'Commencer · 10 annales' : 'Session express' }
     : hasQcm ? { href: go('mode=qcm'), label: 'Commencer les QCM' } : null;
@@ -76,7 +94,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (k === 'annales') return (
       <section key={k} className="n-card cp-card cp-ann">
         <div className="cp-ch"><div><span className="k gold">ANNALES</span><h2>Les vraies questions des années précédentes</h2><p>Les questions tombées aux partiels, classées par année. Ce sont elles qui rapportent le plus.</p></div>{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
-        {!hasAnn ? <p className="cp-dim">Les annales de ce cours arrivent bientôt.</p> : (
+        {!hasAnn ? <p className="cp-dim">Les annales de ce projet arrivent bientôt.</p> : (
           <>
             <div className="cp-modes">
               <a href={go('mode=express')} className="cp-mode pri"><b>Session express</b><span>{p.settings.session_size} questions tirées des annales</span></a>
@@ -104,8 +122,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     );
     if (k === 'qcm') return (
       <section key={k} className="n-card cp-card">
-        <div className="cp-ch"><div><span className="k">ENTRAÎNEMENT</span><h2>QCM d&apos;entraînement</h2><p>Des questions écrites pour ce cours, par thème. Idéal avant de s&apos;attaquer aux annales.</p></div>{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
-        {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce cours.</p> : (
+        <div className="cp-ch"><div><span className="k">ENTRAÎNEMENT</span><h2>QCM d&apos;entraînement</h2><p>Des questions écrites pour ce projet, par thème. Idéal avant de s&apos;attaquer aux annales.</p></div>{hasQcm && <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>}</div>
+        {!hasQcm ? <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p> : (
           <div className="cp-th">
             {p.themes.map((t) => (
               <a key={t.theme} href={go(`mode=qcm&theme=${encodeURIComponent(t.theme)}`)} className="cp-tc">
@@ -118,8 +136,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     );
     if (k === 'ressources') return (
       <section key={k} className="n-card cp-card">
-        <div className="cp-ch"><div><span className="k">RESSOURCES</span><h2>Le cours</h2></div></div>
-        {!p.resources.length ? <p className="cp-dim">Le diaporama de ce cours n&apos;a pas encore été déposé.</p> : (
+        <div className="cp-ch"><div><span className="k">RESSOURCES</span><h2>La documentation</h2></div></div>
+        {!p.resources.length ? <p className="cp-dim">La documentation de ce projet n&apos;a pas encore été déposée.</p> : (
           <div className="cp-res">
             {p.resources.map((r) => r.kind === 'pdf' ? (
               <button key={r.id} type="button" className="cp-doc" onClick={() => openRes(r)}>
@@ -150,13 +168,13 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (k === 'tombe') return p.tombe.length ? (
       <section key={k} className="n-card cp-card">
         <span className="k gold">CE QUI TOMBE</span>
-        <p className="cp-dim small">Les thèmes les plus présents dans les annales de ce cours.</p>
+        <p className="cp-dim small">Les thèmes les plus présents dans les annales de ce projet.</p>
         <ul className="cp-falls">{p.tombe.map((t) => <li key={t.theme}><span>{t.theme}</span><span className="fb"><span style={{ width: `${(t.n / p.tombe[0].n) * 100}%` }} /></span><b>{t.n}×</b></li>)}</ul>
       </section>
     ) : null;
     if (k === 'classement') return (
       <section key={k} className="n-card cp-card">
-        <div className="cp-rh"><span className="k">CLASSEMENT DU COURS</span>
+        <div className="cp-rh"><span className="k">CLASSEMENT DU PROJET</span>
           <span className="cp-seg" role="tablist" aria-label="Période">
             <button type="button" role="tab" aria-selected={scope === 'semaine'} className={scope === 'semaine' ? 'on' : ''} onClick={() => setScope('semaine')}>Semaine</button>
             <button type="button" role="tab" aria-selected={scope === 'tout'} className={scope === 'tout' ? 'on' : ''} onClick={() => setScope('tout')}>Depuis le début</button>
@@ -186,18 +204,21 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <div className="cp-ttl">
           <nav className="cp-crumb" aria-label="Fil d'Ariane"><a href="/holygraph">Holy graph</a><span>›</span><a href={`/holygraph?ue=${p.item.ue_id}`}>{p.item.ue_code} · {p.item.ue_title}</a><span>›</span><b style={{ color: p.item.color }}>{p.item.subject}</b></nav>
           <h1>{p.item.title}</h1>
-          <p className="meta">{TYPE_LABEL[p.item.type]}{p.item.teacher ? ` · ${p.item.teacher}` : ''}</p>
+          <p className="meta">Projet{p.enrolled_count ? ` · ${p.enrolled_count} inscrit${p.enrolled_count > 1 ? 's' : ''}` : ''}{enrolled ? ' · tu y es inscrit' : ''}</p>
         </div>
         <div className="cp-stats">
           <div className="ring" role="img" aria-label={`${m.pct} % maîtrisé`}><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#17375A" strokeWidth="7" />{m.pct > 0 && <circle cx="60" cy="60" r="50" fill="none" stroke="#85B7EB" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(m.pct / 100) * 314} 314`} transform="rotate(-90 60 60)" />}</svg><b>{m.pct} %</b><span>maîtrisé</span></div>
           <dl><div><dt>Questions</dt><dd>{p.counts.annale + p.counts.qcm}</dd></div><div><dt>XP gagnés ici</dt><dd>{p.xp_here}</dd></div><div><dt>Temps passé</dt><dd>{fmtDuration(p.seconds_here)}</dd></div></dl>
         </div>
-        <div className="cp-cta">{primary ? <a href={primary.href} className="cp-btn pri big">▶ {primary.label}</a> : <span className="cp-dim">Le contenu de ce cours arrive bientôt.</span>}</div>
+        <div className="cp-cta">{!enrolled
+          ? <button type="button" className="cp-btn pri big" onClick={enroll} disabled={joining}>{joining ? 'Inscription…' : '✦ S’inscrire au projet'}</button>
+          : primary ? <a href={primary.href} className="cp-btn pri big">▶ {primary.label}</a> : <span className="cp-dim">Les épreuves de ce projet arrivent bientôt.</span>}</div>
       </section>
+      {!enrolled && <div className="cp-join"><span aria-hidden="true">✦</span><p><b>Inscris-toi pour jouer.</b> Ton astre s&apos;allume, le projet rejoint tes projets en cours, et tu peux attaquer les annales quand tu veux. Aucun prérequis.</p></div>}
       {p.settings.welcome && <div className="cp-welcome"><span aria-hidden="true">💬</span><p>{p.settings.welcome}</p><em>le bocal</em></div>}
 
       <div className="cp-grid">
-        <div className="cp-col">{main.map((b) => blockView(b.key))}</div>
+        <div className={`cp-col ${enrolled ? '' : 'cp-lock'}`}>{main.map((b) => blockView(b.key))}</div>
         <aside className="cp-col">
           <section className="n-card cp-card">
             <span className="k">TON ASTRE</span>
@@ -205,16 +226,24 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               {STARS.map((s) => (
                 <li key={s} className={s === m.state ? 'cur' : STARS.indexOf(s) < STARS.indexOf(m.state) ? 'past' : ''}>
                   <span className={`star s-${s}`} style={{ width: 22, height: 22 }} aria-hidden="true" />
-                  <span><b>{STAR_LABEL[s]}</b><span>{s === 'none' ? 'Pas encore ouvert' : s === 'app' ? 'Première session jouée' : s === 'bri' ? `${m.bright} % de maîtrise` : `${m.master} % et toutes les annales`}</span></span>
+                  <span><b>{STAR_LABEL[s]}</b><span>{s === 'none' ? 'Pas encore inscrit' : s === 'app' ? 'Inscrit au projet' : s === 'bri' ? `${m.bright} % de maîtrise` : `${m.master} % et toutes les annales`}</span></span>
                   {s === m.state && <em>ICI</em>}
                 </li>
               ))}
+              <li className="soon">
+                <span className="cp-val" aria-hidden="true">✓</span>
+                <span><b>Validé</b><span>Corrigé par un pair : une note et un gros bonus d&apos;XP · bientôt</span></span>
+              </li>
             </ol>
             {nextAt != null && (
-              <div className="cp-next"><span>Encore <b>{Math.max(0, nextAt - m.pct)} %</b> de maîtrise pour qu&apos;il devienne {m.state === 'app' ? 'brillant' : 'maîtrisé'}</span>
+              <div className="cp-next"><span>Encore <b>{Math.max(0, nextAt - m.pct)} %</b> de maîtrise pour passer en {m.state === 'app' ? 'Éclat' : 'Nova'}</span>
                 <span className="bar"><span style={{ width: `${Math.min(100, (m.pct / nextAt) * 100)}%` }} /></span></div>
             )}
-            <p className="cp-fine">{m.pale ? 'Ton astre pâlit : une petite session suffit à le rallumer.' : `Il pâlit doucement si tu ne reviens pas pendant ${p.settings.fade_days} jours. Tu ne perds jamais d'XP, seulement de l'éclat.`}</p>
+            <p className="cp-fine">{m.pale ? 'Ton astre pâlit : une petite session suffit à le rallumer.' : m.state === 'gold' ? 'Ta Nova pourra bientôt être corrigée par un pair pour valider le projet.' : `Il pâlit doucement si tu ne reviens pas pendant ${p.settings.fade_days} jours. Tu ne perds jamais d'XP, seulement de l'éclat.`}</p>
+            {enrolled && (leaving === 'no'
+              ? <button type="button" className="cp-leave" onClick={() => setLeaving('ask')}>Quitter le projet</button>
+              : <div className="cp-leaveask"><span>Le projet sort de tes projets en cours. Ta progression est gardée si tu reviens.</span>
+                  <span><button type="button" className="cp-btn sm" onClick={() => setLeaving('no')}>Rester</button><button type="button" className="cp-btn sm" onClick={leave} disabled={leaving === 'busy'}>Quitter</button></span></div>)}
           </section>
           {side.map((b) => blockView(b.key))}
         </aside>
@@ -245,6 +274,16 @@ function RankRow({ r }: { r: Rank }) {
 }
 
 const CSS = `
+.cp-join{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:8px;background:linear-gradient(110deg,rgba(55,138,221,.22),rgba(11,37,64,.6));border:1px solid rgba(133,183,235,.4)}
+.cp-join span{font-size:20px;color:#85B7EB}.cp-join p{margin:0;font-size:14px;line-height:1.5;color:#CFE3F7}.cp-join b{color:#FFFFFF}
+.cp-lock .cp-mode,.cp-lock .cp-al .cp-btn,.cp-lock .cp-tc,.cp-lock .cp-ch .cp-btn{pointer-events:none;opacity:.4}
+.cp-btn:disabled{opacity:.6;cursor:default}
+.cp-ladder li.soon{opacity:.55;border:1px dashed #24486E}
+.cp-val{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1.5px dashed #85B7EB;color:#85B7EB;font-size:11px;font-weight:700;flex:none}
+.cp-leave{all:unset;cursor:pointer;align-self:flex-start;font-size:12px;color:#6F8FB0}.cp-leave:hover{color:#F09595}.cp-leave:focus-visible{outline:2px solid #85B7EB}
+.cp-leaveask{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:rgba(240,149,149,.08);font-size:12px;color:#F5B5B5}
+.cp-leaveask>span:last-child{display:flex;gap:8px}
+
 .cp a.cp-mode,.cp a.cp-tc{color:#FFFFFF}.cp a.cp-mode.pri{color:#0B2540}.cp a.cp-btn{color:#CFE3F7}.cp a.cp-btn:hover{color:#FFFFFF}.cp a.cp-btn.pri,.cp a.cp-btn.pri:hover{color:#0B2540}
 
 .cp{display:flex;flex-direction:column;gap:18px;color:#FFFFFF;font-family:Inter,system-ui,sans-serif}

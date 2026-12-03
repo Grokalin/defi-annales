@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import { useMouseVars } from './useMouseVars';
 import { type Graph, type ItemType } from '@/lib/hg-layout';
+import { createClient } from '@/lib/supabase/client';
 
 /* ---------- données de démonstration (UE1) ---------- */
 type Status = 'none' | 'app' | 'cor' | 'ref';
@@ -43,7 +44,7 @@ const COURSES: Course[] = [
 const CHAINS: [string, string][] = [['adeno', 'cell'], ['cell', 'infg'], ['ed1', 'ed2']];
 const ST_LABEL: Record<Status, string> = { none: 'Pas commencé', app: 'Apprenant', cor: 'Correcteur', ref: 'Référent' };
 /* Holy graph réel : les états de l'astre viennent de la maîtrise du cours (cor = brillant, ref = maîtrisé) */
-const ST_DATA: Record<Status, string> = { none: 'Éteint', app: 'Apprenant', cor: 'Brillant', ref: 'Maîtrisé' };
+const ST_DATA: Record<Status, string> = { none: 'Éteint', app: 'Lueur', cor: 'Éclat', ref: 'Nova' };
 const FROM_STATE: Record<string, Status> = { none: 'none', app: 'app', bri: 'cor', gold: 'ref' };
 export type ItemProgress = { pct: number; state: 'none' | 'app' | 'bri' | 'gold'; pale?: boolean; bright?: number; master?: number };
 
@@ -75,7 +76,7 @@ function pathOf(id: string) {
 type CNode = Course & { type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
 type Model = { code: string; title: string; pct: number; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
-export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress> };
+export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress>; counts?: Record<string, number> };
 
 function demoModel(): Model {
   const nodes = COURSES.map((c) => ({ ...c, type: 'cm' as ItemType }));
@@ -105,6 +106,24 @@ function graphModel(d: ConstellationData): Model {
 }
 
 const DUST = Array.from({ length: 26 }, (_, i) => ({ x: (i * 397) % 100, y: (i * 233 + 17) % 100, s: 1 + ((i * 7) % 3), d: (i * 1.37) % 9 }));
+
+/** S'inscrire à un projet depuis la fiche de l'astre, puis ouvrir sa page. */
+function EnrollButton({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    const { error } = await createClient().rpc('project_enroll', { p_item: id });
+    if (error) { setBusy(false); setErr(/PGRST|could not find|schema cache/i.test(error.message) ? 'Inscriptions bientôt ouvertes.' : 'Inscription impossible, réessaie.'); return; }
+    window.location.href = `/cours/${id}`;
+  };
+  return (
+    <>
+      <button type="button" className="go" onClick={go} disabled={busy}>{busy ? 'Inscription…' : 'S’inscrire au projet →'}</button>
+      {err ? <span className="hint" role="alert">{err}</span> : <a href={`/cours/${id}`} className="peek">Voir le projet d&apos;abord</a>}
+    </>
+  );
+}
 
 export default function Constellation({ data }: { data?: ConstellationData }) {
   const view = useRef<HTMLDivElement>(null);
@@ -142,7 +161,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
   return (
     <div className="hg-scroll">
       <style>{CSS}</style>
-      <div ref={view} className={`hg-view ${intro ? 'intro' : ''} ${focus ? 'has-focus' : ''} ${sel ? 'zoomed' : ''}`}
+      <div ref={view} className={`hg-view ${data ? 'named' : ''} ${intro ? 'intro' : ''} ${focus ? 'has-focus' : ''} ${sel ? 'zoomed' : ''}`}
         onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('hg-world')) setSel(null); }}>
         <div className="hg-nebula" aria-hidden="true" />
         <Starfield speed={0.45} count={750} boost={warp} />
@@ -186,9 +205,10 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                   onClick={(e) => { e.stopPropagation(); pick(c.id); }}
                   aria-label={`${c.name}, ${tip}`} aria-pressed={sel === c.id}>
                   {c.st === 'app' && <span className="pr" />}
-                  <span className="orb" />
-                  <span className="nm">{c.name}</span>
-                  <span className="tip">{tip}</span>
+                  {data
+                    ? <span className="orb"><span className={`nm ${Math.max(...c.name.split(/\s+/).map((w) => w.length)) >= 12 ? 'sm' : ''}`} lang="fr">{c.name}</span></span>
+                    : <><span className="orb" /><span className="nm">{c.name}</span></>}
+                  {data ? <span className="tip"><b>{c.name}</b><span>{tip}</span></span> : <span className="tip">{tip}</span>}
                 </button>
               );
             })}
@@ -209,17 +229,20 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                 <span className={`chip ${cur.st}`}>{(data ? ST_DATA : ST_LABEL)[cur.st]}</span>
                 {cur.tot > 0 && <span>{Math.round((cur.pct * cur.tot) / 100)} / {cur.tot} questions maîtrisées</span>}
                 {!data && cur.teacher && <span>{cur.teacher}</span>}
-                <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? '' : cur.st === 'app' ? `Brillant à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Maîtrisé à ${cur.master ?? 85} %` : cur.pale ? 'Il pâlit : reviens le réviser' : 'Astre maîtrisé'}</span>
+                {data && (data.counts?.[cur.id] ?? 0) > 0 && <span>{data.counts![cur.id]} inscrit{data.counts![cur.id] > 1 ? 's' : ''}</span>}
+                <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? '' : cur.pale ? 'Il pâlit : reviens le réviser' : cur.st === 'app' ? `Éclat à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Nova à ${cur.master ?? 85} %` : 'Correction par un pair · bientôt'}</span>
               </div>
             </div>
             {data
-              ? <a href={`/cours/${cur.id}`} className="go">{cur.st === 'none' ? 'Voir le projet' : 'Reprendre le projet'} →</a>
+              ? (data.progress?.[cur.id]
+                ? <a href={`/cours/${cur.id}`} className="go">Reprendre le projet →</a>
+                : <EnrollButton id={cur.id} />)
               : <a href="#" data-soon="1" className="go">{cur.st === 'none' ? 'Commencer ce cours' : 'Ouvrir le cours'} →</a>}
           </aside>
         )}
 
         <div className="hg-hud" aria-hidden="true">
-          <span><i className="lg app" />Apprenant</span><span><i className="lg cor" />{data ? 'Brillant' : 'Correcteur'}</span><span><i className="lg ref" />{data ? 'Maîtrisé' : 'Référent'}</span>
+          <span><i className="lg app" />{data ? 'Lueur' : 'Apprenant'}</span><span><i className="lg cor" />{data ? 'Éclat' : 'Correcteur'}</span><span><i className="lg ref" />{data ? 'Nova' : 'Référent'}</span>
           <span className="hint">{sel ? 'Échap ou clic dans le vide pour revenir' : 'Survole une étoile · clique pour t’en approcher'}</span>
         </div>
       </div>
@@ -228,6 +251,8 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 }
 
 const CSS = `
+.hg-card button.go{border:none;cursor:pointer;font-family:Inter,sans-serif;font-weight:700;font-size:14px;width:100%}.hg-card button.go:disabled{opacity:.6;cursor:default}
+.hg-card .peek{display:block;margin-top:10px;text-align:center;font-size:12px;color:#85B7EB;text-decoration:none}.hg-card .peek:hover{color:#FFFFFF}
 .hg-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .hg-scroll{overflow-x:auto;padding:24px}
 .hg-view{--mx:0;--my:0;position:relative;width:100%;min-width:980px;aspect-ratio:1320/880;overflow:hidden;background:radial-gradient(ellipse at 52% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none}
@@ -328,4 +353,23 @@ const CSS = `
 .intro .hg-nd .nm,.intro .hg-mod .lab{animation:hgfade .4s ease both;animation-delay:calc(var(--d) + .15s)}
 @keyframes hgfade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.hg-view *,.hg-view *::before,.hg-view *::after{animation:none!important;transition:none!important}.hg-tilt,.hg-nebula,.hg-dust{transform:none!important}}
+/* Holy graph réel : le nom du projet vit dans l'astre, il ne croise jamais le chemin illuminé */
+.named .hg-nd{width:88px;height:88px}
+.named .hg-nd .orb,.named .hg-nd.t-tp .orb,.named .hg-nd.t-ed .orb,.named .hg-nd.t-el .orb{width:78px;height:78px;border-radius:50%;clip-path:none;display:flex;align-items:center;justify-content:center}
+.named .hg-nd.t-el .orb{background:radial-gradient(circle at 35% 30%,#2A4D74,#10304F 75%)!important;box-shadow:inset 0 0 0 1px #24486E!important}
+.named .hg-nd.app.t-el .orb{background:radial-gradient(circle at 35% 30%,#85B7EB,#378ADD 50%,#0C447C)!important;box-shadow:0 0 14px rgba(55,138,221,.55)!important}
+.named .hg-nd .orb .nm{position:static;transform:none;width:68px;white-space:normal;text-align:center;font:600 9.5px/1.18 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;text-shadow:none;color:#FFFFFF;pointer-events:none}
+.named .hg-nd .orb .nm.sm{font-size:8.6px}
+.named .hg-nd.none .orb .nm{color:#9DBDDC}
+.named .hg-nd.cor .orb .nm{color:#0B2540;font-weight:700}
+.named .hg-nd.ref .orb .nm{color:#3A2405;font-weight:700}
+.named .hg-nd.hot .orb{transform:scale(1.14)}
+.named .hg-nd.hot .orb .nm{color:inherit}
+.named .hg-nd.hot.none .orb .nm,.named .hg-nd.hot.app .orb .nm{color:#FFFFFF}
+.named .hg-nd .pr{width:90px;height:90px;border-radius:50%;-webkit-mask:radial-gradient(circle,transparent 42px,#000 43px);mask:radial-gradient(circle,transparent 42px,#000 43px)}
+.named .hg-nd.hot .pr{transform:scale(1.12)}
+.named .hg-nd::after{width:78px;height:78px}
+.named .hg-nd .tip{bottom:96px;display:flex;flex-direction:column;gap:2px;align-items:center;white-space:normal;width:max-content;max-width:240px;text-align:center;line-height:1.3}
+.named .hg-nd .tip b{font:700 12px Inter,sans-serif}.named .hg-nd .tip span{font:700 10px 'JetBrains Mono',monospace;color:#24486E}
+.named.intro .hg-nd .nm{animation:none}
 `;

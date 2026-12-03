@@ -10,7 +10,8 @@ const MAX = 12;
 
 /** Texte, icône et couleur de chaque type d'activité. Les types inconnus ne sont pas affichés. */
 const KINDS: Record<string, { text: (v: number, c?: string | null) => string; color: string; icon: string }> = {
-  revise: { text: (_v, c) => `révise ${c ?? 'un cours'}`, color: '#8B85F0', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z' },
+  projet: { text: (_v, c) => `s'inscrit au projet ${c ?? ''}`.trim(), color: '#EF9F27', icon: 'M12 2l2.9 6.9L22 9.3l-5.5 4.8L18.2 21 12 17.3 5.8 21l1.7-6.9L2 9.3l7.1-.4z' },
+  revise: { text: (_v, c) => `révise ${c ?? 'un projet'}`, color: '#8B85F0', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z' },
   join: { text: () => "rejoint l'intra", color: '#85B7EB', icon: 'M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z' },
   online: { text: () => 'se met au travail', color: '#3FCF8E', icon: 'M5 12h14M13 6l6 6-6 6' },
   hours: { text: (v) => `a travaillé ${v} h aujourd'hui`, color: '#378ADD', icon: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z' },
@@ -95,7 +96,7 @@ export default function ActivityCard() {
           return (
             <li key={e.id} className={`ac-ev ${fresh.has(e.id) ? 'new' : ''}`} style={{ ['--c' as string]: k.color }}>
               <span className="ac-av" aria-hidden="true">{e.pseudo.slice(0, 2).toUpperCase()}</span>
-              <span className="ac-txt"><b className={mine ? 'me' : ''}>{mine ? 'toi' : e.pseudo}</b> {mine ? k.text(e.value, e.course_id).replace(/^a /, 'as ').replace(/^est /, 'es ').replace(/^se met/, 'te mets').replace(/^rejoint/, 'rejoins').replace(/^révise/, 'révises') : k.text(e.value, e.course_id)}</span>
+              <span className="ac-txt"><b className={mine ? 'me' : ''}>{mine ? 'toi' : e.pseudo}</b> {mine ? k.text(e.value, e.course_id).replace(/^a /, 'as ').replace(/^est /, 'es ').replace(/^se met/, 'te mets').replace(/^rejoint/, 'rejoins').replace(/^révise/, 'révises').replace(/^s'inscrit/, 't’inscris') : k.text(e.value, e.course_id)}</span>
               <svg className="ac-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={k.icon} /></svg>
               <time className="ac-t" dateTime={e.created_at}>{ago(e.created_at, now)}</time>
             </li>
