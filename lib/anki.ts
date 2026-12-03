@@ -96,7 +96,16 @@ export async function readApkg(file: File): Promise<AnkiResult> {
     bytes = await f.async('uint8array');
   }
   const SQL = await initSqlJs({ locateFile: () => '/sql-wasm.wasm' });
-  const db = new SQL.Database(bytes);
+  let db = new SQL.Database(bytes);
+  // Anki récent : colonnes en collation « unicase », inconnue ici (« no query solution »).
+  // On retire la collation du schéma de cette copie en mémoire, puis on la rouvre.
+  const unicase = rows(db, "select count(*) as n from sqlite_master where sql like '%COLLATE unicase%'")[0];
+  if (Number(unicase?.n) > 0) {
+    db.exec("PRAGMA writable_schema=ON; UPDATE sqlite_master SET sql = replace(sql, ' COLLATE unicase', '') WHERE sql LIKE '%COLLATE unicase%'; PRAGMA writable_schema=OFF;");
+    const fixed = (db as unknown as { export: () => Uint8Array }).export();
+    db.close();
+    db = new SQL.Database(fixed);
+  }
   try {
     // decks et champs des types de note : tables séparées (Anki récent) ou JSON dans la table col (ancien format)
     const deckName: Record<string, string> = {};
