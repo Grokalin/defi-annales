@@ -554,14 +554,12 @@ export default function UniverseBuilder() {
             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
             <defs>
               <radialGradient id="ubcore"><stop offset="0" stopColor="#FFFBEA" /><stop offset=".4" stopColor="#FFD27A" /><stop offset=".75" stopColor="#EF9F27" /><stop offset="1" stopColor="#9A5A0E" /></radialGradient>
-              <radialGradient id="ubglow"><stop offset="0" stopColor="rgba(255,200,110,.18)" /><stop offset=".7" stopColor="rgba(239,159,39,.04)" /><stop offset="1" stopColor="rgba(239,159,39,0)" /></radialGradient>
             </defs>
-            <circle cx="0" cy="0" r={U.rings[0]?.r1 ?? 1000} fill="url(#ubglow)" />
             {U.rings.map((r) => {
               const hx = Math.cos(-Math.PI / 4) * r.r1, hy = Math.sin(-Math.PI / 4) * r.r1;
               return (
                 <g key={r.ring}>
-                  <circle cx="0" cy="0" r={r.r1} fill="none" stroke={r.k === 1 ? 'rgba(239,159,39,.7)' : '#378ADD'} strokeWidth={k(2)} strokeDasharray={r.k === 1 ? undefined : `${k(8)} ${k(6)}`} />
+                  <circle cx="0" cy="0" r={r.r1} fill="none" stroke={r.k === 1 ? 'rgba(176,194,214,.75)' : '#378ADD'} strokeWidth={k(2)} strokeDasharray={r.k === 1 ? undefined : `${k(8)} ${k(6)}`} />
                   <text x={-r.r1 * Math.cos(0.5)} y={-r.r1 * Math.sin(0.5)} className="ub-rname" fontSize={k(12)} textAnchor="middle">{r.name.toUpperCase()}{r.subtitle ? ` · ${r.subtitle}` : ''}</text>
                   <g className="ub-handle" transform={`translate(${hx} ${hy})`} onPointerDown={(e) => start(e, { kind: 'ring', ring: r.ring, moved: false, sx: e.clientX, sy: e.clientY })}>
                     <rect x={-k(9)} y={-k(9)} width={k(18)} height={k(18)} transform="rotate(45)" />
@@ -583,7 +581,6 @@ export default function UniverseBuilder() {
             })}
             {U.center && (
               <g className={`ub-orb center ${sel.includes(U.center.id) ? 'sel' : ''}`} onPointerDown={(e) => nodeDown(e, U.center!)}>
-                <circle r={CORE + 30} fill="url(#ubglow)" />
                 <circle r={CORE} fill="url(#ubcore)" stroke={sel.includes(U.center.id) ? '#FFFFFF' : 'none'} strokeWidth={k(3)} />
                 <foreignObject x={-CORE + 12} y={-CORE + 12} width={2 * CORE - 24} height={2 * CORE - 24}><div className="ub-nm big" lang="fr">{U.center.name}</div></foreignObject>
                 <title>Projet de départ : {U.center.title}</title>
