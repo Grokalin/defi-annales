@@ -248,17 +248,6 @@ export default function Universe({ data }: { data: UniverseData }) {
   return (
     <div className="uv-wrap">
       <style>{CSS}</style>
-      <header className="uv-head">
-        <div>
-          <span className="uv-k">HOLY GRAPH · TON UNIVERS{frontRing ? ` · ${frontRing.name.toUpperCase()}` : ''}</span>
-          <h1>{realFront > nR ? 'Tu as traversé tout l’univers' : 'Ton univers s’étend à mesure que tu avances'}</h1>
-        </div>
-        <div className="uv-stats">
-          {realFront <= nR && <span><b>{goldFront}/{frontNodes.length}</b> projets {realFront === 1 ? 'du premier cycle' : `de l’anneau ${ringTitle(ringOf(realFront))}`} en Nova</span>}
-          {realFront > 1 && <span className={corePale ? 'warn' : ''}><b>{Math.round(burn * 100)} %</b> du noyau en Nova{corePale ? ` · ${corePale} astre${corePale > 1 ? 's' : ''} pâli${corePale > 1 ? 'ssent' : 't'}` : ''}</span>}
-          <span><b>{ahead}</b> étudiant{ahead > 1 ? 's' : ''} plus loin que toi</span>
-        </div>
-      </header>
 
       <div ref={viewRef} className={`uv-view ${intro === 'pre' ? 'pre' : intro === 'on' ? 'intro' : ''} ${showNames ? '' : 'far'} ${focus ? 'has-focus' : ''} ${dragging ? 'dragging' : ''} ${liftOn ? 'lifting' : ''}`}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
@@ -274,8 +263,11 @@ export default function Universe({ data }: { data: UniverseData }) {
           {orbs}
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
           {U.rings.map((r) => (
-            <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }} aria-hidden="true">
-              <span className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'}`}><b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}</span>
+            <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
+              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'}`}
+                onClick={() => { frameRing(r.k); if (r.k > front && !r.empty) { setSel(null); setPanel({ kind: 'lv', k: r.k }); } }}>
+                <b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}
+              </button>
             </span>
           ))}
           {view.s >= 0.3 && U.branches.filter((b) => (U.nodes.find((n) => n.branch === b.key && !n.center)?.k ?? 99) <= front).map((b) => (
@@ -312,57 +304,14 @@ export default function Universe({ data }: { data: UniverseData }) {
           </div>
         )}
 
-        {/* navigation */}
-        <div className="uv-top uv-ui">
-          <div className="uv-crumb"><b>Univers</b><span>·</span>{realFront > nR ? 'tout est découvert' : fogK ? 'clique sur la brume pour sortir ta longue-vue' : 'tu es au bord de l’univers connu'}</div>
-          <div className="uv-find">
-            <label>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-              <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un projet découvert…" aria-label="Chercher un projet dans le holy graph"
-                onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { pick(found[0]); setQ(''); (e.target as HTMLInputElement).blur(); } }} />
-              <kbd>/</kbd>
-            </label>
-            {found.length > 0 && (
-              <ul role="listbox">
-                {found.map((n) => (
-                  <li key={n.id}><button type="button" onClick={() => { pick(n); setQ(''); }}>
-                    <i style={{ background: n.color }} /><span>{n.title}</span><em>{data.ues.find((u) => u.id === n.ue)?.code ?? ''}</em>
-                  </button></li>
-                ))}
-              </ul>
-            )}
+        {isAdmin && (
+          <div className="uv-top uv-ui">
+            <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>
+            <a className="uv-admin" href="/bocal/univers">Constructeur →</a>
           </div>
-          {isAdmin && <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>}
-          {isAdmin && <a className="uv-admin" href="/bocal/univers">Constructeur →</a>}
-        </div>
+        )}
 
-        <nav className="uv-rail uv-ui" aria-label="Anneaux">
-          <span className="uv-k">ANNEAUX</span>
-          {U.rings.map((r) => {
-            const st = r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'off';
-            return (
-              <button key={r.k} type="button" className={st} onClick={() => { frameRing(r.k); if (r.k > front && !r.empty) { setSel(null); setPanel({ kind: 'lv', k: r.k }); } }}>
-                <span>{r.name}</span>
-                <em>{r.subtitle ?? ''}{st === 'done' ? ' · ✓' : st === 'cur' ? ` · ${goldFront}/${frontNodes.length}` : st === 'fog' ? ' · brume' : ''}</em>
-              </button>
-            );
-          })}
-        </nav>
 
-        <div className="uv-zoom uv-ui">
-          {front <= nR && <button type="button" className="me" onClick={() => frameRing(front)}>◎ Mon anneau</button>}
-          <div className="zb">
-            <button type="button" onClick={() => zoomAt(0.8, size.W / 2, size.H / 2, true)} aria-label="Dézoomer">−</button>
-            <button type="button" className="p" onClick={frameAll} title="Tout l’univers (0)">{Math.round(view.s * 100)} %</button>
-            <button type="button" onClick={() => zoomAt(1.25, size.W / 2, size.H / 2, true)} aria-label="Zoomer">+</button>
-          </div>
-        </div>
-
-        <div className="uv-legend uv-ui" aria-hidden="true">
-          <span><i className="lg ref" />Nova</span><span><i className="lg cor" />Éclat</span><span><i className="lg app" />Lueur</span>
-          <span><i className="lg fog" />Dans la brume</span><span><i className="lg phare" />Phare</span><span><i className="lg peer" />Un autre étudiant</span>
-          <span className="hint">glisser · molette · /</span>
-        </div>
 
         {cur && !panel && (
           <aside className="uv-card" key={cur.id} aria-live="polite">
@@ -648,14 +597,15 @@ function LongueVue({ k, near, U, info, front, onGate }: { k: number; near: boole
 }
 
 const CSS = `
-.uv-wrap{display:flex;flex-direction:column;gap:14px}
+.uv-wrap{display:flex;flex-direction:column}
 .uv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
 .uv-head h1{margin:4px 0 0;font-size:26px;letter-spacing:-.01em}
 .uv-k{font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#85B7EB}
 .uv-stats{display:flex;gap:22px;flex-wrap:wrap;font-size:13px;color:#9DBDDC}
 .uv-stats b{color:#FFFFFF;font-size:17px;margin-right:4px}
 .uv-stats .warn{color:#F5C77E}
-.uv-view{--mx:0;--my:0;position:relative;height:clamp(560px,calc(100dvh / var(--z,1) - 230px),980px);overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none;cursor:grab;touch-action:none}
+main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
+.uv-view{--mx:0;--my:0;position:relative;height:calc(100dvh / var(--z,1) - 65px);min-height:520px;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none;cursor:grab;touch-action:none}
 .uv-view.dragging{cursor:grabbing}
 .uv-nebula{position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(ellipse 40% 30% at 22% 30%,rgba(55,138,221,.10),transparent 70%),radial-gradient(ellipse 35% 28% at 82% 70%,rgba(139,133,240,.07),transparent 70%)}
 .uv-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform}
@@ -695,7 +645,8 @@ const CSS = `
 .uv-glow{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,200,110,calc(.10 + .22 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.05 + .12 * var(--burn,.5))) 35%,rgba(239,159,39,.02) 70%,transparent 72%)}
 /* étiquettes des anneaux et des UE (taille constante à l'écran) */
 .uv-pin{position:absolute;width:0;height:0;transform:scale(var(--inv));transform-origin:0 0}
-.uv-rlab{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;pointer-events:none;padding:4px 10px;border-radius:6px;background:rgba(5,18,31,.82);box-shadow:inset 0 0 0 1px #24486E;color:#6F8FB0}
+.uv-rlab{position:absolute;left:0;top:0;border:none;font-family:inherit;cursor:pointer;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;padding:4px 10px;border-radius:6px;background:rgba(5,18,31,.82);box-shadow:inset 0 0 0 1px #24486E;color:#6F8FB0}
+.uv-rlab:hover{box-shadow:inset 0 0 0 1px #85B7EB;color:#FFFFFF}
 .uv-rlab b{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
 .uv-rlab em{font-style:normal;font-size:10.5px;opacity:.85}
 .uv-rlab.done{color:#F5C77E;box-shadow:inset 0 0 0 1px rgba(239,159,39,.6)}.uv-rlab.cur{color:#FFFFFF;background:#185FA5;box-shadow:none}.uv-rlab.fog{color:#9DBDDC}
@@ -777,7 +728,7 @@ const CSS = `
 @keyframes uvin{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 /* interface */
 .uv-ui{z-index:6}
-.uv-top{position:absolute;left:16px;right:16px;top:14px;display:flex;align-items:flex-start;gap:12px;pointer-events:none}
+.uv-top{position:absolute;right:16px;top:14px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
 .uv-top>*{pointer-events:auto}
 .uv-crumb{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:6px;background:rgba(7,25,45,.88);box-shadow:inset 0 0 0 1px #24486E;font-size:13px;color:#9DBDDC}
 .uv-crumb b{color:#FFFFFF}
@@ -815,7 +766,7 @@ const CSS = `
 .uv-legend .lg.fog{background:#5D7393;filter:blur(1px)}.uv-legend .lg.phare{background:#FFFFFF;box-shadow:0 0 6px #85B7EB}.uv-legend .lg.peer{background:#8B85F0}
 .uv-legend .hint{font:600 10.5px 'JetBrains Mono',monospace;color:#6F8FB0}
 /* fiches */
-.uv-card{position:absolute;right:16px;top:66px;z-index:8;width:320px;max-height:calc(100% - 150px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:8px;background:rgba(11,37,64,.96);box-shadow:0 0 0 1px #24486E,0 20px 50px rgba(0,0,0,.55);animation:uvcard .45s cubic-bezier(.2,.8,.2,1) both;cursor:default}
+.uv-card{position:absolute;right:16px;top:64px;z-index:8;width:320px;max-height:calc(100% - 150px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:8px;background:rgba(11,37,64,.96);box-shadow:0 0 0 1px #24486E,0 20px 50px rgba(0,0,0,.55);animation:uvcard .45s cubic-bezier(.2,.8,.2,1) both;cursor:default}
 .uv-card.wide{width:350px}
 @keyframes uvcard{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
 .uv-card .x{position:absolute;right:10px;top:8px;width:32px;height:32px;border:none;background:transparent;color:#9DBDDC;font-size:22px;line-height:1;cursor:pointer;border-radius:4px}
@@ -879,7 +830,7 @@ const CSS = `
 .uv-wave{position:absolute;left:0;top:0;border-radius:50%;border:6px solid #FFD08A;box-shadow:0 0 50px rgba(239,159,39,.85),inset 0 0 50px rgba(239,159,39,.5);opacity:0;pointer-events:none}
 .lifting .uv-wave{animation:uvwave 2.4s cubic-bezier(.2,.7,.3,1) .4s both}
 @keyframes uvwave{0%{opacity:0;transform:scale(1)}12%{opacity:1}100%{opacity:0;transform:scale(1.35)}}
-.uv-toast{position:absolute;right:16px;top:66px;z-index:9;display:flex;flex-direction:column;gap:4px;padding:16px 20px;border-radius:8px;background:rgba(11,37,64,.96);box-shadow:inset 0 0 0 1px #378ADD,0 0 30px rgba(55,138,221,.45);max-width:340px;font-size:12.5px;color:#9DBDDC;animation:uvtoast .5s ease 3.8s both}
+.uv-toast{position:absolute;right:16px;top:64px;z-index:9;display:flex;flex-direction:column;gap:4px;padding:16px 20px;border-radius:8px;background:rgba(11,37,64,.96);box-shadow:inset 0 0 0 1px #378ADD,0 0 30px rgba(55,138,221,.45);max-width:340px;font-size:12.5px;color:#9DBDDC;animation:uvtoast .5s ease 3.8s both}
 .uv-toast b{font-size:20px;color:#FFFFFF}
 @keyframes uvtoast{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 @media (max-width:900px){.uv-rail,.uv-legend{display:none}.uv-find{width:auto;flex:1}.uv-crumb{display:none}.uv-card{left:12px;right:12px;width:auto!important}}
