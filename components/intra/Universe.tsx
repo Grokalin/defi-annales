@@ -255,7 +255,6 @@ export default function Universe({ data }: { data: UniverseData }) {
   const peers = useMemo(() => <Peers U={U} info={info} front={front} />, [U, info, front]);
 
   const gate = frontRing && !frontRing.empty ? { x: 0, y: -frontRing.r1 } : null;
-  const finalPos = { x: rd(Math.cos((32 * Math.PI) / 180) * (U.R + 170)), y: rd(Math.sin((32 * Math.PI) / 180) * (U.R + 170)) };
   const prevK = lift ? prevContent(U, lift) : 0;
   const lastRing = lift && prevK ? ringOf(prevK) : null;
   const news2 = news ? peerScreen(U, info, news, view) : null;
@@ -265,8 +264,8 @@ export default function Universe({ data }: { data: UniverseData }) {
   const cardAt = cur ? (() => {
     const W = 320, sx = cur.x * view.s + view.tx, sy = cur.y * view.s + view.ty;
     const rr = (cur.center ? 92 : 46 * (TIER_SCALE[cur.tier] ?? 1)) * view.s;
-    let left = sx + rr + 24, side = 'r';
-    if (left + W > size.W - 12) { left = sx - rr - 24 - W; side = 'l'; }
+    let left = sx + rr * 1.2 + 30, side = 'r';
+    if (left + W > size.W - 12) { left = sx - rr * 1.2 - 30 - W; side = 'l'; }
     left = Math.max(12, Math.min(size.W - W - 12, left));
     const top = Math.max(Math.min(170, size.H / 2), Math.min(size.H - Math.min(170, size.H / 2), sy));
     return { left: Math.round(left), top: Math.round(top), side };
@@ -290,21 +289,18 @@ export default function Universe({ data }: { data: UniverseData }) {
           {orbs}
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
           {U.rings.map((r) => (
-            <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
-              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
+            <span key={r.k} className="uv-pin" style={r.k === nR ? { left: rd(r.r1 * Math.cos(0.56)), top: rd(r.r1 * Math.sin(0.56)) } : { left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
+              <button type="button" className={`${r.k === nR ? 'uv-thesis' : 'uv-rlab'} ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
                 onClick={() => { setSel(null); if (gate && r.k === front) setPanel({ kind: 'gate' }); else { frameRing(r.k); if (r.k > front && !r.empty) setPanel({ kind: 'lv', k: r.k }); } }}
                 aria-label={gate && r.k === front ? `${r.name} : valider le cycle (${bossName(front)})` : undefined}>
-                <b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}
-                {gate && r.k === front && <i>⚔ Valider le cycle</i>}
-                {r.k < front && <i>✦ Cycle validé</i>}
+                {r.k === nR ? <><span className="sun" aria-hidden="true" /><b>Thèse d’exercice</b><em>{r.name}{r.subtitle ? ` · ${r.subtitle}` : ''}</em></>
+                  : <><b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}</>}
+                {gate && r.k === front && <i>⚔ {r.k === nR ? 'Soutenir la thèse' : 'Valider le cycle'}</i>}
+                {r.k < front && <i>✦ {r.k === nR ? 'Docteur' : 'Cycle validé'}</i>}
               </button>
             </span>
           ))}
           {peers}
-          <span className="uv-pin uv-final" style={{ left: finalPos.x, top: finalPos.y }} aria-hidden="true">
-            <i />
-            <b>THÈSE D’EXERCICE</b><em>au bout de l’univers</em>
-          </span>
         </div>
 
         {news && news2 && (
@@ -796,9 +792,9 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .uv-nd .pr{position:absolute;width:90px;height:90px;border-radius:50%;background:conic-gradient(#85B7EB calc(var(--p) * 1%),rgba(133,183,235,.14) 0);-webkit-mask:radial-gradient(circle,transparent 42px,#000 43px);mask:radial-gradient(circle,transparent 42px,#000 43px)}
 .uv-nd.hot{z-index:4}
-.uv-nd.acc::after{content:"";position:absolute;left:50%;top:50%;width:78px;height:78px;margin:-39px 0 0 -39px;border-radius:50%;border:2px solid var(--c,#85B7EB);opacity:0;pointer-events:none}
-.uv-nd.acc.center::after{width:160px;height:160px;margin:-80px 0 0 -80px;border-color:#F5C77E}
-.uv-nd.acc.hot::after{animation:uvripple 1.6s ease-out infinite}
+.uv-nd.acc .orb::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--c,#85B7EB);opacity:0;pointer-events:none}
+.uv-nd.acc.center .orb::after{border-color:#F5C77E}
+.uv-nd.acc.hot .orb::after{animation:uvripple 1.6s ease-out infinite}
 @keyframes uvripple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 .uv-nd.hot .orb{transform:scale(1.14)}
 .uv-nd.hot.none .nm,.uv-nd.hot.app .nm{color:#FFFFFF}
@@ -836,12 +832,20 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-phare b.up{transform:translate(-50%,-38px)}
 .uv-phare b{position:absolute;left:0;top:0;transform:translate(-50%,16px);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#CFE3F7;white-space:nowrap;padding:3px 8px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px rgba(133,183,235,.45)}
 @keyframes uvtw{50%{filter:brightness(1.3);box-shadow:0 0 16px #FFFFFF,0 0 44px #85B7EB,0 0 90px rgba(133,183,235,.9)}}
-/* le repère final */
-.uv-final{pointer-events:none}
-.uv-final i{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFFFF,#FFE7A8 35%,#EF9F27 70%,transparent 72%);box-shadow:0 0 40px rgba(255,215,140,.9),0 0 110px rgba(239,159,39,.55)}
-.uv-final b,.uv-final em{position:absolute;left:0;transform:translateX(-50%);white-space:nowrap}
-.uv-final b{top:30px;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#FFD08A}
-.uv-final em{top:46px;font:normal 11px Inter,sans-serif;color:#CFE3F7}
+/* la thèse d'exercice : le projet qui clôt le dernier cycle, sur son anneau */
+.uv-thesis{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;border:none;background:none;font-family:inherit;cursor:pointer;white-space:nowrap;color:#FFD08A}
+.uv-thesis .sun{width:56px;height:56px;margin-bottom:6px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFFFF,#FFE7A8 35%,#EF9F27 70%,#8A5A0B);box-shadow:0 0 40px rgba(255,215,140,.9),0 0 110px rgba(239,159,39,.55);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.uv-thesis:hover .sun{transform:scale(1.12)}
+.uv-thesis b{font:700 11.5px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 0 12px rgba(239,159,39,.6)}
+.uv-thesis em{font:normal 11px Inter,sans-serif;font-style:normal;color:#CFE3F7}
+.uv-thesis i{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;margin-top:4px;padding:2px 8px;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);background:rgba(239,159,39,.16);color:#F5C77E}
+.uv-thesis.far,.uv-thesis.fog,.uv-thesis.dim{color:#C9D3DE}
+.uv-thesis.far .sun,.uv-thesis.fog .sun,.uv-thesis.dim .sun{background:radial-gradient(circle at 40% 35%,#F4F6F8,#B9C4CF 40%,#6E7C8B 75%,#3A4552);box-shadow:0 0 24px rgba(200,214,228,.55),0 0 70px rgba(239,159,39,.22);animation:uvthesis 4s ease-in-out infinite}
+.uv-thesis.far b,.uv-thesis.fog b,.uv-thesis.dim b{text-shadow:0 0 10px rgba(200,214,228,.5)}
+.uv-thesis.far em,.uv-thesis.fog em,.uv-thesis.dim em{color:#A9B7C6}
+.uv-thesis.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
+.uv-thesis.awake i{background:#EF9F27;color:#3A2405}.uv-thesis.awake .sun{animation:uvbossl 2.2s ease-in-out infinite}
+@keyframes uvthesis{50%{box-shadow:0 0 34px rgba(220,230,240,.75),0 0 100px rgba(239,159,39,.35)}}
 /* les autres étudiants : une orbite très lente */
 .uv-orbit{position:absolute;left:0;top:0;width:0;height:0;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
@@ -899,16 +903,16 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-legend .hint{font:600 10.5px 'JetBrains Mono',monospace;color:#6F8FB0}
 /* fiches */
 .uv-card{position:absolute;right:16px;top:64px;z-index:8;width:320px;max-height:calc(100% - 150px);display:flex;padding:1.5px;isolation:isolate;cursor:default;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--mc,#85B7EB) 90%,#FFFFFF),#24486E 40%,#24486E 62%,var(--mc,#378ADD));
+  background:linear-gradient(135deg,color-mix(in srgb,var(--mc,#85B7EB) 75%,#24486E),#24486E 40%,#24486E 62%,color-mix(in srgb,var(--mc,#378ADD) 85%,#24486E));
   clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));filter:drop-shadow(0 20px 40px rgba(0,0,0,.55));animation:uvcard .45s cubic-bezier(.2,.8,.2,1) both;--dx:16px}
-.uv-ci{position:relative;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:20px 22px 22px;
+.uv-ci{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#24486E transparent;display:flex;flex-direction:column;gap:12px;padding:20px 22px 22px;
   clip-path:polygon(0 0,calc(100% - 23.4px) 0,100% 23.4px,100% 100%,23.4px 100%,0 calc(100% - 23.4px));
   background:radial-gradient(140% 90% at 0% 110%,color-mix(in srgb,var(--mc,#378ADD) 22%,transparent),transparent 55%),repeating-linear-gradient(0deg,rgba(133,183,235,.035) 0 1px,transparent 1px 4px),linear-gradient(180deg,rgba(14,44,74,.97),rgba(6,22,39,.98))}
 .uv-card.near{right:auto;width:320px;max-height:none;transform:translateY(-50%);animation:uvnear .4s .15s cubic-bezier(.2,.8,.2,1) both}
 .uv-card.near.l{--dx:-16px}
 @keyframes uvnear{from{opacity:0;translate:var(--dx) 0}to{opacity:1;translate:0 0}}
 .uv-card .mat{margin-top:-6px;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--mc,#85B7EB) 80%,#FFFFFF);text-shadow:0 0 10px color-mix(in srgb,var(--mc,#85B7EB) 70%,transparent)}
-.uv-launch{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:center;gap:14px;min-height:54px;padding:0 20px;cursor:pointer;isolation:isolate;
+.uv-launch{all:unset;box-sizing:border-box;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:14px;min-height:54px;padding:0 20px;cursor:pointer;isolation:isolate;
   clip-path:polygon(15px 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%,0 15px);background:linear-gradient(120deg,#85B7EB,#378ADD 45%,#85B7EB);
   font:700 12.5px 'JetBrains Mono',monospace;letter-spacing:.18em;text-transform:uppercase;color:#EAF4FF!important;text-shadow:0 0 12px rgba(133,183,235,.8);transition:filter .25s,transform .2s}
 .uv-launch .in{position:absolute;inset:1.5px;z-index:-1;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
