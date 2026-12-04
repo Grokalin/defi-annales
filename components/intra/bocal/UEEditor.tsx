@@ -12,6 +12,8 @@ type Sel = { kind: 'item' | 'subject'; id: string } | null;
 type Course = { id: string; name: string; ue: string };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; id: string; patch: Record<string, unknown> };
 const TYPES: ItemType[] = ['cm', 'tp', 'ed', 'el'];
+const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id';
+const ITEM_COLS_OLD = 'id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id';
 
 
 /** Constructeur d'une UE : arbre à gauche, holy graph en direct au centre, inspecteur à droite. */
@@ -29,6 +31,18 @@ export default function UEEditor({ id }: { id: string }) {
   const [saveErr, setSaveErr] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [flash, setFlash] = useState('');
+  const [noStar, setNoStar] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [fs, setFs] = useState(false);
+  useEffect(() => {
+    const on = () => setFs(document.fullscreenElement === gridRef.current && !!gridRef.current);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  const toggleFs = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else gridRef.current?.requestFullscreen?.().catch(() => {});
+  };
   const timers = useRef<Record<string, Queued>>({});
   const drag = useRef<{ kind: 'item' | 'subject'; id: string } | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -49,7 +63,8 @@ export default function UEEditor({ id }: { id: string }) {
       const [u, s, i, c] = await Promise.all([
         supabase.from('ues').select('*').eq('id', id).maybeSingle(),
         supabase.from('ue_subjects').select('id,ue_id,name,color,position').eq('ue_id', id).order('position'),
-        supabase.from('ue_items').select('id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id').eq('ue_id', id).order('position'),
+        supabase.from('ue_items').select(ITEM_COLS).eq('ue_id', id).order('position')
+          .then(async (r) => (r.error && /star_name/.test(r.error.message) ? (setNoStar(true), await supabase.from('ue_items').select(ITEM_COLS_OLD).eq('ue_id', id).order('position')) : r)),
         supabase.from('courses').select('id,name,ue').order('ue').order('sort'),
       ]);
       const e = u.error ?? s.error ?? i.error;
@@ -136,9 +151,10 @@ export default function UEEditor({ id }: { id: string }) {
       await Promise.all(after.map((i) => supabase.from('ue_items').update({ position: i.position + 1 }).eq('id', i.id)));
     }
     const row = { ue_id: id, subject_id: subjectId, type: parent?.type ?? 'cm', title: parent ? `${parent.title} (suite)` : 'Nouveau cours', position, parent_id: parent?.id ?? null, teacher: parent?.teacher ?? null };
-    const { data, error } = await supabase.from('ue_items').insert(row).select('id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id').single();
+    const { data: raw, error } = await supabase.from('ue_items').insert(row).select((noStar ? ITEM_COLS_OLD : ITEM_COLS) as string).single();
     if (error) return fail(error.message);
-    setItems((l) => [...l.map((i) => (shifted.has(i.id) ? { ...i, position: i.position + 1 } : i)), data as ItemRow]);
+    const data = raw as unknown as ItemRow;
+    setItems((l) => [...l.map((i) => (shifted.has(i.id) ? { ...i, position: i.position + 1 } : i)), data]);
     setSel({ kind: 'item', id: data.id });
     refreshUe();
   };
@@ -367,7 +383,7 @@ export default function UEEditor({ id }: { id: string }) {
       {saveErr && <p className="bc-warn ued-err">{/layout/i.test(saveErr) ? 'Lance 0012_ue_layout.sql dans Supabase › SQL Editor pour enregistrer la disposition. ' : /PGRST|schema cache|does not exist/i.test(saveErr) ? `Lance ${MIGRATION_UE} dans Supabase › SQL Editor. ` : ''}Détail : {saveErr} <button type="button" className="bc-mini" onClick={() => setSaveErr('')}>OK</button></p>}
       {flash && <div className="ued-flash" role="status">{flash}</div>}
 
-      <div className="ued-grid">
+      <div className="ued-grid" ref={gridRef}>
         {/* ---- arbre ---- */}
         <aside className="n-card ued-tree" aria-label="Structure de l'UE">
           <div className="ued-h"><span>STRUCTURE</span><button type="button" className={`ued-link ${!sel ? 'on' : ''}`} onClick={() => setSel(null)}>Réglages de l&apos;UE</button></div>
@@ -431,22 +447,23 @@ export default function UEEditor({ id }: { id: string }) {
             <span className="sp" />
             {Object.keys(layout.pos ?? {}).length > 0 && <button type="button" className="bc-mini" title="Revenir à la disposition générée" onClick={() => commitLayout({ ...layout, pos: {} })}>Replacer automatiquement</button>}
             <button type="button" className="bc-mini" disabled={!history.current.length} onClick={undo} title="Annuler (Ctrl+Z)">↶ Annuler</button>
+            <button type="button" className="bc-mini" onClick={toggleFs} aria-pressed={fs} title="Le constructeur occupe tout l’écran (Échap pour sortir)">{fs ? '⤡ Quitter le plein écran' : '⤢ Plein écran'}</button>
           </div>
           <div className="ued-canvas">
-            {subjects.length ? <HGPreview graph={graph} code={ue.code} title={ue.title} selected={selItem?.id ?? null}
+            {subjects.length ? <HGPreview graph={graph} code={ue.code} title={ue.title} selected={selItem?.id ?? null} selectedMod={selSubject?.id ?? null} zoomable
               onSelect={(nid) => setSel({ kind: 'item', id: nid })} onSelectMod={(sid) => setSel({ kind: 'subject', id: sid })} onDrag={onDrag} /> : <p className="bc-dim">Le graphe apparaîtra ici dès la première matière.</p>}
           </div>
           <div className="ued-legend">
-            {TYPES.map((t) => <span key={t}><i className={`shape t-${t}`} style={{ ['--c' as string]: '#85B7EB' }} />{TYPE_LABEL[t]}</span>)}
             <span><i className="chain" />Suite de cours</span>
-            <span className="tip">Glisse un astre pour le placer, ou le losange d&apos;une matière pour déplacer toute sa branche.</span>
+            <span><i className="ring" />Couleur de la matière</span>
+            <span className="tip">Glisse un astre pour le placer, ou le losange d&apos;une matière pour déplacer sa branche. Zoom : Ctrl + molette (ou pincer), + et −, 0 pour tout voir. Zoomé : glisse le fond pour te déplacer.</span>
           </div>
         </section>
 
         {/* ---- inspecteur ---- */}
         <aside className="n-card ued-insp" aria-label="Inspecteur">
           {selItem ? (
-            <ItemInspector key={selItem.id} it={selItem} items={items} subjects={subjects} courses={courses} res={res.filter((r) => r.item_id === selItem.id).sort((a, b) => a.position - b.position)}
+            <ItemInspector key={selItem.id} it={selItem} noStar={noStar} items={items} subjects={subjects} courses={courses} res={res.filter((r) => r.item_id === selItem.id).sort((a, b) => a.position - b.position)}
               patch={(p, d) => patchItem(selItem.id, p, d)}
               move={(sid) => moveItem(selItem.id, sid, null)}
               shift={(d) => shiftItem(selItem, d)}
@@ -519,8 +536,8 @@ function SubjectInspector({ s, count, patch, add, remove }: { s: SubjectRow; cou
   );
 }
 
-function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, addSuite, remove, addLink, addPdf, removeRes, openRes, renameRes }: {
-  it: ItemRow; items: ItemRow[]; subjects: SubjectRow[]; courses: Course[]; res: ResourceRow[];
+function ItemInspector({ it, noStar, items, subjects, courses, res, patch, move, shift, addSuite, remove, addLink, addPdf, removeRes, openRes, renameRes }: {
+  it: ItemRow; noStar: boolean; items: ItemRow[]; subjects: SubjectRow[]; courses: Course[]; res: ResourceRow[];
   patch: (p: Partial<ItemRow>, d?: number) => void; move: (sid: string) => void; shift: (d: -1 | 1) => void; addSuite: () => void; remove: () => void;
   addLink: (k: 'link' | 'video', title: string, url: string) => void; addPdf: (f: File) => void; removeRes: (r: ResourceRow) => void; openRes: (r: ResourceRow) => void; renameRes: (r: ResourceRow, t: string) => void;
 }) {
@@ -552,6 +569,10 @@ function ItemInspector({ it, items, subjects, courses, res, patch, move, shift, 
         </div>
       </div>
       <Field label="Titre"><input className="bc-input" value={it.title} autoFocus={fresh} onFocus={(e) => fresh && e.target.select()} onChange={(e) => patch({ title: e.target.value })} /></Field>
+      <Field label="Nom dans l'astre">
+        <input className="bc-input" value={it.star_name ?? ''} placeholder={it.title} maxLength={60} disabled={noStar} onChange={(e) => patch({ star_name: e.target.value || null })} />
+        <span className="ued-hint">{noStar ? 'Lance la migration 0023_nom_astre.sql dans Supabase pour activer ce champ.' : 'Facultatif : un nom plus court, affiché dans l’astre. Le vrai titre reste sur la page du cours et dans l’infobulle.'}</span>
+      </Field>
       <Field label="Enseignant"><input className="bc-input" value={it.teacher ?? ''} placeholder="ex. Pr Radoï" onChange={(e) => patch({ teacher: e.target.value || null })} /></Field>
       <Field label="Matière">
         <select className="bc-input" value={it.subject_id} onChange={(e) => move(e.target.value)}>
@@ -672,11 +693,18 @@ const CSS = `
 .ued-addsub{min-height:40px;border-radius:8px;border:1.5px dashed #24486E;background:transparent;color:#85B7EB;font:700 13px Inter,sans-serif;cursor:pointer}
 .ued-addsub:hover{border-color:#85B7EB;color:#FFFFFF}
 .ued-tip{margin:4px 0 0;font-size:11px;line-height:1.5;color:#557599}
-.ued-canvas{flex:1;min-height:480px;border-radius:10px;background:radial-gradient(ellipse at center,#0E2B4A 0%,#06182B 72%);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ued-canvas{position:relative;flex:1;height:calc(70vh / var(--z,1));min-height:480px;border-radius:10px;background:radial-gradient(ellipse at center,#0E2B4A 0%,#06182B 72%);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .ued-canvas svg{max-height:calc(68vh / var(--z,1))}
+.ued-canvas .hgp svg{max-height:none}
+.ued-grid:fullscreen{background:#06182B;padding:18px;overflow:auto;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+.ued-grid:fullscreen>.n-card{max-height:calc(100vh - 36px);overflow:auto}
+.ued-grid:fullscreen .ued-canvas{height:auto;flex:1}
+.ued-grid:fullscreen .ued-stage{display:flex;flex-direction:column}
 .ued-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#9DBDDC}
 .ued-legend span{display:flex;align-items:center;gap:6px}
-.ued-legend .tip{margin-left:auto;color:#6F8FB0}
+.ued-legend .tip{margin-left:auto;color:#6F8FB0;max-width:560px;text-align:right}
+.ued-legend .ring{display:inline-block;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2A4D74,#10304F 75%);box-shadow:inset 0 0 0 1.5px #3FCF8E}
+.ued-hint{font-size:11.5px;line-height:1.4;color:#6F8FB0}
 .ued-lay{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ued-lay .sp{flex:1}
 .ued-seg{display:inline-flex;padding:3px;border-radius:999px;border:1px solid #24486E;gap:2px}

@@ -72,7 +72,7 @@ function pathOf(id: string) {
 }
 
 /* ---------- modèle commun : démonstration ou UE publiée par le bocal ---------- */
-type CNode = Course & { type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
+type CNode = Course & { title?: string; type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
 type Model = { code: string; title: string; pct: number; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
 export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress>; counts?: Record<string, number> };
@@ -89,7 +89,7 @@ function graphModel(d: ConstellationData): Model {
   const g = d.graph;
   const nodes: CNode[] = g.nodes.map((n) => {
     const p = d.progress?.[n.id];
-    return { id: n.id, name: n.name, mod: n.mod, x: n.x, y: n.y, st: FROM_STATE[p?.state ?? 'none'] ?? 'none', pct: p?.pct ?? 0, tot: 0,
+    return { id: n.id, name: n.name, title: n.title ?? n.name, mod: n.mod, x: n.x, y: n.y, st: FROM_STATE[p?.state ?? 'none'] ?? 'none', pct: p?.pct ?? 0, tot: 0,
              type: n.type, color: n.color, teacher: n.teacher, pale: !!p?.pale, bright: p?.bright, master: p?.master };
   });
   const started = new Set(nodes.filter((n) => n.st !== 'none').map((n) => n.id));
@@ -184,12 +184,12 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); pick(c.id); }}
-                  aria-label={`${c.name}, ${tip}`} aria-pressed={sel === c.id}>
+                  aria-label={`${c.title ?? c.name}, ${tip}`} aria-pressed={sel === c.id}>
                   {c.st === 'app' && <span className="pr" />}
                   {data
                     ? <span className="orb"><span className={`nm ${Math.max(...c.name.split(/\s+/).map((w) => w.length)) >= 12 ? 'sm' : ''}`} lang="fr">{c.name}</span></span>
                     : <><span className="orb" /><span className="nm">{c.name}</span></>}
-                  {data ? <span className="tip"><b>{c.name}</b><span>{tip}</span></span> : <span className="tip">{tip}</span>}
+                  {data ? <span className="tip"><b>{c.title ?? c.name}</b><span>{tip}</span></span> : <span className="tip">{tip}</span>}
                 </button>
               );
             })}
@@ -203,7 +203,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
           <aside className="hg-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Revenir à la constellation">×</button>
             {!data && <span className="mod">{(model.mods.find((m) => m.id === cur.mod)?.label ?? '').toUpperCase()}</span>}
-            <h2>{cur.name}</h2>
+            <h2>{cur.title ?? cur.name}</h2>
             <div className="row">
               <span className="ring" style={{ ['--p' as string]: cur.pct }}><b>{cur.pct}<small>%</small></b></span>
               <div className="meta">
