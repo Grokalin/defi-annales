@@ -247,8 +247,8 @@ const CSS = `
 .hg-nd.acc.hot .orb::before{opacity:1;box-shadow:0 0 0 2.5px var(--c,#85B7EB),0 0 26px var(--c,#85B7EB)}
 .has-focus .hg-nd.acc:not(.hot) .orb::before{opacity:.35}
 /* chemins : disponibles (teintés de la matière) ou menant à un astre verrouillé (éteints) */
-.lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);stroke-width:1.8;opacity:.9}
-.hg-links .lk.dead .base{stroke:#5C7799;stroke-width:2;opacity:.9;stroke-dasharray:none}
+.lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);stroke-width:2.6;opacity:.95}
+.hg-links .lk.dead .base{stroke:#6E737B;stroke-width:2.4;opacity:.9;stroke-dasharray:none}
 .hg-links .lk.dead .flow{opacity:0!important;animation:none}
 .hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
@@ -265,11 +265,11 @@ const CSS = `
 .hg-orbits .r1,.hg-orbits .r2{transform-origin:${686}px ${440}px}
 .hg-orbits .r1{animation:hgspin 300s linear infinite}.hg-orbits .r2{animation:hgspin 200s linear infinite reverse}
 @keyframes hgspin{to{transform:rotate(360deg)}}
-.lk .base{stroke:#1B3E63;stroke-width:1.2;stroke-dasharray:1 2;stroke-dashoffset:0;transition:stroke .3s,stroke-width .3s,opacity .3s}
-.lk.on .base{stroke:#24609A;stroke-width:1.5}
-.lk .flow{stroke:#85B7EB;stroke-width:1.4;stroke-dasharray:3 9;opacity:0;transition:opacity .3s}
+.lk .base{stroke:#1B3E63;stroke-width:2;stroke-dasharray:1 2;stroke-dashoffset:0;transition:stroke .3s,stroke-width .3s,opacity .3s}
+.lk.on .base{stroke:#24609A;stroke-width:2.2}
+.lk .flow{stroke:#85B7EB;stroke-width:1.8;stroke-dasharray:3 9;opacity:0;transition:opacity .3s}
 .lk.on .flow{opacity:.35;animation:hgflow 16s linear infinite}
-.lk.lit .base{stroke:var(--c,#85B7EB);stroke-width:3;filter:drop-shadow(0 0 5px var(--c,#378ADD))}
+.lk.lit .base{stroke:var(--c,#85B7EB);stroke-width:3.6;filter:drop-shadow(0 0 5px var(--c,#378ADD))}
 .lk.lit .flow{opacity:1;stroke:color-mix(in srgb,var(--c,#85B7EB) 40%,#FFFFFF);stroke-width:2;stroke-dasharray:4 10;animation:hgflow 2.4s linear infinite}
 .has-focus .lk:not(.lit){opacity:.35}
 @keyframes hgflow{to{stroke-dashoffset:-140}}
