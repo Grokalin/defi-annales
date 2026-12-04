@@ -187,9 +187,10 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                 <button key={c.id} type="button"
                   className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${c.locked ? 'locked' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
                   style={{ left: LX(c.x), top: LY(c.y), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
-                  onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
-                  onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
-                  onClick={(e) => { e.stopPropagation(); pick(c.id); }}
+                  onMouseEnter={c.locked ? undefined : () => setHover(c.id)} onMouseLeave={c.locked ? undefined : () => setHover(null)}
+                  onFocus={c.locked ? undefined : () => setHover(c.id)} onBlur={c.locked ? undefined : () => setHover(null)}
+                  onClick={(e) => { e.stopPropagation(); if (!c.locked) pick(c.id); }}
+                  aria-disabled={c.locked || undefined} tabIndex={c.locked ? -1 : undefined}
                   aria-label={`${c.title ?? c.name}, ${tip}`} aria-pressed={sel === c.id}>
                   {c.st === 'app' && !c.locked && <span className="pr" />}
                   {c.locked && <span className="lock" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>}
@@ -237,6 +238,8 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 }
 
 const CSS = `
+.hg-nd.locked{cursor:default}
+.hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
 .hg-nd.locked .nm,.named .hg-nd.locked .orb .nm{color:#6F8FB0}
 .hg-nd .lock{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;background:#0B2540;box-shadow:0 0 0 1px #24486E;color:#9DBDDC;display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
