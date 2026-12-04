@@ -618,7 +618,7 @@ const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo
       <a className={`uv-peer ${mini ? 'mini' : ''}`} href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
         aria-label={`Voir le profil de ${p.pseudo} (${where})`}>
         <i>{p.pseudo.slice(0, 2).toUpperCase()}</i>
-        <span className="pk"><b>{p.pseudo}</b><em>Niveau {levelOf(p.xp ?? 0).level}</em>{at && <span className="on">Sur « {at.title} »</span>}<small>Voir le profil →</small></span>
+        <span className="pk"><b>{p.pseudo}</b><em>Niv. {levelOf(p.xp ?? 0).level}</em></span>
       </a>
     );
     if (at) {
@@ -928,14 +928,10 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-peer:hover i,.uv-peer:focus-visible i{transform:scale(1.3)}
 .uv-peer:hover .pk,.uv-peer:focus-visible .pk{opacity:1;transform:translateX(-50%)}
 .uv-peer:focus-visible{outline:none}
-.uv-peer .pk{position:absolute;top:100%;left:50%;margin-top:6px;transform:translate(-50%,-4px);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
-  display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 12px 7px;white-space:nowrap;text-align:center;
-  background:linear-gradient(180deg,rgba(16,48,79,.96),rgba(6,22,39,.96));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc,#85B7EB) 70%,transparent);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px))}
-.uv-peer .pk b{font:700 12px Inter,sans-serif;color:#FFFFFF}
-.uv-peer .pk em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;color:color-mix(in srgb,var(--pc,#85B7EB) 75%,#FFFFFF)}
-.uv-peer .pk .on{font:500 10.5px Inter,sans-serif;color:#CFE3F7;max-width:200px;overflow:hidden;text-overflow:ellipsis}
-.uv-peer .pk small{margin-top:2px;font:700 9px 'JetBrains Mono',monospace;letter-spacing:.06em;color:#85B7EB}
+.uv-peer .pk{position:absolute;top:100%;left:50%;margin-top:4px;transform:translate(-50%,-3px);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:0;white-space:nowrap;text-align:center;text-shadow:0 0 6px #07192D,0 0 10px #07192D,0 0 14px #07192D}
+.uv-peer .pk b{font:700 11.5px Inter,sans-serif;color:#FFFFFF}
+.uv-peer .pk em{font:700 9.5px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;color:color-mix(in srgb,var(--pc,#85B7EB) 75%,#FFFFFF)}
 @keyframes uvspin{to{transform:rotate(360deg)}}
 @keyframes uvcounter{from{rotate:0deg}to{rotate:-360deg}}
 /* étoile filante et nouvelles */
