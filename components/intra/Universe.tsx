@@ -508,6 +508,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
         const tip = locked ? `Verrouillé · valide d’abord « ${blocker?.name ?? 'le projet précédent'} »` : st !== 'none' ? `${ST_LABEL[st]} · ${p?.pct ?? 0} %${p?.pale ? ' · il pâlit' : ''}` : 'Éteint';
         const long = Math.max(...n.name.split(/\s+/).map((w) => w.length)) >= 12;
         const c = counts[n.id] ?? 0;
+        const mat = U.branches.find((b) => b.key === n.branch);
         return (
           <button key={n.id} type="button"
             className={`uv-nd ${st} ${n.center ? 'center' : ''} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''} ${lens?.has(n.id) ? 'inlens' : ''}`}
@@ -519,7 +520,11 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
             aria-disabled={locked || undefined} tabIndex={locked ? -1 : undefined} aria-label={`${n.title}, ${tip}${c ? `, ${c} inscrits` : ''}`}>
             {st === 'app' && !locked && <span className="pr" />}
             <span className="orb"><span className={`nm ${long ? 'sm' : ''}`} lang="fr">{n.name}</span></span>
-            <span className="tip"><b>{n.title}</b><span>{tip}</span></span>
+            <span className="tip" style={{ ['--mc' as string]: mat?.color ?? n.color }}>
+              <b>{n.title}</b>
+              {mat && !n.center ? <span className="mat">{mat.name}</span> : <span className="mat">Projet de départ</span>}
+              {st !== 'none' && <span className="st">{tip}</span>}
+            </span>
           </button>
         );
       })}
@@ -773,8 +778,13 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 @keyframes uvripple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 .uv-nd.hot .orb{transform:scale(1.14)}
 .uv-nd.hot.none .nm,.uv-nd.hot.app .nm{color:#FFFFFF}
-.uv-nd .tip{position:absolute;bottom:96px;left:50%;transform:translate(-50%,6px) scale(var(--inv));transform-origin:50% 100%;display:flex;flex-direction:column;gap:2px;align-items:center;width:max-content;max-width:240px;text-align:center;line-height:1.3;padding:5px 9px;border-radius:4px;background:#FFFFFF;color:#0B2540;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
-.uv-nd .tip b{font:700 12px Inter,sans-serif}.uv-nd .tip span{font:700 10px 'JetBrains Mono',monospace;color:#24486E}
+.uv-nd .tip{position:absolute;bottom:96px;left:50%;transform:translate(-50%,6px) scale(var(--inv));transform-origin:50% 100%;display:flex;flex-direction:column;gap:2px;align-items:center;width:max-content;max-width:240px;text-align:center;line-height:1.3;padding:7px 12px 8px;border-radius:8px;background:linear-gradient(180deg,rgba(16,48,79,.94),rgba(5,18,31,.94));color:#FFFFFF;border:1px solid color-mix(in srgb,var(--mc,#85B7EB) 60%,transparent);box-shadow:0 0 0 1px rgba(5,18,31,.6),0 0 22px color-mix(in srgb,var(--mc,#85B7EB) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(6px);overflow:visible;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
+.uv-nd .tip b{font:700 14px Inter,sans-serif;color:#FFFFFF}
+.uv-nd .tip .mat{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--mc) 80%,#FFFFFF);text-shadow:0 0 10px color-mix(in srgb,var(--mc) 70%,transparent)}
+.uv-nd .tip .st{font:600 10px 'JetBrains Mono',monospace;color:#85B7EB;opacity:.85}
+.uv-nd .tip::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--mc) 22%,transparent) 50%,transparent);background-size:200% 100%;animation:uvbeam 2.6s linear infinite}
+.uv-nd .tip::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:14px;margin-left:-1px;pointer-events:none;background:linear-gradient(var(--mc),transparent);box-shadow:0 0 8px var(--mc)}
+@keyframes uvbeam{from{background-position:100% 0}to{background-position:-100% 0}}
 .uv-nd.hot .tip{opacity:1}
 .uv-nd.sel .orb{box-shadow:0 0 0 3px #FFFFFF,0 0 30px rgba(255,255,255,.6)}
 .has-focus .uv-nd:not(.hot):not(.sel){opacity:.5}
