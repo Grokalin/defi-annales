@@ -168,10 +168,6 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
   }
 
   /* ---------- constructeur : rendu du vrai holy graph ---------- */
-  const shorten = (x1: number, y1: number, x2: number, y2: number, d: number) => {
-    const L = Math.hypot(x2 - x1, y2 - y1) || 1;
-    return { x2: x2 - ((x2 - x1) / L) * d, y2: y2 - ((y2 - y1) / L) * d };
-  };
   return (
     <div className={`hgp ${zoomable ? 'zoomable' : ''}`}>
       <style>{CSS}</style>
@@ -182,7 +178,6 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
           <radialGradient id="hgp-off" cx="35%" cy="30%" r="75%"><stop offset="0" stopColor="#2A4D74" /><stop offset="1" stopColor="#10304F" /></radialGradient>
           <radialGradient id="hgp-hub" cx="40%" cy="35%" r="70%"><stop offset="0" stopColor="#17375A" /><stop offset="1" stopColor="#0B2540" /></radialGradient>
           <filter id="hgp-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
-          <marker id="hgp-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFFFFF" /></marker>
         </defs>
         <rect x={full.x - full.w} y={full.y - full.h} width={full.w * 3} height={full.h * 3} fill="transparent" />
         {zoomable && (
@@ -195,10 +190,6 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
         <ellipse cx={hub.x} cy={hub.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" pointerEvents="none" />
         <g pointerEvents="none">
           {graph.links.map((l) => {
-            if (l.kind === 'chain') {
-              const e = shorten(l.x1, l.y1, l.x2, l.y2, ORB + 3);
-              return <line key={l.id} x1={l.x1} y1={l.y1} x2={e.x2} y2={e.y2} stroke="#FFFFFF" strokeOpacity={0.85} strokeWidth={2} markerEnd="url(#hgp-ar)" />;
-            }
             return <line key={l.id} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={l.kind === 'hub' ? l.color : '#24609A'} strokeOpacity={l.kind === 'hub' ? 0.7 : 0.9} strokeWidth={1.5} />;
           })}
         </g>

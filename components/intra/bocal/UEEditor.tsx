@@ -466,7 +466,7 @@ export default function UEEditor({ id }: { id: string }) {
               onSelect={(nid) => setSel({ kind: 'item', id: nid })} onSelectMod={(sid) => setSel({ kind: 'subject', id: sid })} onDrag={onDrag} /> : <p className="bc-dim">Le graphe apparaîtra ici dès la première matière.</p>}
           </div>
           <div className="ued-legend">
-            <span><i className="chain" />Suite de cours</span>
+            <span><i className="chain" />Suite de cours (verrouillée tant que le précédent n&apos;est pas en Nova)</span>
             <span><i className="ring" />Couleur de la matière</span>
             <span className="tip">Glisse un astre pour le placer, ou le losange d&apos;une matière pour déplacer sa branche. Zoom : Ctrl + molette (ou pincer), + et −, 0 pour tout voir. Zoomé : glisse le fond pour te déplacer.</span>
           </div>
@@ -742,8 +742,7 @@ const CSS = `
 .ued-seg button{min-height:30px;padding:0 14px;border-radius:999px;border:none;background:transparent;color:#CFE3F7;font:600 12px Inter,sans-serif;cursor:pointer;transition:background .2s,color .2s}
 .ued-seg button:hover{color:#FFFFFF;background:#10304F}
 .ued-seg button.on{background:#FFFFFF;color:#0B2540}
-.ued-legend .chain{display:inline-block;width:18px;height:2px;background:#FFFFFF;position:relative}
-.ued-legend .chain:after{content:'';position:absolute;right:-2px;top:-3px;border:4px solid transparent;border-left-color:#FFFFFF;border-right:0}
+.ued-legend .chain{display:inline-block;width:18px;height:2px;background:#24609A;position:relative}
 .ued-form{display:flex;flex-direction:column;gap:12px}
 .ued-manage{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 14px;border-radius:8px;background:linear-gradient(120deg,rgba(239,159,39,.18),rgba(16,48,79,.9));box-shadow:inset 0 0 0 1px rgba(239,159,39,.45);color:#FFFFFF;text-decoration:none;transition:transform .2s}
 .ued-manage:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px #EF9F27}

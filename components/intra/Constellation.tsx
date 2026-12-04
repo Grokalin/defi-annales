@@ -72,7 +72,7 @@ function pathOf(id: string) {
 }
 
 /* ---------- modèle commun : démonstration ou UE publiée par le bocal ---------- */
-type CNode = Course & { title?: string; type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
+type CNode = Course & { title?: string; parent?: string | null; locked?: boolean; type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
 type Box = { x: number; y: number; w: number; h: number };
 type Model = { code: string; title: string; pct: number; box: Box; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
@@ -90,9 +90,12 @@ function graphModel(d: ConstellationData): Model {
   const g = d.graph;
   const nodes: CNode[] = g.nodes.map((n) => {
     const p = d.progress?.[n.id];
-    return { id: n.id, name: n.name, title: n.title ?? n.name, mod: n.mod, x: n.x, y: n.y, st: FROM_STATE[p?.state ?? 'none'] ?? 'none', pct: p?.pct ?? 0, tot: 0,
+    return { id: n.id, name: n.name, title: n.title ?? n.name, parent: n.parent ?? null, mod: n.mod, x: n.x, y: n.y, st: FROM_STATE[p?.state ?? 'none'] ?? 'none', pct: p?.pct ?? 0, tot: 0,
              type: n.type, color: n.color, teacher: n.teacher, pale: !!p?.pale, bright: p?.bright, master: p?.master };
   });
+  // un projet qui fait suite à un autre reste verrouillé tant que le précédent n'est pas validé (en Nova)
+  const stOf = Object.fromEntries(nodes.map((n) => [n.id, n.st]));
+  for (const n of nodes) n.locked = !!n.parent && stOf[n.parent] !== 'ref';
   const started = new Set(nodes.filter((n) => n.st !== 'none').map((n) => n.id));
   const links: Link[] = g.links.map((l, i) => {
     const target = l.id.slice(2);
@@ -156,10 +159,9 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
               <g className="r2"><ellipse cx={HUBP.x} cy={HUBP.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" /><circle cx={HUBP.x + 290} cy={HUBP.y} r="3" fill="#378ADD" /></g>
             </svg>
             <svg className="hg-links" viewBox={`${BX.x} ${BX.y} ${BX.w} ${BX.h}`} aria-hidden="true">
-              <defs><marker id="hg-arw" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFFFFF" /></marker></defs>
               {links.map((l) => (
                 <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
-                  <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} markerEnd={l.kind === 'chain' ? 'url(#hg-arw)' : undefined} />
+                  <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} />
                   <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />
                 </g>
               ))}
@@ -179,16 +181,18 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
             {model.nodes.map((c) => {
               const dist = Math.hypot(c.x - HUBP.x, c.y - HUBP.y);
-              const tip = data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : 'Éteint') : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
+              const tip = c.locked ? `Verrouillé · valide d'abord « ${byId[c.parent as string]?.name ?? 'le projet précédent'} »`
+                : data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : 'Éteint') : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
               return (
                 <button key={c.id} type="button"
-                  className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
+                  className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${c.locked ? 'locked' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
                   style={{ left: LX(c.x), top: LY(c.y), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); pick(c.id); }}
                   aria-label={`${c.title ?? c.name}, ${tip}`} aria-pressed={sel === c.id}>
-                  {c.st === 'app' && <span className="pr" />}
+                  {c.st === 'app' && !c.locked && <span className="pr" />}
+                  {c.locked && <span className="lock" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>}
                   {data
                     ? <span className="orb"><span className={`nm ${Math.max(...c.name.split(/\s+/).map((w) => w.length)) >= 12 ? 'sm' : ''}`} lang="fr">{c.name}</span></span>
                     : <><span className="orb" /><span className="nm">{c.name}</span></>}
@@ -217,7 +221,9 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                 <span className="hint">{!data ? 'Correcteur à 70 %' : cur.st === 'none' ? '' : cur.pale ? 'Il pâlit : reviens le réviser' : cur.st === 'app' ? `Éclat à ${cur.bright ?? 60} %` : cur.st === 'cor' ? `Nova à ${cur.master ?? 85} %` : 'Correction par un pair · bientôt'}</span>
               </div>
             </div>
-            {data
+            {cur.locked
+              ? <p className="lockmsg">Verrouillé : valide d&apos;abord « {byId[cur.parent as string]?.title ?? byId[cur.parent as string]?.name ?? 'le projet précédent'} » (en Nova) pour ouvrir ce projet.</p>
+              : data
               ? (data.progress?.[cur.id]
                 ? <a href={`/cours/${cur.id}`} className="go">Reprendre le projet →</a>
                 : <a href={`/cours/${cur.id}`} className="go">Voir le projet →</a>)
@@ -231,6 +237,10 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 }
 
 const CSS = `
+.hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
+.hg-nd.locked .nm,.named .hg-nd.locked .orb .nm{color:#6F8FB0}
+.hg-nd .lock{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;background:#0B2540;box-shadow:0 0 0 1px #24486E;color:#9DBDDC;display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
+.hg-card .lockmsg{margin:0;padding:12px 14px;border-radius:6px;background:#10304F;color:#CFE3F7;font-size:13px;line-height:1.45}
 .hg-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .hg-scroll{overflow-x:auto;padding:24px}
 .hg-view{--mx:0;--my:0;position:relative;width:100%;min-width:980px;aspect-ratio:1320/880;overflow:hidden;background:radial-gradient(ellipse at 52% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none}
@@ -244,12 +254,10 @@ const CSS = `
 @keyframes hgspin{to{transform:rotate(360deg)}}
 .lk .base{stroke:#1B3E63;stroke-width:1.2;stroke-dasharray:1 2;stroke-dashoffset:0;transition:stroke .3s,stroke-width .3s,opacity .3s}
 .lk.on .base{stroke:#24609A;stroke-width:1.5}
-.lk.chain .base{stroke:#FFFFFF;stroke-width:2;opacity:.85}
 .lk .flow{stroke:#85B7EB;stroke-width:1.4;stroke-dasharray:3 9;opacity:0;transition:opacity .3s}
 .lk.on .flow{opacity:.35;animation:hgflow 16s linear infinite}
-.lk.chain .flow{opacity:0}
-.lk.lit .base{stroke:#85B7EB;stroke-width:3;filter:drop-shadow(0 0 5px #378ADD)}
-.lk.lit .flow{opacity:1;stroke:#FFFFFF;stroke-width:2;stroke-dasharray:4 10;animation:hgflow 2.4s linear infinite}
+.lk.lit .base{stroke:var(--c,#85B7EB);stroke-width:3;filter:drop-shadow(0 0 5px var(--c,#378ADD))}
+.lk.lit .flow{opacity:1;stroke:color-mix(in srgb,var(--c,#85B7EB) 40%,#FFFFFF);stroke-width:2;stroke-dasharray:4 10;animation:hgflow 2.4s linear infinite}
 .has-focus .lk:not(.lit){opacity:.35}
 @keyframes hgflow{to{stroke-dashoffset:-140}}
 .hg-hub{position:absolute;width:150px;height:150px;transform:translate(-50%,-50%) scale(var(--k,1));border-radius:75px;background:radial-gradient(circle at 40% 35%,#17375A,#0B2540 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 0 50px rgba(55,138,221,.35),inset 0 0 30px rgba(55,138,221,.15)}

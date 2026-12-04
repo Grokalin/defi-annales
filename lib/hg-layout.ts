@@ -8,7 +8,7 @@ export type Subject = { id: string; name: string; color: string };
 export type Item = { id: string; subject_id: string; type: ItemType; title: string; parent_id: string | null; teacher?: string | null; star_name?: string | null };
 
 export type GMod = { id: string; label: string; color: string; x: number; y: number };
-export type GNode = { id: string; name: string; title?: string; mod: string; type: ItemType; color: string; x: number; y: number; teacher?: string | null };
+export type GNode = { id: string; name: string; title?: string; parent?: string | null; mod: string; type: ItemType; color: string; x: number; y: number; teacher?: string | null };
 export type GLink = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; color: string };
 /** box : cadre à afficher (le monde 1320 × 880, agrandi si des astres ont été placés au-delà ; mêmes proportions). */
 export type Box = { x: number; y: number; w: number; h: number };
@@ -178,7 +178,7 @@ export function layoutGraph(subjects: Subject[], items: Item[], layout: Layout =
   const visit = (it: Item, path: string[]) => {
     const p = nodePos[it.id];
     const c = colorOf[it.subject_id];
-    nodes.push({ id: it.id, name: it.star_name?.trim() || it.title, title: it.title, mod: it.subject_id, type: it.type, color: c, x: p.x, y: p.y, teacher: it.teacher });
+    nodes.push({ id: it.id, name: it.star_name?.trim() || it.title, title: it.title, parent: (par[it.id] as string | undefined) ?? null, mod: it.subject_id, type: it.type, color: c, x: p.x, y: p.y, teacher: it.teacher });
     const arm = !par[it.id] ? armFrom[it.id] : undefined;
     const from = par[it.id] ? nodePos[par[it.id] as string] : arm ? nodePos[arm] : modPos[it.subject_id];
     const lid = par[it.id] ? `c_${it.id}` : `m_${it.id}`;
