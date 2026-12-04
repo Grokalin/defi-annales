@@ -293,7 +293,7 @@ export default function Universe({ data }: { data: UniverseData }) {
     const demo = DEMO_PEERS.map((p, i) => (i % 2 === 0 && firsts.length ? { ...p, item: firsts[(i * 7) % firsts.length].id } : p));
     return { ...info, peers: [...online, ...(fakes ? demo : [])] };
   }, [info, online, fakes, U]);
-  const peers = useMemo(() => <Peers U={U} info={peerInfo} front={front} />, [U, peerInfo, front]);
+  const peers = useMemo(() => <Peers U={U} info={peerInfo} front={front} sel={sel} />, [U, peerInfo, front, sel]);
 
   const gate = frontRing && !frontRing.empty ? { x: 0, y: -frontRing.r1 } : null;
   const prevK = lift ? prevContent(U, lift) : 0;
@@ -600,7 +600,7 @@ const DEMO_PEERS: UniInfo['peers'] = [
   { pseudo: 'mfaure', ring: 2 }, { pseudo: 'ylambert', ring: 2 }, { pseudo: 'hnguyen', ring: 3 },
 ];
 
-const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; front: number }) {
+const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo; front: number; sel: string | null }) {
   const list = (info.peers ?? []).filter((p) => p.ring <= front);
   // qui travaille sur quel astre (seulement les astres qu'on voit)
   const onNode: Record<string, string[]> = {};
@@ -611,8 +611,10 @@ const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; fro
     const n = p.item ? U.byId[p.item] : null;
     const at = n && n.k <= front ? n : null;
     const where = at ? `travaille sur ${at.title}` : p.ring > U.rings.length ? 'univers traversé' : U.rings[p.ring - 1].name;
+    // autour d'un astre : un petit hexagone, sans nom (les pseudos s'affichent quand on ouvre l'astre)
+    const mini = !!at && at.id !== sel;
     const avatar = (
-      <a className="uv-peer" href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
+      <a className={`uv-peer ${mini ? 'mini' : ''}`} href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
         aria-label={`Voir le profil de ${p.pseudo} (${where})`}>
         <i>{p.pseudo.slice(0, 2).toUpperCase()}</i>
         <span>{p.pseudo}</span>
@@ -623,7 +625,7 @@ const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; fro
       // en orbite autour de l'astre sur lequel il travaille, réparti avec les autres
       const mates = onNode[at.id];
       const idx = mates.indexOf(p.pseudo);
-      const r = rd((at.center ? 96 : 46 * (TIER_SCALE[at.tier] ?? 1)) + 26);
+      const r = rd((at.center ? 90 : 42 * (TIER_SCALE[at.tier] ?? 1)) + (mini ? 10 : 30));
       const per = 40;
       const deg = (idx * 360) / mates.length + (hash(at.id) % 360);
       out.push(
@@ -909,10 +911,15 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 /* les autres étudiants : une orbite très lente */
 .uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
+.uv-peer.mini{translate:-50% -6px;transform-origin:50% 6px}
+.uv-peer.mini i{width:14px;height:12px;font-size:0}
+.uv-peer.mini i::before{inset:1.5px}
+.uv-peer.mini span,.uv-peer.mini small{display:none}
+.uv-peer.mini:hover i{transform:scale(1.5)}
 .uv-peerpos.wander{animation:uvwander var(--wp,60s) ease-in-out infinite alternate}
 @keyframes uvwander{to{transform:translateX(var(--dx,0px))}}
 .uv-orbit.on{z-index:5}
-.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-15px) rotate(0) scale(var(--inv));transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del)}
+.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;translate:-50% -15px;scale:var(--inv);transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del)}
 .uv-peer i{position:relative;isolation:isolate;flex:none;width:34px;height:30px;display:flex;align-items:center;justify-content:center;font:800 10.5px Inter,sans-serif;font-style:normal;color:#0B2540;background:#E6F1FB;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer i::before{content:"";position:absolute;inset:2px;z-index:-1;background:var(--pc,#85B7EB);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer{pointer-events:auto;cursor:pointer;text-decoration:none}
@@ -927,7 +934,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-peer span{font:600 10.5px Inter,sans-serif;color:#CFE3F7;white-space:nowrap;text-shadow:0 0 6px #07192D,0 0 10px #07192D}
 .uv-peer em{font-style:normal;color:#85B7EB;font:700 9.5px 'JetBrains Mono',monospace}
 @keyframes uvspin{to{transform:rotate(360deg)}}
-@keyframes uvcounter{from{transform:translate(-50%,-15px) rotate(0) scale(var(--inv))}to{transform:translate(-50%,-15px) rotate(-360deg) scale(var(--inv))}}
+@keyframes uvcounter{from{rotate:0deg}to{rotate:-360deg}}
 /* étoile filante et nouvelles */
 .uv-shoot{position:absolute;width:200px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95));transform-origin:100% 50%;transform:rotate(38deg);box-shadow:0 0 10px #FFFFFF;pointer-events:none;animation:uvshoot 1.4s cubic-bezier(.3,.6,.4,1) both}
 .uv-shoot::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 14px #FFFFFF,0 0 30px #85B7EB}
