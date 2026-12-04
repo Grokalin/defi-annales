@@ -47,7 +47,7 @@ const ST_DATA: Record<Status, string> = { none: 'Éteint', app: 'Lueur', cor: '�
 const FROM_STATE: Record<string, Status> = { none: 'none', app: 'app', bri: 'cor', gold: 'ref' };
 export type ItemProgress = { pct: number; state: 'none' | 'app' | 'bri' | 'gold'; pale?: boolean; bright?: number; master?: number };
 
-type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; color?: string; acc?: boolean };
+type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; dur?: number; color?: string; acc?: boolean };
 const byId = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 const chainParent = Object.fromEntries(CHAINS.map(([a, b]) => [b, a]));
 
@@ -103,7 +103,10 @@ function graphModel(d: ConstellationData): Model {
     const target = l.id.slice(2);
     // chemin disponible : il mène à au moins un astre ouvert
     const acc = l.kind === 'hub' ? nodes.some((n) => n.mod === target && !n.locked) : !nodes.find((n) => n.id === target)?.locked;
-    return { ...l, acc, on: l.kind === 'hub' || started.has(target), d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 };
+    // apparition : chaque chemin se trace juste avant l'astre (ou le losange) qu'il rejoint, du centre vers l'extérieur
+    // le trait part de l'astre de départ quand il apparaît et atteint l'astre d'arrivée au moment où celui-ci éclot
+    const from = Math.hypot(l.x1 - g.hub.x, l.y1 - g.hub.y), to = Math.hypot(l.x2 - g.hub.x, l.y2 - g.hub.y);
+    return { ...l, acc, on: l.kind === 'hub' || started.has(target), d: 0.3 + from / INTRO_SPEED, dur: Math.max(0.25, (to - from) / INTRO_SPEED) };
   });
   const pct = nodes.length ? Math.round(nodes.reduce((a, n) => a + n.pct, 0) / nodes.length) : 0;
   return {
@@ -112,6 +115,7 @@ function graphModel(d: ConstellationData): Model {
   };
 }
 
+const INTRO_SPEED = 620;   // px par seconde : vitesse d'expansion de l'apparition
 const DUST = Array.from({ length: 26 }, (_, i) => ({ x: (i * 397) % 100, y: (i * 233 + 17) % 100, s: 1 + ((i * 7) % 3), d: (i * 1.37) % 9 }));
 
 export default function Constellation({ data }: { data?: ConstellationData }) {
@@ -124,9 +128,15 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
   const [hover, setHover] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [warp, setWarp] = useState(0);
-  const [intro, setIntro] = useState(true);
+  // 'pre' : rien n'est encore visible (pendant le chargement de la page) ; 'on' : l'apparition se joue ; 'off' : fini
+  const [intro, setIntro] = useState<'pre' | 'on' | 'off'>('pre');
 
-  useEffect(() => { const t = setTimeout(() => setIntro(false), 1700); return () => clearTimeout(t); }, []);
+  useEffect(() => {
+    // on attend que la page soit prête (deux images) pour que l'animation ne se joue pas pendant le chargement
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const r = requestAnimationFrame(() => requestAnimationFrame(() => { setIntro('on'); t = setTimeout(() => setIntro('off'), 3400); }));
+    return () => { cancelAnimationFrame(r); if (t) clearTimeout(t); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSel(null); };
     window.addEventListener('keydown', onKey);
@@ -152,7 +162,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
   return (
     <div className="hg-scroll">
       <style>{CSS}</style>
-      <div ref={view} className={`hg-view ${data ? 'named' : ''} ${intro ? 'intro' : ''} ${focus ? 'has-focus' : ''} ${sel ? 'zoomed' : ''}`}
+      <div ref={view} className={`hg-view ${data ? 'named' : ''} ${intro === 'pre' ? 'pre' : intro === 'on' ? 'intro' : ''} ${focus ? 'has-focus' : ''} ${sel ? 'zoomed' : ''}`}
         onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('hg-world')) setSel(null); }}>
         <div className="hg-nebula" aria-hidden="true" />
         <Starfield speed={0.45} count={750} boost={warp} />
@@ -164,7 +174,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
             </svg>
             <svg className="hg-links" viewBox={`${BX.x} ${BX.y} ${BX.w} ${BX.h}`} aria-hidden="true">
               {links.map((l) => (
-                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${l.acc === false ? 'dead' : l.acc ? 'acc' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
+                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${l.acc === false ? 'dead' : l.acc ? 'acc' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ['--dur' as string]: `${l.dur ?? 0.45}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
                   <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} />
                   <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />
                 </g>
@@ -178,7 +188,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
             </div>
 
             {model.mods.map((m, i) => (
-              <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: LX(m.x), top: LY(m.y), ['--d' as string]: `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
+              <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: LX(m.x), top: LY(m.y), ['--d' as string]: data ? `${0.3 + Math.hypot(m.x - HUBP.x, m.y - HUBP.y) / INTRO_SPEED}s` : `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
                 <span className="dia" />
               </div>
             ))}
@@ -190,7 +200,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
               return (
                 <button key={c.id} type="button"
                   className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${c.locked ? 'locked' : data ? 'acc' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
-                  style={{ left: LX(c.x), top: LY(c.y), ...(c.color ? { ['--c' as string]: c.color } : {}), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
+                  style={{ left: LX(c.x), top: LY(c.y), ...(c.color ? { ['--c' as string]: c.color } : {}), ['--d' as string]: data ? `${0.3 + dist / INTRO_SPEED}s` : `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={c.locked ? undefined : () => setHover(c.id)} onMouseLeave={c.locked ? undefined : () => setHover(null)}
                   onFocus={c.locked ? undefined : () => setHover(c.id)} onBlur={c.locked ? undefined : () => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); if (!c.locked) pick(c.id); }}
@@ -248,7 +258,7 @@ const CSS = `
 .has-focus .hg-nd.acc:not(.hot) .orb::before{opacity:.35}
 /* chemins : disponibles (teintés de la matière) ou menant à un astre verrouillé (éteints) */
 .lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);stroke-width:2.6;opacity:.95}
-.hg-links .lk.dead .base{stroke:#6E737B;stroke-width:2.4;opacity:.9;stroke-dasharray:none}
+.hg-links .lk.dead .base{stroke:#6E737B;stroke-width:2.4;opacity:.9}
 .hg-links .lk.dead .flow{opacity:0!important;animation:none}
 .hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
@@ -341,9 +351,10 @@ const CSS = `
 .hg-hud .lg.ref{background:radial-gradient(circle at 35% 30%,#FFF3C4,#EF9F27 55%,#8A5A0B);box-shadow:0 0 8px rgba(239,159,39,.8)}
 .hg-hud .hint{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.04em;color:#6F8FB0;margin-left:8px}
 /* entrée en scène */
+.pre .hg-hub,.pre .hg-mod,.pre .hg-nd,.pre .lk{opacity:0}
 .intro .hg-hub{animation:hghub .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes hghub{from{opacity:0;transform:translate(-50%,-50%) scale(calc(var(--k,1) * .2))}to{opacity:1;transform:translate(-50%,-50%) scale(var(--k,1))}}
-.intro .lk .base{stroke-dasharray:1 2;stroke-dashoffset:1;animation:hgdraw .45s cubic-bezier(.4,0,.2,1) both;animation-delay:var(--d)}
+.intro .lk .base{stroke-dasharray:1 2;stroke-dashoffset:1;animation:hgdraw var(--dur,.45s) linear both;animation-delay:var(--d)}
 @keyframes hgdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .intro .lk .flow{opacity:0!important}
 .intro .hg-mod{animation:hgpop .4s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
