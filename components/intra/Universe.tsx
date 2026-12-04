@@ -44,7 +44,7 @@ export default function Universe({ data }: { data: UniverseData }) {
   const ueInfo = useMemo(() => Object.fromEntries(data.ues.map((u) => [u.id, u])), [data.ues]);
   const inLens = useMemo(() => {
     if (!lens) return null;
-    const semOf = (id: string) => ueInfo[id]?.semester ?? 5;
+    const semOf = (id: string) => ueInfo[id]?.semester ?? 3;
     const ok = (n: UNode) => lens.kind === 'ue' ? n.ues.includes(lens.v)
       : lens.kind === 'sem' ? n.ues.some((u) => semOf(u) === lens.v) : n.ues.some((u) => YEAR_OF[semOf(u)] === lens.v);
     return new Set(U.nodes.filter(ok).map((n) => n.id));
@@ -331,7 +331,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         {cur && !panel && (
           <aside className="uv-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">{cur.ues.length ? `${cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 5}`).join(' + ')} · ${YEAR_OF[ueInfo[cur.ues[0]]?.semester ?? 5]}` : ringTitle(ringOf(cur.k)).toUpperCase()}</span>
+            <span className="uv-k">{cur.ues.length ? `${cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 3}`).join(' + ')} · ${YEAR_OF[ueInfo[cur.ues[0]]?.semester ?? 3]}` : ringTitle(ringOf(cur.k)).toUpperCase()}</span>
             <h2>{cur.title}</h2>
             <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)}
               blockers={[...needsOf(cur), ...(gateOn && cur.k === 1 && !cur.center && !needsOf(cur).length ? [U.center!.id] : [])].filter((p) => U.byId[p] && stOf(p) !== 'ref').map((p) => U.byId[p])}
@@ -374,7 +374,7 @@ function lensLabel(l: Lens, ues: UniUE[]) {
 function LensBar({ lens, open, setOpen, setLens, ues, U, inLens, front, stOf }: {
   lens: Lens; open: boolean; setOpen: (b: boolean) => void; setLens: (l: Lens) => void; ues: UniUE[]; U: U; inLens: Set<string> | null; front: number; stOf: (id: string) => St;
 }) {
-  const sems = [...new Set(ues.map((u) => u.semester ?? 5))].sort((a, b) => a - b);
+  const sems = [...new Set(ues.map((u) => u.semester ?? 3))].sort((a, b) => a - b);
   const years = [...new Set(sems.map((k) => YEAR_OF[k]))];
   const nodes = inLens ? U.nodes.filter((n) => inLens.has(n.id)) : [];
   const seen = nodes.filter((n) => n.k <= front);
@@ -401,7 +401,7 @@ function LensBar({ lens, open, setOpen, setLens, ues, U, inLens, front, stOf }: 
                 <div key={k} className="sem">
                   <button type="button" className={`s ${lens?.kind === 'sem' && lens.v === k ? 'on' : ''}`} onClick={() => setLens({ kind: 'sem', v: k })}>S{k}</button>
                   <div className="ues">
-                    {ues.filter((u) => (u.semester ?? 5) === k).map((u) => (
+                    {ues.filter((u) => (u.semester ?? 3) === k).map((u) => (
                       <button key={u.id} type="button" className={lens?.kind === 'ue' && lens.v === u.id ? 'on' : ''} onClick={() => setLens({ kind: 'ue', v: u.id })} title={u.title}>
                         <b>{u.code}</b> {u.title}{u.exam_date ? <em> · {dateFr(u.exam_date)}</em> : null}
                       </button>

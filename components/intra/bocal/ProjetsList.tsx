@@ -71,7 +71,7 @@ export default function ProjetsList() {
           <div className="pl-list" role="list">
             {shown.map((r) => {
               const u = ueById[r.ue_id], sub = subById[r.subject_id];
-              const tags = [u && !u.hidden ? `${u.code} · S${u.semester ?? 5}` : null, ...(r.extra_ues ?? []).map((id) => ueById[id]?.code)].filter(Boolean);
+              const tags = [u && !u.hidden ? `${u.code} · S${u.semester ?? 3}` : null, ...(r.extra_ues ?? []).map((id) => ueById[id]?.code)].filter(Boolean);
               const nq = r.questions?.[0]?.count;
               return (
                 <a key={r.id} href={`/bocal/cours/${r.id}`} className={`pl-row ${r.visible ? '' : 'off'}`} role="listitem">

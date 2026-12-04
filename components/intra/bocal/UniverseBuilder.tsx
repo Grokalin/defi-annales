@@ -24,7 +24,7 @@ type Grab =
   | { kind: 'link'; from: string; p: Pt; sx: number; sy: number; moved: boolean };
 
 const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id,beacon,requires,extra_ues';
-const YEARS: Record<number, string> = { 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
+const YEARS: Record<number, string> = { 1: 'DFGSO2', 2: 'DFGSO2', 3: 'DFGSO3', 4: 'DFGSO3', 5: 'DFASO1', 6: 'DFASO1', 7: 'DFASO2', 8: 'DFASO2', 9: '6e année', 10: '6e année' };
 const NO_SUBJECT = 'Sans matière';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const keyOf = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -88,7 +88,7 @@ export default function UniverseBuilder() {
   const colorOf = (name: string) => matieres.find((m) => keyOf(m.name) === keyOf(name))?.color ?? SUBJECT_COLORS[matieres.length % SUBJECT_COLORS.length];
 
   const uni: UniUE[] = useMemo(() => ues.map((u) => ({
-    id: u.id, code: u.code, title: u.title, subtitle: u.subtitle, ring: u.ring ?? 1, semester: u.semester ?? 5, exam_date: u.exam_date ?? null, hidden: !!u.hidden,
+    id: u.id, code: u.code, title: u.title, subtitle: u.subtitle, ring: u.ring ?? 1, semester: u.semester ?? 3, exam_date: u.exam_date ?? null, hidden: !!u.hidden,
     snapshot: {
       layout: null,
       subjects: subjects.filter((s) => s.ue_id === u.id).sort((a, b) => a.position - b.position).map((s) => ({ id: s.id, name: s.name, color: s.color })),
@@ -152,7 +152,7 @@ export default function UniverseBuilder() {
   };
   const addUe = async () => {
     const n = tagUes.length + 1;
-    const { data, error } = await supabase.from('ues').insert({ code: `UE${n}`, title: 'Nouvelle UE', position: n, semester: 5 }).select('*').single();
+    const { data, error } = await supabase.from('ues').insert({ code: `UE${n}`, title: 'Nouvelle UE', position: n, semester: 3 }).select('*').single();
     if (error) { setErr(error.message); return; }
     setUes((l) => [...l, data as UERow]);
   };
@@ -160,7 +160,7 @@ export default function UniverseBuilder() {
   const ensureHidden = async (): Promise<string | null> => {
     const h = ues.find((u) => u.hidden)?.id ?? hiddenRef.current;
     if (h) return h;
-    const { data, error } = await supabase.from('ues').insert({ code: 'UNIV', title: 'Projets de l’univers', hidden: true, position: 999, semester: 5 }).select('*').single();
+    const { data, error } = await supabase.from('ues').insert({ code: 'UNIV', title: 'Projets de l’univers', hidden: true, position: 999, semester: 3 }).select('*').single();
     if (error) { setErr(error.message); return null; }
     hiddenRef.current = (data as UERow).id;
     setUes((l) => [...l, data as UERow]);
@@ -503,8 +503,8 @@ export default function UniverseBuilder() {
             <div key={u.id} className="ub-ue">
               <input className="bc-input code" value={u.code} onChange={(e) => patchUe(u.id, { code: e.target.value })} aria-label="Code" />
               <input className="bc-input" value={u.title} onChange={(e) => patchUe(u.id, { title: e.target.value })} aria-label="Intitulé" />
-              <select className="bc-input" value={u.semester ?? 5} onChange={(e) => patchUe(u.id, { semester: Number(e.target.value) })} aria-label="Semestre">
-                {Array.from({ length: 10 }, (_, i) => i + 3).map((s) => <option key={s} value={s}>S{s} · {YEARS[s]}</option>)}
+              <select className="bc-input" value={u.semester ?? 3} onChange={(e) => patchUe(u.id, { semester: Number(e.target.value) })} aria-label="Semestre">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((s) => <option key={s} value={s}>S{s} · {YEARS[s]}</option>)}
               </select>
               <input className="bc-input" type="date" value={u.exam_date ?? ''} onChange={(e) => patchUe(u.id, { exam_date: e.target.value || null })} aria-label="Date du partiel" title="Date du partiel" />
               <em>{items.filter((i) => i.ue_id === u.id || (i.extra_ues ?? []).includes(u.id)).length} projets</em>
@@ -625,7 +625,7 @@ export default function UniverseBuilder() {
               <label className="ub-f">UE de la fac
                 <select className="bc-input" value={ueById[one.ue_id]?.hidden ? '' : one.ue_id} onChange={(e) => setTag([one.id], e.target.value || null)}>
                   <option value="">Aucune</option>
-                  {tagUes.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.title} · S{u.semester ?? 5}</option>)}
+                  {tagUes.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.title} · S{u.semester ?? 3}</option>)}
                 </select>
               </label>
               {tagUes.length > 1 && !ueById[one.ue_id]?.hidden && (
@@ -674,7 +674,7 @@ export default function UniverseBuilder() {
                 <select className="bc-input" value="__" onChange={(e) => e.target.value !== '__' && setTag(sel, e.target.value || null)}>
                   <option value="__">Étiqueter…</option>
                   <option value="">Aucune</option>
-                  {tagUes.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.title} · S{u.semester ?? 5}</option>)}
+                  {tagUes.map((u) => <option key={u.id} value={u.id}>{u.code} · {u.title} · S{u.semester ?? 3}</option>)}
                 </select>
               </label>
               <div className="ub-row">

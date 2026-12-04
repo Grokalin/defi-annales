@@ -10,7 +10,8 @@ import type { PublishedUE } from './ue';
 export type UniUE = PublishedUE & { ring?: number | null; semester?: number | null; exam_date?: string | null; hidden?: boolean };
 
 /** Années de la fac, par semestre. */
-export const YEAR_OF: Record<number, string> = { 1: 'PASS · LAS', 2: 'PASS · LAS', 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
+/** Années du cursus d'odontologie, par semestre : S1 = premier semestre de DFGSO2. */
+export const YEAR_OF: Record<number, string> = { 1: 'DFGSO2', 2: 'DFGSO2', 3: 'DFGSO3', 4: 'DFGSO3', 5: 'DFASO1', 6: 'DFASO1', 7: 'DFASO2', 8: 'DFASO2', 9: '6e année', 10: '6e année' };
 export type RingDef = { ring: number; name: string; subtitle: string | null; radius: number; boss?: string | null; questions?: number; pass?: number; direct?: number; xp?: number };
 export type Pt = { x: number; y: number };
 /** center : le projet de départ, au centre ; gate : il ouvre les premiers projets de chaque branche */
@@ -68,7 +69,7 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
         all.push({ id: i.id, name: i.star_name?.trim() || i.title, title: i.title, type: i.type, color: sub.color, mod: sub.id, subName: sub.name, ue: u.id, k: ringOf(u),
                    beacon: !!(i as { beacon?: boolean }).beacon, teacher: i.teacher, parent: i.parent_id ?? null,
                    needs: ((i as { requires?: string[] }).requires ?? []).filter(Boolean), order: all.length,
-                   sem: u.semester ?? 5, extra: ((i as { extra_ues?: string[] }).extra_ues ?? []).filter((x) => x && x !== u.id) });
+                   sem: u.semester ?? 3, extra: ((i as { extra_ues?: string[] }).extra_ues ?? []).filter((x) => x && x !== u.id) });
       }
     }
   }
