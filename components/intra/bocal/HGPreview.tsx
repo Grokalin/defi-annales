@@ -19,7 +19,8 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
   onDrag?: (kind: 'node' | 'mod', id: string, x: number, y: number, phase: DragPhase) => void;
   labels?: boolean; hubLabel?: boolean; zoomable?: boolean;
 }) {
-  const { w, h, hub } = graph;
+  const { hub } = graph;
+  const B = graph.box ?? { x: 0, y: 0, w: graph.w, h: graph.h };
   const svg = useRef<SVGSVGElement>(null);
   // le cadre « tout voir » prend la forme de la zone d'affichage : pas de bandes vides, le graphe reste centré
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -30,12 +31,13 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
     ro.observe(el);
     return () => ro.disconnect();
   }, [zoomable]);
-  const base: View = { x: -60, y: 0, w: w + 120, h };
+  const base: View = { x: B.x - 60, y: B.y, w: B.w + 120, h: B.h };
   const frozen = useRef<View | null>(null);   // pendant un glisser, le cadre ne bouge pas
   const fullLive: View = (() => {
     if (!zoomable || !box) return base;
-    // cadre serré autour des astres, pour qu'ils soient le plus grands possible
-    const pts = [...graph.nodes.map((n) => ({ x: n.x, y: n.y, r: ORB + 22 })), ...graph.mods.map((m) => ({ x: m.x, y: m.y, r: 30 })), { x: hub.x, y: hub.y, r: HUB_R + 22 }];
+    // cadre autour des astres, avec de la place tout autour pour en glisser plus loin
+    const R = 170;
+    const pts = [...graph.nodes.map((n) => ({ x: n.x, y: n.y, r: ORB + R })), ...graph.mods.map((m) => ({ x: m.x, y: m.y, r: R })), { x: hub.x, y: hub.y, r: HUB_R + R }];
     const x0 = Math.min(...pts.map((q) => q.x - q.r)), x1 = Math.max(...pts.map((q) => q.x + q.r));
     const y0 = Math.min(...pts.map((q) => q.y - q.r)), y1 = Math.max(...pts.map((q) => q.y + q.r));
     const c = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
@@ -183,6 +185,12 @@ export default function HGPreview({ graph, code, title, selected, selectedMod, o
           <marker id="hgp-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFFFFF" /></marker>
         </defs>
         <rect x={full.x - full.w} y={full.y - full.h} width={full.w * 3} height={full.h * 3} fill="transparent" />
+        {zoomable && (
+          <g pointerEvents="none">
+            <rect x={B.x} y={B.y} width={B.w} height={B.h} rx={18} fill="rgba(6,24,43,.35)" stroke="#24486E" strokeDasharray="6 8" />
+            <text x={B.x + 14} y={B.y + 22} fill="#4F6F90" style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.12em' }}>CADRE VU PAR LES ÉTUDIANTS · S&apos;AGRANDIT SI TU PLACES UN ASTRE AU-DELÀ</text>
+          </g>
+        )}
         <ellipse cx={hub.x} cy={hub.y} rx="590" ry="400" fill="none" stroke="#13355A" strokeDasharray="2 8" pointerEvents="none" />
         <ellipse cx={hub.x} cy={hub.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" pointerEvents="none" />
         <g pointerEvents="none">

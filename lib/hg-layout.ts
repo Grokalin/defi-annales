@@ -10,7 +10,9 @@ export type Item = { id: string; subject_id: string; type: ItemType; title: stri
 export type GMod = { id: string; label: string; color: string; x: number; y: number };
 export type GNode = { id: string; name: string; title?: string; mod: string; type: ItemType; color: string; x: number; y: number; teacher?: string | null };
 export type GLink = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; color: string };
-export type Graph = { w: number; h: number; hub: { x: number; y: number }; mods: GMod[]; nodes: GNode[]; links: GLink[]; paths: Record<string, string[]> };
+/** box : cadre à afficher (le monde 1320 × 880, agrandi si des astres ont été placés au-delà ; mêmes proportions). */
+export type Box = { x: number; y: number; w: number; h: number };
+export type Graph = { w: number; h: number; box: Box; hub: { x: number; y: number }; mods: GMod[]; nodes: GNode[]; links: GLink[]; paths: Record<string, string[]> };
 
 export const TYPE_LABEL: Record<ItemType, string> = { cm: 'Cours', tp: 'TP', ed: 'ED', el: 'E-learning' };
 export const SUBJECT_COLORS = ['#378ADD', '#8B85F0', '#3FCF8E', '#EF9F27', '#F09595', '#5DCAE5', '#E8C547', '#C792EA'];
@@ -145,11 +147,27 @@ export function layoutGraph(subjects: Subject[], items: Item[], layout: Layout =
   // placements à la main
   const M = 36;
   const clamp = (p: Pt) => ({ x: Math.max(M, Math.min(w - M, p.x)), y: Math.max(M, Math.min(h - M, p.y)) });
-  for (const [id, p] of Object.entries(layout.pos ?? {})) {
-    if (modPos[id]) modPos[id] = p; else if (nodePos[id]) nodePos[id] = p;
-  }
+  // à la main, on peut sortir du cadre de départ (jusqu'à 60 % de plus de chaque côté) : le cadre s'agrandit
+  const EXT = 0.6;
+  const clampFree = (p: Pt) => ({ x: Math.max(M - w * EXT, Math.min(w * (1 + EXT) - M, p.x)), y: Math.max(M - h * EXT, Math.min(h * (1 + EXT) - M, p.y)) });
   for (const id of Object.keys(modPos)) modPos[id] = clamp(modPos[id]);
   for (const id of Object.keys(nodePos)) nodePos[id] = clamp(nodePos[id]);
+  for (const [id, p] of Object.entries(layout.pos ?? {})) {
+    if (modPos[id]) modPos[id] = clampFree(p); else if (nodePos[id]) nodePos[id] = clampFree(p);
+  }
+  let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  const PAD = 54;   // un astre (rayon 39) et son halo
+  for (const q of [...Object.values(nodePos), ...Object.values(modPos)]) {
+    if (q.x < M) x0 = Math.min(x0, q.x - PAD);
+    if (q.x > w - M) x1 = Math.max(x1, q.x + PAD);
+    if (q.y < M) y0 = Math.min(y0, q.y - PAD);
+    if (q.y > h - M) y1 = Math.max(y1, q.y + PAD);
+  }
+  {
+    const bw = x1 - x0, bh = y1 - y0, a = w / h;
+    if (bw / bh > a) { const nh = bw / a; y0 -= (nh - bh) / 2; y1 = y0 + nh; } else { const nw = bh * a; x0 -= (nw - bw) / 2; x1 = x0 + nw; }
+  }
+  const box: Box = { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
 
   /* liens et chemins à partir des positions finales */
   const mods: GMod[] = subjects.map((s) => ({ id: s.id, label: s.name, color: s.color, ...modPos[s.id] }));
@@ -169,7 +187,7 @@ export function layoutGraph(subjects: Subject[], items: Item[], layout: Layout =
     (children[it.id] ?? []).forEach((k) => visit(k, paths[it.id]));
   };
   for (const s of subjects) (roots[s.id] ?? []).forEach((r) => visit(r, [`h_${s.id}`]));
-  return { w, h, hub: { x: cx, y: cy }, mods, nodes, links, paths };
+  return { w, h, box, hub: { x: cx, y: cy }, mods, nodes, links, paths };
 }
 
 /* Lecture du plan collé (Moodle ou programme) : une ligne par matière, puis une ligne par élément.

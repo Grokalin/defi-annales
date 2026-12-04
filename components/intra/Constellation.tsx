@@ -74,13 +74,14 @@ function pathOf(id: string) {
 /* ---------- modèle commun : démonstration ou UE publiée par le bocal ---------- */
 type CNode = Course & { title?: string; type: ItemType; color?: string; teacher?: string | null; pale?: boolean; bright?: number; master?: number };
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
-type Model = { code: string; title: string; pct: number; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
+type Box = { x: number; y: number; w: number; h: number };
+type Model = { code: string; title: string; pct: number; box: Box; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
 export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress>; counts?: Record<string, number> };
 
 function demoModel(): Model {
   const nodes = COURSES.map((c) => ({ ...c, type: 'cm' as ItemType }));
   return {
-    code: 'UE1', title: 'Le patient', pct: 28, hub: HUB,
+    code: 'UE1', title: 'Le patient', pct: 28, box: { x: 0, y: 0, w: W, h: H }, hub: HUB,
     mods: Object.entries(MODS).map(([id, m]) => ({ id, label: m.label, x: m.x, y: m.y })),
     nodes, links: buildLinks(), byId: Object.fromEntries(nodes.map((n) => [n.id, n])), path: pathOf,
   };
@@ -99,7 +100,7 @@ function graphModel(d: ConstellationData): Model {
   });
   const pct = nodes.length ? Math.round(nodes.reduce((a, n) => a + n.pct, 0) / nodes.length) : 0;
   return {
-    code: d.code, title: d.title, pct, hub: g.hub, mods: g.mods, nodes, links,
+    code: d.code, title: d.title, pct, box: g.box ?? { x: 0, y: 0, w: W, h: H }, hub: g.hub, mods: g.mods, nodes, links,
     byId: Object.fromEntries(nodes.map((n) => [n.id, n])), path: (id) => new Set(g.paths[id] ?? []),
   };
 }
@@ -110,7 +111,9 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
   const view = useRef<HTMLDivElement>(null);
   useMouseVars(view, 0.05);
   const model = useMemo(() => (data ? graphModel(data) : demoModel()), [data]);
-  const { links, byId, hub: HUBP } = model;
+  const { links, byId, hub: HUBP, box: BX } = model;
+  const LX = (x: number) => `${((x - BX.x) / BX.w) * 100}%`, LY = (y: number) => `${((y - BX.y) / BX.h) * 100}%`;
+  const K = W / BX.w;   // le cadre a été agrandi : les astres rapetissent d'autant
   const [hover, setHover] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [warp, setWarp] = useState(0);
@@ -136,7 +139,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
   const S = 1.85;
   const worldStyle = cur
-    ? { transform: `translate(${50 - S * (cur.x / W) * 100}%, ${50 - S * (cur.y / H) * 100}%) scale(${S})` }
+    ? { transform: `translate(${50 - S * ((cur.x - BX.x) / BX.w) * 100}%, ${50 - S * ((cur.y - BX.y) / BX.h) * 100}%) scale(${S})` }
     : undefined;
 
   return (
@@ -147,12 +150,12 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
         <div className="hg-nebula" aria-hidden="true" />
         <Starfield speed={0.45} count={750} boost={warp} />
         <div className="hg-tilt">
-          <div className="hg-world" style={worldStyle} onClick={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
-            <svg className="hg-orbits" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+          <div className="hg-world" style={{ ...worldStyle, ['--k' as string]: K }} onClick={(e) => { if (e.target === e.currentTarget) setSel(null); }}>
+            <svg className="hg-orbits" viewBox={`${BX.x} ${BX.y} ${BX.w} ${BX.h}`} aria-hidden="true">
               <g className="r1"><ellipse cx={HUBP.x} cy={HUBP.y} rx="590" ry="400" fill="none" stroke="#13355A" strokeDasharray="2 8" /></g>
               <g className="r2"><ellipse cx={HUBP.x} cy={HUBP.y} rx="290" ry="200" fill="none" stroke="#13355A" strokeDasharray="1 6" /><circle cx={HUBP.x + 290} cy={HUBP.y} r="3" fill="#378ADD" /></g>
             </svg>
-            <svg className="hg-links" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+            <svg className="hg-links" viewBox={`${BX.x} ${BX.y} ${BX.w} ${BX.h}`} aria-hidden="true">
               <defs><marker id="hg-arw" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFFFFF" /></marker></defs>
               {links.map((l) => (
                 <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
@@ -162,14 +165,14 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
               ))}
             </svg>
 
-            <div className="hg-hub" style={{ left: `${(HUBP.x / W) * 100}%`, top: `${(HUBP.y / H) * 100}%` }} aria-hidden="true">
+            <div className="hg-hub" style={{ left: LX(HUBP.x), top: LY(HUBP.y) }} aria-hidden="true">
               <svg className="ring" viewBox="0 0 150 150"><circle cx="75" cy="75" r="72" fill="none" stroke="#378ADD" strokeWidth="1.5" strokeDasharray="3 7" /><circle cx="75" cy="3" r="4" fill="#85B7EB" /></svg>
               <svg className="prog" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#17375A" strokeWidth="5" />{model.pct > 0 && <circle cx="75" cy="75" r="62" fill="none" stroke="#85B7EB" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(Math.min(100, model.pct) / 100) * 389.6} 389.6`} transform="rotate(-90 75 75)" style={{ transition: 'stroke-dasharray .8s ease' }} />}</svg>
               <span className="k">{model.code}</span><span className="n">{model.title}</span><span className="p">{model.pct} % maîtrisé</span>
             </div>
 
             {model.mods.map((m, i) => (
-              <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: `${(m.x / W) * 100}%`, top: `${(m.y / H) * 100}%`, ['--d' as string]: `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
+              <div key={m.id} className={`hg-mod ${litMod === m.id ? 'lit' : ''}`} style={{ left: LX(m.x), top: LY(m.y), ['--d' as string]: `${0.2 + i * 0.04}s`, ...(m.color ? { ['--c' as string]: m.color } : {}) }} aria-hidden="true">
                 <span className="dia" />
               </div>
             ))}
@@ -180,7 +183,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
               return (
                 <button key={c.id} type="button"
                   className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
-                  style={{ left: `${(c.x / W) * 100}%`, top: `${(c.y / H) * 100}%`, ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
+                  style={{ left: LX(c.x), top: LY(c.y), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={() => setHover(c.id)} onMouseLeave={() => setHover(null)}
                   onFocus={() => setHover(c.id)} onBlur={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); pick(c.id); }}
@@ -249,17 +252,17 @@ const CSS = `
 .lk.lit .flow{opacity:1;stroke:#FFFFFF;stroke-width:2;stroke-dasharray:4 10;animation:hgflow 2.4s linear infinite}
 .has-focus .lk:not(.lit){opacity:.35}
 @keyframes hgflow{to{stroke-dashoffset:-140}}
-.hg-hub{position:absolute;width:150px;height:150px;transform:translate(-50%,-50%);border-radius:75px;background:radial-gradient(circle at 40% 35%,#17375A,#0B2540 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 0 50px rgba(55,138,221,.35),inset 0 0 30px rgba(55,138,221,.15)}
+.hg-hub{position:absolute;width:150px;height:150px;transform:translate(-50%,-50%) scale(var(--k,1));border-radius:75px;background:radial-gradient(circle at 40% 35%,#17375A,#0B2540 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 0 50px rgba(55,138,221,.35),inset 0 0 30px rgba(55,138,221,.15)}
 .hg-hub svg{position:absolute;inset:0;width:150px;height:150px}
 .hg-hub .ring{animation:hgspin 60s linear infinite}
 .hg-hub .k{position:relative;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#85B7EB}
 .hg-hub .n{position:relative;font-size:16px;font-weight:700}.hg-hub .p{position:relative;font-size:12px;color:#CFE3F7}
-.hg-mod{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.hg-mod{position:absolute;transform:translate(-50%,-50%) scale(var(--k,1));display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .hg-mod .dia{width:12px;height:12px;transform:rotate(45deg);background:#06182B;border:2px solid #378ADD;transition:background .3s,box-shadow .3s}
 .hg-mod .lab{position:absolute;top:16px;font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#6F8FB0;white-space:nowrap;transition:color .3s}
 .hg-mod.lit .dia{background:#378ADD;box-shadow:0 0 16px #378ADD}
 .hg-mod.lit .lab{color:#CFE3F7}
-.hg-nd{position:absolute;width:50px;height:50px;transform:translate(-50%,-50%);padding:0;border:none;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-family:Inter,sans-serif;outline:none;transition:opacity .35s}
+.hg-nd{position:absolute;width:50px;height:50px;transform:translate(-50%,-50%) scale(var(--k,1));padding:0;border:none;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-family:Inter,sans-serif;outline:none;transition:opacity .35s}
 .hg-nd .orb{position:relative;width:30px;height:30px;border-radius:15px;transition:transform .35s cubic-bezier(.3,1.6,.5,1),box-shadow .3s;animation:hgfloat 6s ease-in-out infinite;animation-delay:var(--fl)}
 .hg-nd.none .orb{background:radial-gradient(circle at 35% 30%,#2A4D74,#10304F 75%);box-shadow:inset 0 0 0 1px #24486E}
 .hg-nd.app .orb{background:radial-gradient(circle at 35% 30%,#85B7EB,#378ADD 50%,#0C447C);box-shadow:0 0 14px rgba(55,138,221,.55)}
@@ -318,13 +321,13 @@ const CSS = `
 .hg-hud .hint{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.04em;color:#6F8FB0;margin-left:8px}
 /* entrée en scène */
 .intro .hg-hub{animation:hghub .55s cubic-bezier(.2,1.4,.4,1) both}
-@keyframes hghub{from{opacity:0;transform:translate(-50%,-50%) scale(.2)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes hghub{from{opacity:0;transform:translate(-50%,-50%) scale(calc(var(--k,1) * .2))}to{opacity:1;transform:translate(-50%,-50%) scale(var(--k,1))}}
 .intro .lk .base{stroke-dasharray:1 2;stroke-dashoffset:1;animation:hgdraw .45s cubic-bezier(.4,0,.2,1) both;animation-delay:var(--d)}
 @keyframes hgdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .intro .lk .flow{opacity:0!important}
 .intro .hg-mod{animation:hgpop .4s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
 .intro .hg-nd{animation:hgpop .42s cubic-bezier(.2,1.6,.4,1) both;animation-delay:var(--d)}
-@keyframes hgpop{from{opacity:0;transform:translate(-50%,-50%) scale(.1)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes hgpop{from{opacity:0;transform:translate(-50%,-50%) scale(calc(var(--k,1) * .1))}to{opacity:1;transform:translate(-50%,-50%) scale(var(--k,1))}}
 .intro .hg-nd .nm,.intro .hg-mod .lab{animation:hgfade .4s ease both;animation-delay:calc(var(--d) + .15s)}
 @keyframes hgfade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.hg-view *,.hg-view *::before,.hg-view *::after{animation:none!important;transition:none!important}.hg-tilt,.hg-nebula,.hg-dust{transform:none!important}}
