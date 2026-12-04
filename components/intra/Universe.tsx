@@ -2,7 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import type { ItemProgress } from './Constellation';
-import { PEER_COLORS, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
+import { PEER_COLORS, YEAR_OF, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
 
 /* Holy graph unique : au centre, le noyau du premier cycle, qui brûle tant que ses projets restent en Nova.
    Autour, un anneau par cycle (externat, 6e année…). L'anneau suivant est dans la brume (silhouettes, longue-vue) ;
@@ -23,6 +23,8 @@ const FROM_STATE: Record<string, St> = { none: 'none', app: 'app', bri: 'cor', g
 const ST_LABEL: Record<St, string> = { none: 'Éteint', app: 'Lueur', cor: 'Éclat', ref: 'Nova' };
 type View = { s: number; tx: number; ty: number };
 type Panel = { kind: 'gate' } | { kind: 'lv'; k: number } | null;
+/** Repère de la fac : une année, un semestre ou une UE. Les projets concernés restent allumés, les autres s'éteignent. */
+type Lens = { kind: 'year'; v: string } | { kind: 'sem'; v: number } | { kind: 'ue'; v: string } | null;
 
 const NAMES_AT = 0.56;     // en dessous, les noms dans les astres deviennent illisibles : on les cache
 const MAX_S = 2.2;
@@ -35,6 +37,18 @@ export default function Universe({ data }: { data: UniverseData }) {
   const U = useMemo(() => layoutUniverse(data.ues, info.rings, info.layout ?? {}), [data.ues, info.rings, info.layout]);
   const nR = U.rings.length;
   const [reveal, setReveal] = useState(false);
+  const [lens, setLensRaw] = useState<Lens>(null);
+  const [lensOpen, setLensOpen] = useState(false);
+  const setLens = (l: Lens) => { setLensRaw(l); setLensOpen(false); try { localStorage.setItem('uv-lens', JSON.stringify(l)); } catch { /* rien */ } };
+  useEffect(() => { try { const v = localStorage.getItem('uv-lens'); if (v) setLensRaw(JSON.parse(v)); } catch { /* rien */ } }, []);
+  const ueInfo = useMemo(() => Object.fromEntries(data.ues.map((u) => [u.id, u])), [data.ues]);
+  const inLens = useMemo(() => {
+    if (!lens) return null;
+    const semOf = (id: string) => ueInfo[id]?.semester ?? 5;
+    const ok = (n: UNode) => lens.kind === 'ue' ? n.ues.includes(lens.v)
+      : lens.kind === 'sem' ? n.ues.some((u) => semOf(u) === lens.v) : n.ues.some((u) => YEAR_OF[semOf(u)] === lens.v);
+    return new Set(U.nodes.filter(ok).map((n) => n.id));
+  }, [lens, ueInfo, U]);
   const realFront = Math.min(info.front, nR + 1);
   const front = reveal ? nR + 1 : realFront;
   const ringOf = (k: number) => U.rings[Math.min(nR, Math.max(1, k)) - 1];
@@ -230,11 +244,11 @@ export default function Universe({ data }: { data: UniverseData }) {
   const swq = Math.round(sw * 4) / 4;
 
   /* ---------- couches du monde (mémorisées : la caméra bouge sans tout redessiner) ---------- */
-  const svg = useMemo(() => <WorldSvg U={U} front={front} fogK={fogK} lift={lift} sw={swq} lit={lit} isLocked={isLocked} stOf={stOf} />, [U, front, fogK, lift, swq, lit, isLocked, stOf]);
+  const svg = useMemo(() => <WorldSvg U={U} front={front} fogK={fogK} lift={lift} sw={swq} lit={lit} isLocked={isLocked} stOf={stOf} lens={inLens} />, [U, front, fogK, lift, swq, lit, isLocked, stOf, inLens]);
   const orbs = useMemo(() => (
-    <Orbs U={U} front={front} lift={lift} hover={focus} sel={sel} progress={progress} counts={data.counts} isLocked={isLocked} stOf={stOf}
+    <Orbs U={U} front={front} lift={lift} hover={focus} sel={sel} progress={progress} counts={data.counts} isLocked={isLocked} stOf={stOf} lens={inLens}
       onHover={setHover} onPick={(n) => { if (!dragging) pick(n); }} />
-  ), [U, front, lift, focus, sel, progress, data.counts, isLocked, stOf, dragging, pick]);
+  ), [U, front, lift, focus, sel, progress, data.counts, isLocked, stOf, dragging, pick, inLens]);
   const fog = useMemo(() => <FogLayer U={U} front={front} fogK={fogK} lift={lift} onOpen={(k) => { setSel(null); setPanel({ kind: 'lv', k }); }} />, [U, front, fogK, lift]);
   const peers = useMemo(() => <Peers U={U} info={info} front={front} />, [U, info, front]);
 
@@ -249,7 +263,7 @@ export default function Universe({ data }: { data: UniverseData }) {
     <div className="uv-wrap">
       <style>{CSS}</style>
 
-      <div ref={viewRef} className={`uv-view ${intro === 'pre' ? 'pre' : intro === 'on' ? 'intro' : ''} ${showNames ? '' : 'far'} ${focus ? 'has-focus' : ''} ${dragging ? 'dragging' : ''} ${liftOn ? 'lifting' : ''}`}
+      <div ref={viewRef} className={`uv-view ${intro === 'pre' ? 'pre' : intro === 'on' ? 'intro' : ''} ${showNames ? '' : 'far'} ${focus ? 'has-focus' : ''} ${dragging ? 'dragging' : ''} ${liftOn ? 'lifting' : ''} ${inLens ? 'lensed' : ''}`}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onClick={(e) => { if (!dragging && !(e.target as HTMLElement).closest('button, a, aside, nav, input, .uv-ui')) { setSel(null); setPanel(null); } }}>
         <div className="uv-nebula" aria-hidden="true" />
@@ -304,6 +318,7 @@ export default function Universe({ data }: { data: UniverseData }) {
           </div>
         )}
 
+        <LensBar lens={lens} open={lensOpen} setOpen={setLensOpen} setLens={setLens} ues={data.ues} U={U} inLens={inLens} front={front} stOf={stOf} />
         {isAdmin && (
           <div className="uv-top uv-ui">
             <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>
@@ -316,7 +331,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         {cur && !panel && (
           <aside className="uv-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">{ringTitle(ringOf(cur.k)).toUpperCase()} · {data.ues.find((u) => u.id === cur.ue)?.code ?? ''}</span>
+            <span className="uv-k">{cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 5}`).join(' + ')} · {YEAR_OF[ueInfo[cur.ue]?.semester ?? 5]}</span>
             <h2>{cur.title}</h2>
             <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)}
               blockers={[...needsOf(cur), ...(gateOn && cur.k === 1 && !cur.center && !needsOf(cur).length ? [U.center!.id] : [])].filter((p) => U.byId[p] && stOf(p) !== 'ref').map((p) => U.byId[p])}
@@ -346,6 +361,62 @@ export default function Universe({ data }: { data: UniverseData }) {
   );
 }
 
+/* ---------- la lentille des repères de la fac ---------- */
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const dateFr = (d: string) => { const [y, m, j] = d.split('-').map(Number); return `${j} ${MONTHS[(m || 1) - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ''}`; };
+function lensLabel(l: Lens, ues: UniUE[]) {
+  if (!l) return 'aucun';
+  if (l.kind === 'year') return l.v;
+  if (l.kind === 'sem') return `S${l.v} · ${YEAR_OF[l.v]}`;
+  const u = ues.find((x) => x.id === l.v);
+  return u ? `${u.code} · ${u.title}` : 'UE';
+}
+function LensBar({ lens, open, setOpen, setLens, ues, U, inLens, front, stOf }: {
+  lens: Lens; open: boolean; setOpen: (b: boolean) => void; setLens: (l: Lens) => void; ues: UniUE[]; U: U; inLens: Set<string> | null; front: number; stOf: (id: string) => St;
+}) {
+  const sems = [...new Set(ues.map((u) => u.semester ?? 5))].sort((a, b) => a - b);
+  const years = [...new Set(sems.map((k) => YEAR_OF[k]))];
+  const nodes = inLens ? U.nodes.filter((n) => inLens.has(n.id)) : [];
+  const seen = nodes.filter((n) => n.k <= front);
+  const fog = nodes.length - seen.length;
+  const nova = seen.filter((n) => stOf(n.id) === 'ref').length;
+  const exam = lens?.kind === 'ue' ? ues.find((u) => u.id === lens.v)?.exam_date : null;
+  return (
+    <div className="uv-lens uv-ui">
+      <div className="lrow">
+        <button type="button" className={`pick ${lens ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="k">REPÈRE</span><span className="v">{lensLabel(lens, ues)}</span><span aria-hidden="true">▾</span>
+        </button>
+        {lens && <button type="button" className="clr" onClick={() => setLens(null)} aria-label="Retirer le repère">×</button>}
+      </div>
+      {lens && (
+        <span className="sum"><b>{nodes.length}</b> projet{nodes.length > 1 ? 's' : ''}{seen.length ? ` · ${nova} en Nova` : ''}{fog > 0 ? ` · ${fog} dans la brume` : ''}{exam ? ` · partiel le ${dateFr(exam)}` : ''}</span>
+      )}
+      {open && (
+        <div className="menu" role="menu">
+          {years.map((y) => (
+            <div key={y} className="grp">
+              <button type="button" className={`yr ${lens?.kind === 'year' && lens.v === y ? 'on' : ''}`} onClick={() => setLens({ kind: 'year', v: y })}>{y}</button>
+              {sems.filter((k) => YEAR_OF[k] === y).map((k) => (
+                <div key={k} className="sem">
+                  <button type="button" className={`s ${lens?.kind === 'sem' && lens.v === k ? 'on' : ''}`} onClick={() => setLens({ kind: 'sem', v: k })}>S{k}</button>
+                  <div className="ues">
+                    {ues.filter((u) => (u.semester ?? 5) === k).map((u) => (
+                      <button key={u.id} type="button" className={lens?.kind === 'ue' && lens.v === u.id ? 'on' : ''} onClick={() => setLens({ kind: 'ue', v: u.id })} title={u.title}>
+                        <b>{u.code}</b> {u.title}{u.exam_date ? <em> · {dateFr(u.exam_date)}</em> : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function prevContent(U: U, k: number) {
   for (let j = k - 1; j >= 1; j--) if (!U.rings[j - 1].empty) return j;
   return Math.max(1, k - 1);
@@ -364,8 +435,8 @@ function peerScreen(U: U, info: UniInfo, n: UniInfo['recent'][number], v: View) 
 }
 
 /* ---------- anneaux et chemins (SVG, coordonnées du monde) ---------- */
-const WorldSvg = memo(function WorldSvg({ U, front, fogK, lift, sw, lit, isLocked, stOf }: {
-  U: U; front: number; fogK: number | null; lift: number | null; sw: number; lit: Set<string>; isLocked: (n: UNode) => boolean; stOf: (id: string) => St;
+const WorldSvg = memo(function WorldSvg({ U, front, fogK, lift, sw, lit, isLocked, stOf, lens }: {
+  U: U; front: number; fogK: number | null; lift: number | null; sw: number; lit: Set<string>; isLocked: (n: UNode) => boolean; stOf: (id: string) => St; lens: Set<string> | null;
 }) {
   const R = U.R + 340;
   return (
@@ -382,7 +453,7 @@ const WorldSvg = memo(function WorldSvg({ U, front, fogK, lift, sw, lit, isLocke
         const dead = isLocked(n);
         const on = stOf(l.to) !== 'none';
         return (
-          <g key={l.id} className={`uv-lk ${dead ? 'dead' : 'acc'} ${on ? 'on' : ''} ${l.cross ? 'cross' : ''} ${l.trail ? 'trail' : ''} ${lit.has(l.id) ? 'lit' : ''} ${lift === n.k ? 'rvl' : ''}`}
+          <g key={l.id} className={`uv-lk ${dead ? 'dead' : 'acc'} ${on ? 'on' : ''} ${l.cross ? 'cross' : ''} ${l.trail ? 'trail' : ''} ${lens && lens.has(l.from) && lens.has(l.to) ? 'inlens' : ''} ${lit.has(l.id) ? 'lit' : ''} ${lift === n.k ? 'rvl' : ''}`}
             style={{ ['--c' as string]: l.color, ['--d' as string]: `${rd(Math.min(2.4, 0.2 + Math.hypot(l.x1, l.y1) / 1500))}s`, ['--dl' as string]: `${rd(2 + Math.abs(n.a + Math.PI / 2) * 0.9)}s` }}>
             <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} strokeWidth={(lit.has(l.id) ? 3.6 : 2.6) * sw} />
             <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} strokeWidth={2 * sw} strokeDasharray={`${4 * sw} ${10 * sw}`} />
@@ -435,8 +506,8 @@ const FogLayer = memo(function FogLayer({ U, front, fogK, lift, onOpen }: { U: U
 });
 
 /* ---------- les astres découverts ---------- */
-const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, isLocked, stOf, onHover, onPick }: {
-  U: U; front: number; lift: number | null; hover: string | null; sel: string | null; progress: Record<string, ItemProgress>; counts: Record<string, number>;
+const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, isLocked, stOf, lens, onHover, onPick }: {
+  U: U; front: number; lift: number | null; hover: string | null; sel: string | null; progress: Record<string, ItemProgress>; counts: Record<string, number>; lens: Set<string> | null;
   isLocked: (n: UNode) => boolean; stOf: (id: string) => St; onHover: (id: string | null) => void; onPick: (n: UNode) => void;
 }) {
   return (
@@ -449,7 +520,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
         const c = counts[n.id] ?? 0;
         return (
           <button key={n.id} type="button"
-            className={`uv-nd ${st} ${n.center ? 'center' : ''} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''}`}
+            className={`uv-nd ${st} ${n.center ? 'center' : ''} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''} ${lens?.has(n.id) ? 'inlens' : ''}`}
             style={{ left: n.x, top: n.y, ['--c' as string]: n.color, ['--p' as string]: p?.pct ?? 0, ['--d' as string]: `${rd(Math.min(2.6, 0.25 + n.r / 1500))}s`,
                      ['--dl' as string]: `${rd(2 + Math.abs(n.a + Math.PI / 2) * 0.9)}s`, ['--fl' as string]: `${rd(-(n.r % 7))}s` }}
             onMouseEnter={locked ? undefined : () => onHover(n.id)} onMouseLeave={locked ? undefined : () => onHover(null)}
@@ -500,7 +571,7 @@ function NodeBody({ n, st, p, count, locked, blockers, core, start }: { n: UNode
   const pct = p?.pct ?? 0;
   return (
     <>
-      <div className="row">
+      <div className="nrow">
         <span className="ring" style={{ ['--p' as string]: pct }}><b>{pct}<small>%</small></b></span>
         <div className="meta">
           <span className={`chip ${st}`}>{ST_LABEL[st]}</span>
@@ -642,6 +713,32 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.center .tip{bottom:190px}
 .uv-bl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;color:color-mix(in srgb,var(--c) 70%,#FFFFFF);padding:2px 8px;border-radius:999px;background:rgba(5,18,31,.8);pointer-events:none}
 .uv-lk.trail .base{stroke-width:calc(1.6px * var(--sw,1));opacity:.75}
+.uv-lens{position:absolute;left:16px;top:14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(560px,calc(100% - 300px))}
+.uv-lens .lrow{display:flex;gap:6px}
+.uv-lens .pick{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;border:none;background:rgba(7,25,45,.82);box-shadow:inset 0 0 0 1px #24486E;color:#CFE3F7;font:600 13px Inter,sans-serif;cursor:pointer;max-width:100%}
+.uv-lens .pick .k{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#6F8FB0}
+.uv-lens .pick .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uv-lens .pick:hover{box-shadow:inset 0 0 0 1px #85B7EB;color:#FFFFFF}
+.uv-lens .pick.on{background:#FFFFFF;color:#0B2540;box-shadow:0 0 24px rgba(255,255,255,.25)}.uv-lens .pick.on .k{color:#378ADD}
+.uv-lens .clr{width:36px;height:36px;border-radius:50%;border:none;background:rgba(7,25,45,.82);box-shadow:inset 0 0 0 1px #24486E;color:#CFE3F7;font-size:18px;cursor:pointer}
+.uv-lens .sum{padding:4px 12px;border-radius:999px;background:rgba(7,25,45,.82);font-size:12.5px;color:#9DBDDC}
+.uv-lens .sum b{color:#FFFFFF}
+.uv-lens .menu{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:8px;background:rgba(11,37,64,.97);box-shadow:0 0 0 1px #24486E,0 20px 40px rgba(0,0,0,.5);max-height:60vh;overflow:auto;min-width:320px}
+.uv-lens .grp{display:flex;flex-direction:column;gap:4px}
+.uv-lens .menu button{border:none;background:transparent;color:#CFE3F7;font:500 13px Inter,sans-serif;text-align:left;cursor:pointer;border-radius:4px;padding:5px 8px}
+.uv-lens .menu button:hover{background:#17375A;color:#FFFFFF}
+.uv-lens .menu button.on{background:#FFFFFF;color:#0B2540}
+.uv-lens .yr{font:700 11px 'JetBrains Mono',monospace!important;letter-spacing:.14em;color:#85B7EB!important}
+.uv-lens .yr.on{color:#0B2540!important}
+.uv-lens .sem{display:grid;grid-template-columns:44px 1fr;gap:4px;align-items:start}
+.uv-lens .s{font:700 12px 'JetBrains Mono',monospace!important}
+.uv-lens .ues{display:flex;flex-direction:column}
+.uv-lens .ues b{font:700 11px 'JetBrains Mono',monospace;color:#85B7EB;margin-right:4px}.uv-lens .ues button.on b{color:#378ADD}
+.uv-lens .ues em{font-style:normal;color:#F5C77E;font-size:12px}
+.lensed .uv-nd:not(.inlens){opacity:.1;filter:grayscale(1)}
+.lensed .uv-nd.inlens .orb{outline:2px solid rgba(255,255,255,.85);outline-offset:5px}
+.lensed .uv-lk:not(.inlens){opacity:.06}
+.lensed .uv-bl{opacity:.35}
 .uv-glow{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,200,110,calc(.10 + .22 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.05 + .12 * var(--burn,.5))) 35%,rgba(239,159,39,.02) 70%,transparent 72%)}
 /* étiquettes des anneaux et des UE (taille constante à l'écran) */
 .uv-pin{position:absolute;width:0;height:0;transform:scale(var(--inv));transform-origin:0 0}
@@ -772,7 +869,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-card .x{position:absolute;right:10px;top:8px;width:32px;height:32px;border:none;background:transparent;color:#9DBDDC;font-size:22px;line-height:1;cursor:pointer;border-radius:4px}
 .uv-card .x:hover{color:#FFFFFF;background:#17375A}
 .uv-card h2{margin:0;padding-right:28px;font-size:21px;line-height:1.2;letter-spacing:-.01em}
-.uv-card .row{display:flex;align-items:center;gap:16px}
+.uv-card .nrow{display:flex;align-items:center;gap:16px}
 .uv-card .ring{flex:none;width:72px;height:72px;border-radius:36px;background:conic-gradient(#85B7EB calc(var(--p) * 1%),#17375A 0);display:flex;align-items:center;justify-content:center;position:relative}
 .uv-card .ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#0B2540}
 .uv-card .ring b{position:relative;font:700 20px 'JetBrains Mono',monospace}.uv-card .ring small{font-size:11px;color:#9DBDDC;margin-left:1px}

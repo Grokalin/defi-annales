@@ -7,7 +7,10 @@
 import type { ItemType } from './hg-layout';
 import type { PublishedUE } from './ue';
 
-export type UniUE = PublishedUE & { ring?: number | null };
+export type UniUE = PublishedUE & { ring?: number | null; semester?: number | null; exam_date?: string | null };
+
+/** Années de la fac, par semestre. */
+export const YEAR_OF: Record<number, string> = { 1: 'PASS · LAS', 2: 'PASS · LAS', 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
 export type RingDef = { ring: number; name: string; subtitle: string | null; radius: number; boss?: string | null; questions?: number; pass?: number; direct?: number; xp?: number };
 export type Pt = { x: number; y: number };
 /** center : le projet de départ, au centre ; gate : il ouvre les premiers projets de chaque branche */
@@ -16,6 +19,8 @@ export type UniLayout = { pos?: Record<string, Pt>; labels?: Record<string, Pt>;
 export type UNode = {
   id: string; name: string; title: string; k: number; ue: string; mod: string; color: string; type: ItemType; branch: string;
   x: number; y: number; a: number; r: number; parent: string | null; needs: string[]; beacon: boolean; teacher?: string | null; placed: boolean; center: boolean;
+  /** repères de la fac : son semestre et toutes ses UE (la sienne, plus celles où il compte aussi) */
+  sem: number; ues: string[];
 };
 export type ULabel = { id: string; code: string; title: string; k: number; x: number; y: number; placed: boolean };
 export type UBranch = { key: string; name: string; color: string; x: number; y: number; a: number };
@@ -40,7 +45,7 @@ export const rd = (v: number) => Math.round(v * 10) / 10;
 const keyOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 type T = { id: string; name: string; title: string; type: ItemType; color: string; mod: string; subName: string; ue: string; k: number; beacon: boolean;
-  teacher?: string | null; parent: string | null; needs: string[]; order: number };
+  teacher?: string | null; parent: string | null; needs: string[]; order: number; sem: number; extra: string[] };
 
 /** Rangement façon holy graph de 42 : le projet de départ au centre, une branche par matière (paro, endo, restauratrice…),
     les projets s'éloignent du centre à mesure qu'ils avancent ; une matière qui n'arrive qu'à l'externat part de l'anneau de l'externat.
@@ -61,7 +66,8 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
       for (const i of (s.items ?? []).filter((x) => x.subject_id === sub.id)) {
         all.push({ id: i.id, name: i.star_name?.trim() || i.title, title: i.title, type: i.type, color: sub.color, mod: sub.id, subName: sub.name, ue: u.id, k: ringOf(u),
                    beacon: !!(i as { beacon?: boolean }).beacon, teacher: i.teacher, parent: i.parent_id ?? null,
-                   needs: ((i as { requires?: string[] }).requires ?? []).filter(Boolean), order: all.length });
+                   needs: ((i as { requires?: string[] }).requires ?? []).filter(Boolean), order: all.length,
+                   sem: u.semester ?? 5, extra: ((i as { extra_ues?: string[] }).extra_ues ?? []).filter((x) => x && x !== u.id) });
       }
     }
   }
@@ -98,7 +104,8 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
   let rin = CORE + 60;
   const mk = (t: T, x: number, y: number, manual: boolean, center = false): UNode => ({
     id: t.id, name: t.name, title: t.title, k: t.k, ue: t.ue, mod: t.mod, color: t.color, type: t.type, branch: keyOf(t.subName) || t.mod,
-    x: rd(x), y: rd(y), a: Math.atan2(y, x), r: rd(Math.hypot(x, y)), parent: t.parent, needs: t.needs, beacon: t.beacon, teacher: t.teacher, placed: manual, center });
+    x: rd(x), y: rd(y), a: Math.atan2(y, x), r: rd(Math.hypot(x, y)), parent: t.parent, needs: t.needs, beacon: t.beacon, teacher: t.teacher, placed: manual, center,
+    sem: t.sem, ues: [t.ue, ...t.extra] });
   if (centerT) nodes.push(mk(centerT, 0, 0, true, true));
 
   defs.forEach((def, idx) => {

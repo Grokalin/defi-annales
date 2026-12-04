@@ -17,7 +17,8 @@ type Grab =
   | { kind: 'ring'; ring: number; moved: boolean; pid: number; sx: number; sy: number }
   | { kind: 'pan'; vx: number; vy: number; sx: number; sy: number; pid: number; moved: boolean };
 
-const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id,beacon,requires';
+const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id,beacon,requires,extra_ues';
+const YEARS: Record<number, string> = { 1: 'PASS · LAS', 2: 'PASS · LAS', 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export default function UniverseBuilder() {
@@ -44,7 +45,7 @@ export default function UniverseBuilder() {
       supabase.from('hg_universe').select('draft,pending,published_at').eq('id', 1).maybeSingle(),
     ]);
     const e = u.error ?? s.error ?? i.error ?? r.error ?? h.error;
-    if (e) { if (/hg_rings|hg_universe|requires|beacon|ring|schema cache|does not exist/i.test(e.message)) setMissing(true); setErr(e.message); return; }
+    if (e) { if (/hg_rings|hg_universe|requires|beacon|extra_ues|ring|schema cache|does not exist/i.test(e.message)) setMissing(true); setErr(e.message); return; }
     setUes(u.data as UERow[]); setSubjects(s.data as SubjectRow[]); setItems(i.data as ItemRow[]); setRings(r.data as Ring[]);
     const d = h.data as { draft: UniLayout; pending: number; published_at: string | null } | null;
     setDraft(d?.draft ?? {}); setMeta({ pending: d?.pending ?? 0, published_at: d?.published_at ?? null });
@@ -54,13 +55,13 @@ export default function UniverseBuilder() {
 
   /* ---------- l'univers tel qu'il sera vu (brouillon des UE, positions du brouillon) ---------- */
   const uni: UniUE[] = useMemo(() => ues.map((u) => ({
-    id: u.id, code: u.code, title: u.title, subtitle: u.subtitle, ring: u.ring ?? 1,
+    id: u.id, code: u.code, title: u.title, subtitle: u.subtitle, ring: u.ring ?? 1, semester: u.semester ?? 5, exam_date: u.exam_date ?? null,
     snapshot: {
       layout: null,
       subjects: subjects.filter((s) => s.ue_id === u.id).sort((a, b) => a.position - b.position).map((s) => ({ id: s.id, name: s.name, color: s.color })),
       items: items.filter((i) => i.ue_id === u.id && i.visible).sort((a, b) => a.position - b.position).map((i) => ({
         id: i.id, subject_id: i.subject_id, type: i.type, title: i.title, star_name: i.star_name ?? null, parent_id: i.parent_id, teacher: i.teacher,
-        beacon: i.beacon, requires: i.requires ?? [] })) as never,
+        beacon: i.beacon, requires: i.requires ?? [], extra_ues: i.extra_ues ?? [] })) as never,
     },
   })), [ues, subjects, items]);
   const defs: RingDef[] = useMemo(() => (rings ?? []).map((r) => ({ ring: r.ring, name: r.name, subtitle: r.subtitle, radius: r.radius })), [rings]);
@@ -105,6 +106,11 @@ export default function UniverseBuilder() {
     const { error } = await supabase.from('hg_rings').delete().eq('ring', k);
     if (error) { setErr(error.message); return; }
     setRings((l) => l?.filter((r) => r.ring !== k) ?? l);
+  };
+  const patchUe = async (id: string, p: Partial<UERow>) => {
+    setUes((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
+    const { error } = await supabase.from('ues').update(p).eq('id', id);
+    if (error) setErr(error.message);
   };
   const moveUe = async (u: UERow, k: number) => {
     setUes((l) => l.map((x) => (x.id === u.id ? { ...x, ring: k } : x)));
@@ -255,7 +261,7 @@ export default function UniverseBuilder() {
     <section className="n-card bc-panel bc">
       <style>{BOCAL_CSS}</style>
       <h1 style={{ margin: 0, fontSize: 22 }}>Constructeur de l’univers</h1>
-      <p className="bc-dim">Lance la migration <b>0027_univers_anneaux.sql</b> dans Supabase › SQL Editor pour construire l’univers (anneaux, positions, prérequis entre UE).</p>
+      <p className="bc-dim">Lance les migrations <b>0026_univers.sql</b>, <b>0027_univers_anneaux.sql</b> puis <b>0028_reperes.sql</b> dans Supabase › SQL Editor pour construire l’univers (anneaux, positions, prérequis entre UE, repères de la fac).</p>
       <a className="bc-mini" href="/bocal?onglet=hg">← Retour aux holy graphs</a>
     </section>
   );
@@ -324,6 +330,12 @@ export default function UniverseBuilder() {
                     {rings.map((x) => <option key={x.ring} value={x.ring}>{x.name}</option>)}
                   </select>
                   <button type="button" className="ub-mini" onClick={() => autoUe(u.id)} title="Oublier ses positions : l’UE se range toute seule">Ranger</button>
+                  <div className="ub-fac">
+                    <select className="bc-input" value={u.semester ?? 5} onChange={(e) => patchUe(u.id, { semester: Number(e.target.value) })} aria-label={`Semestre de ${u.code}`}>
+                      {Array.from({ length: 10 }, (_, i) => i + 3).map((k) => <option key={k} value={k}>S{k} · {YEARS[k]}</option>)}
+                    </select>
+                    <input className="bc-input" type="date" value={u.exam_date ?? ''} onChange={(e) => patchUe(u.id, { exam_date: e.target.value || null })} aria-label={`Date du partiel de ${u.code}`} title="Date du partiel (facultatif)" />
+                  </div>
                 </div>
               ))}
               {!ues.some((u) => (u.ring ?? 1) === r.ring) && (
@@ -399,6 +411,18 @@ export default function UniverseBuilder() {
               <b className="ttl">{selItem.title}</b>
               <label className="ub-check"><input type="checkbox" checked={!!selItem.beacon} onChange={(e) => patchItem(selItem.id, { beacon: e.target.checked })} />Phare : visible à travers la brume</label>
               <Prereqs it={selItem} items={items} ues={ues} onChange={(req) => patchItem(selItem.id, { requires: req })} />
+              <div className="ub-req">
+                <span className="ub-k sm">REPÈRES DE LA FAC</span>
+                <span className="ub-chip fixed">{ueById[selItem.ue_id]?.code} · S{ueById[selItem.ue_id]?.semester ?? 5} <em>son UE</em></span>
+                {(selItem.extra_ues ?? []).map((id) => (
+                  <span key={id} className="ub-chip">{ueById[id]?.code ?? 'UE supprimée'} · S{ueById[id]?.semester ?? '?'}
+                    <button type="button" onClick={() => patchItem(selItem.id, { extra_ues: (selItem.extra_ues ?? []).filter((x) => x !== id) })} aria-label="Retirer">×</button></span>
+                ))}
+                <select className="bc-input" value="" onChange={(e) => e.target.value && patchItem(selItem.id, { extra_ues: [...(selItem.extra_ues ?? []), e.target.value] })} aria-label="Compte aussi pour une autre UE">
+                  <option value="">+ Compte aussi pour l’UE…</option>
+                  {ues.filter((u) => u.id !== selItem.ue_id && !(selItem.extra_ues ?? []).includes(u.id)).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.title} · S{u.semester ?? 5}</option>)}
+                </select>
+              </div>
               <div className="ub-row">
                 {selNode.placed && <button type="button" className="ub-mini" onClick={() => patchDraft((d) => { const pos = { ...(d.pos ?? {}) }; delete pos[selNode.id]; return { ...d, pos }; })}>Ranger automatiquement</button>}
                 <a className="ub-mini" href={`/bocal/ue/${selNode.ue}`}>Ouvrir l’UE →</a>
@@ -483,6 +507,8 @@ const CSS = `
 .ub-ue .t{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ub-ue .tag{font:700 9px 'JetBrains Mono',monospace;color:#9DBDDC;text-transform:uppercase}
 .ub-ue select{grid-column:1 / 3}
+.ub-fac{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ub-fac .bc-input{min-width:0;width:100%;box-sizing:border-box;font-size:12.5px}
 .ub-mini{min-height:30px;padding:0 10px;border-radius:6px;border:1px solid #24486E;background:transparent;color:#CFE3F7;font:600 12px Inter,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .ub-mini:hover{border-color:#85B7EB;color:#FFFFFF}
 .ub-sep{height:1px;background:#17375A;margin:4px 0}
