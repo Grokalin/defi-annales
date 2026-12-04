@@ -122,6 +122,16 @@ export default function Universe({ data }: { data: UniverseData }) {
     frameRing(Math.min(nR, lift ?? realFront), false);
   }, [size, frameRing, realFront, lift, nR]);
 
+  /* ---------- calque GPU seulement pendant un mouvement (sinon fonds flous ou en morceaux) ---------- */
+  const [moving, setMoving] = useState(false);
+  const movT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setMoving(true);
+    if (movT.current) clearTimeout(movT.current);
+    movT.current = setTimeout(() => setMoving(false), 1000);
+    return () => { if (movT.current) clearTimeout(movT.current); };
+  }, [view]);
+
   /* ---------- apparition ---------- */
   const [intro, setIntro] = useState<'pre' | 'on' | 'off'>('pre');
   useEffect(() => {
@@ -165,7 +175,14 @@ export default function Universe({ data }: { data: UniverseData }) {
     const el = viewRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest('aside, nav, .uv-ui')) return;
+      const box = (e.target as HTMLElement).closest('aside, nav, .uv-ui');
+      if (box) {
+        // une fiche qui défile garde la molette ; sinon on bloque, pour que la page ne saute pas
+        const sc = (e.target as HTMLElement).closest('.uv-ci, nav, .uv-ui, ul, ol') as HTMLElement | null;
+        if (sc && sc.scrollHeight > sc.clientHeight + 1) return;
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const z = r.width / el.clientWidth || 1;   // l'interface peut être agrandie (zoom CSS)
@@ -281,7 +298,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         <div className="uv-nebula" aria-hidden="true" />
         <Starfield speed={0.3} count={650} boost={warp} />
 
-        <div className={`uv-world ${anim ? 'anim' : ''}`} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`, ['--inv' as string]: 1 / view.s, ['--sw' as string]: sw, ['--burn' as string]: rd(0.25 + 0.75 * burn) }}>
+        <div className={`uv-world ${anim ? 'anim' : ''} ${moving ? 'moving' : ''}`} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`, ['--inv' as string]: 1 / view.s, ['--sw' as string]: sw, ['--burn' as string]: rd(0.25 + 0.75 * burn) }}>
           {/* le noyau du premier cycle : il brûle d'autant plus fort que ses astres sont en Nova */}
           <span className="uv-glow" style={{ width: 2 * ringOf(1).r1, height: 2 * ringOf(1).r1, marginLeft: -ringOf(1).r1, marginTop: -ringOf(1).r1 }} aria-hidden="true" />
           {svg}
@@ -445,8 +462,14 @@ const WorldSvg = memo(function WorldSvg({ U, front, ready, fogK, lift, sw, lit, 
       {U.rings.map((r) => {
         const cls = r.k < front ? 'done' : r.k === front ? (ready ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far';
         const dash = cls === 'fog' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
-        return <circle key={r.k} className={`uv-ring ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash}
-          strokeWidth={(cls === 'cur' || cls === 'dim' ? 2.6 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw} />;
+        const w = (cls === 'cur' || cls === 'dim' ? 2.6 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw;
+        // halo : un second trait large et pâle (pas de filtre : un filtre sur un si grand cercle fait sauter l'affichage)
+        return (
+          <g key={r.k}>
+            {cls !== 'far' && <circle className={`uv-halo ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeWidth={w * 5} />}
+            <circle className={`uv-ring ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash} strokeWidth={w} />
+          </g>
+        );
       })}
       {U.links.filter((l) => U.byId[l.to].k <= front && U.byId[l.from].k <= front).map((l) => {
         const n = U.byId[l.to];
@@ -681,33 +704,34 @@ const CSS = `
 .uv-stats b{color:#FFFFFF;font-size:17px;margin-right:4px}
 .uv-stats .warn{color:#F5C77E}
 main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
-.uv-view{--mx:0;--my:0;position:relative;height:calc(100dvh / var(--z,1) - 65px);min-height:520px;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none;cursor:grab;touch-action:none}
+.uv-view{--mx:0;--my:0;position:relative;height:calc(100dvh / var(--z,1) - 65px);min-height:520px;overflow:hidden;overscroll-behavior:none;contain:paint;background:radial-gradient(ellipse at 50% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none;cursor:grab;touch-action:none}
 .uv-view.dragging{cursor:grabbing}
 .uv-nebula{position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(ellipse 40% 30% at 22% 30%,rgba(55,138,221,.10),transparent 70%),radial-gradient(ellipse 35% 28% at 82% 70%,rgba(139,133,240,.07),transparent 70%)}
-.uv-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform}
+.uv-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.uv-world.moving{will-change:transform}
 .uv-world.anim{transition:transform .9s cubic-bezier(.65,0,.25,1)}
 .uv-svg{position:absolute;overflow:visible;pointer-events:none}
 .uv-ring{stroke:#1E3A5C}
-.uv-ring.done{stroke:#EF9F27;filter:drop-shadow(0 0 8px rgba(239,159,39,.75))}
-.uv-ring.cur{stroke:#378ADD;filter:drop-shadow(0 0 6px rgba(55,138,221,.6))}
-.uv-ring.cur{animation:uvready 2.4s ease-in-out infinite}
-@keyframes uvready{50%{filter:drop-shadow(0 0 14px rgba(133,183,235,.95))}}
-.uv-ring.dim{stroke:#9AAABB;filter:drop-shadow(0 0 7px rgba(170,188,208,.45));animation:uvdim 4s ease-in-out infinite}
-@keyframes uvdim{50%{stroke:#BAC6D3;filter:drop-shadow(0 0 12px rgba(190,205,222,.6))}}
-.uv-ring.fog{stroke:rgba(176,194,214,.75);filter:drop-shadow(0 0 5px rgba(170,188,208,.35))}
+.uv-ring.done{stroke:#EF9F27}
+.uv-ring.cur{stroke:#5AA2E8}
+.uv-ring.dim{stroke:#A9B7C6}
+.uv-ring.fog{stroke:rgba(176,194,214,.75)}
+.uv-halo{stroke-opacity:.16}
+.uv-halo.done{stroke:#EF9F27;stroke-opacity:.28}.uv-halo.cur{stroke:#378ADD;stroke-opacity:.3}
+.uv-halo.dim{stroke:#B8C6D5}.uv-halo.fog{stroke:#B0C2D6;stroke-opacity:.1}
 .uv-ring.far{stroke:rgba(150,168,190,.65)}
 .uv-lk .base{stroke:#24609A;transition:stroke .3s,opacity .3s}
 .uv-lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);opacity:.95}
 .uv-lk.dead .base{stroke:#6E737B;opacity:.9}
 .uv-lk .flow{stroke:#85B7EB;opacity:0}
-.uv-lk.on.acc .flow{opacity:.35;animation:uvflow 16s linear infinite}
+.uv-lk.on.acc .flow{opacity:.35}
 .uv-lk.cross.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 45%,#F5C77E)}
 .uv-lk.lit .base{stroke:var(--c,#85B7EB);filter:drop-shadow(0 0 5px var(--c,#378ADD))}
 .uv-lk.lit .flow{opacity:1;stroke:color-mix(in srgb,var(--c,#85B7EB) 40%,#FFFFFF);animation:uvflow 2.4s linear infinite}
 .has-focus .uv-lk:not(.lit){opacity:.35}
 @keyframes uvflow{to{stroke-dashoffset:-140}}
 /* le cœur */
-.uv-core{position:absolute;left:0;top:0;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 40% 35%,#FFFBEA,#FFD27A 35%,#EF9F27 65%,#9A5A0E 92%);box-shadow:0 0 calc(40px + 80px * var(--burn,.5)) rgba(255,190,90,calc(.35 + .6 * var(--burn,.5))),0 0 calc(120px + 260px * var(--burn,.5)) rgba(239,159,39,calc(.15 + .45 * var(--burn,.5)));color:#3A2405;pointer-events:none;filter:saturate(calc(.55 + .45 * var(--burn,.5)));animation:uvburn 5s ease-in-out infinite}
+.uv-core{position:absolute;left:0;top:0;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 40% 35%,#FFFBEA,#FFD27A 35%,#EF9F27 65%,#9A5A0E 92%);box-shadow:0 0 36px rgba(255,190,90,calc(.35 + .6 * var(--burn,.5)));color:#3A2405;pointer-events:none;filter:saturate(calc(.55 + .45 * var(--burn,.5)));animation:uvburn 5s ease-in-out infinite}
 .uv-core .k{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.2em}
 .uv-core b{font:700 52px 'JetBrains Mono',monospace;line-height:1}.uv-core b small{font-size:22px}
 .uv-core span{font:700 13px Inter,sans-serif;letter-spacing:.04em}
@@ -715,11 +739,13 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd{scale:var(--t,1)}
 .uv-nd .tip{scale:calc(1 / var(--t,1))}
 .uv-nd.center{width:180px;height:180px;margin:-90px 0 0 -90px;z-index:2}
-.uv-nd.center .orb{width:160px;height:160px;animation:uvburn 5s ease-in-out infinite}
+.uv-nd.center .orb{width:160px;height:160px}
 .uv-nd.center .nm{width:130px;font-size:17px;-webkit-line-clamp:4}
 .uv-nd.center .pr{width:184px;height:184px;-webkit-mask:radial-gradient(circle,transparent 88px,#000 89px);mask:radial-gradient(circle,transparent 88px,#000 89px)}
 .uv-nd.center::before{content:"";position:absolute;inset:-46px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,210,122,calc(.15 + .35 * var(--burn,.5))),transparent 70%)}
-.uv-nd.center.ref .orb{box-shadow:0 0 calc(30px + 60px * var(--burn,.5)) rgba(255,190,90,.9),0 0 calc(80px + 160px * var(--burn,.5)) rgba(239,159,39,.6)}
+.uv-nd.center.ref .orb{box-shadow:0 0 26px rgba(255,190,90,.85)}
+/* grand halo en dégradé : une ombre floue aussi large se découpe en carré quand on zoome */
+.uv-nd.center.ref::before{inset:calc(-70px - 140px * var(--burn,.5));background:radial-gradient(circle,rgba(255,200,110,calc(.3 + .4 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.14 + .24 * var(--burn,.5))) 32%,rgba(239,159,39,.04) 55%,transparent 70%)}
 .far .uv-nd.center .nm{opacity:1}
 .uv-nd.center .tip{bottom:190px}
 .uv-bl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;color:color-mix(in srgb,var(--c) 70%,#FFFFFF);padding:2px 8px;border-radius:999px;background:rgba(5,18,31,.8);pointer-events:none}
@@ -761,14 +787,12 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-rlab i{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;margin-top:3px;padding:2px 8px;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);background:rgba(239,159,39,.16);color:#F5C77E}
 .uv-rlab.boss{--bc:#EF9F27}
 .uv-rlab.boss:hover{--bc:#FFFFFF}
-.uv-pin:has(.uv-rlab.boss){filter:drop-shadow(0 0 8px rgba(239,159,39,.45))}
-.uv-pin:has(.uv-rlab.boss.awake){animation:uvbossl 2.2s ease-in-out infinite}.uv-rlab.boss.awake i{background:#EF9F27;color:#3A2405}
+.uv-rlab.boss.awake::after{content:"";position:absolute;inset:0;z-index:-1;background:#EF9F27;opacity:0;animation:uvbossl 2.2s ease-in-out infinite}.uv-rlab.boss.awake i{background:#EF9F27;color:#3A2405}
 .uv-rlab.done i{background:transparent;padding:0}
 .uv-rlab.done{color:#F5C77E;--bc:rgba(239,159,39,.7)}.uv-rlab.cur{color:#FFFFFF;--bg:#185FA5;--bc:#378ADD}.uv-rlab.fog{color:#C9D6E3;--bc:#5B6F86}.uv-rlab.far{color:#A9B7C6;--bc:#46586D}
 .uv-rlab.dim{color:#D3DBE4;--bg:rgba(26,36,48,.95);--bc:#8C9BAD}
 .uv-rlab.dim:hover{--bc:#D3DBE4}
 .uv-rlab.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
-.uv-pin:has(.uv-rlab.boss.dim){filter:drop-shadow(0 0 6px rgba(170,188,208,.3))}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
 /* les astres */
@@ -794,7 +818,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.hot{z-index:4}
 .uv-nd.acc .orb::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--c,#85B7EB);opacity:0;pointer-events:none}
 .uv-nd.acc.center .orb::after{border-color:#F5C77E}
-.uv-nd.acc.hot .orb::after{animation:uvripple 1.6s ease-out infinite}
+.uv-nd.acc.hot .orb::after{animation:uvripple 1.6s ease-out infinite;will-change:transform,opacity}
 @keyframes uvripple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 .uv-nd.hot .orb{transform:scale(1.14)}
 .uv-nd.hot.none .nm,.uv-nd.hot.app .nm{color:#FFFFFF}
@@ -817,7 +841,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .far .uv-nd .pr{display:none}
 .far .uv-nd .tip{bottom:70px}
 /* la porte */
-@keyframes uvbossl{50%{filter:drop-shadow(0 0 18px rgba(239,159,39,1))}}
+@keyframes uvbossl{50%{opacity:.35}}
 /* la brume */
 .uv-fog{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(150,175,210,.2) 0%,rgba(120,150,190,.09) 45%,transparent 70%)}
 .uv-fog.thin{background:radial-gradient(circle,rgba(120,150,190,.07) 0%,transparent 70%)}
@@ -831,7 +855,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-phare i::after{transform:rotate(90deg)}
 .uv-phare b.up{transform:translate(-50%,-38px)}
 .uv-phare b{position:absolute;left:0;top:0;transform:translate(-50%,16px);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#CFE3F7;white-space:nowrap;padding:3px 8px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px rgba(133,183,235,.45)}
-@keyframes uvtw{50%{filter:brightness(1.3);box-shadow:0 0 16px #FFFFFF,0 0 44px #85B7EB,0 0 90px rgba(133,183,235,.9)}}
+@keyframes uvtw{50%{transform:scale(1.35);opacity:.8}}
 /* la thèse d'exercice : le projet qui clôt le dernier cycle, sur son anneau */
 .uv-thesis{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;border:none;background:none;font-family:inherit;cursor:pointer;white-space:nowrap;color:#FFD08A}
 .uv-thesis .sun{width:56px;height:56px;margin-bottom:6px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFFFF,#FFE7A8 35%,#EF9F27 70%,#8A5A0B);box-shadow:0 0 40px rgba(255,215,140,.9),0 0 110px rgba(239,159,39,.55);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
@@ -844,10 +868,11 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-thesis.far b,.uv-thesis.fog b,.uv-thesis.dim b{text-shadow:0 0 10px rgba(200,214,228,.5)}
 .uv-thesis.far em,.uv-thesis.fog em,.uv-thesis.dim em{color:#A9B7C6}
 .uv-thesis.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
-.uv-thesis.awake i{background:#EF9F27;color:#3A2405}.uv-thesis.awake .sun{animation:uvbossl 2.2s ease-in-out infinite}
-@keyframes uvthesis{50%{box-shadow:0 0 34px rgba(220,230,240,.75),0 0 100px rgba(239,159,39,.35)}}
+.uv-thesis.awake i{background:#EF9F27;color:#3A2405}.uv-thesis.awake .sun{animation:uvsunp 2.2s ease-in-out infinite}
+@keyframes uvsunp{50%{transform:scale(1.1)}}
+@keyframes uvthesis{50%{transform:scale(1.06)}}
 /* les autres étudiants : une orbite très lente */
-.uv-orbit{position:absolute;left:0;top:0;width:0;height:0;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
+.uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
 .uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-14px) rotate(0) scale(var(--inv));transform-origin:50% 14px;animation:uvcounter var(--per) linear infinite;animation-delay:var(--del)}
 .uv-peer i{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 10px Inter,sans-serif;font-style:normal;color:#0B2540;box-shadow:0 0 0 2px #07192D,0 0 12px rgba(255,255,255,.25)}
@@ -905,7 +930,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-card{position:absolute;right:16px;top:64px;z-index:8;width:320px;max-height:calc(100% - 150px);display:flex;padding:1.5px;isolation:isolate;cursor:default;
   background:linear-gradient(135deg,color-mix(in srgb,var(--mc,#85B7EB) 75%,#24486E),#24486E 40%,#24486E 62%,color-mix(in srgb,var(--mc,#378ADD) 85%,#24486E));
   clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,24px 100%,0 calc(100% - 24px));filter:drop-shadow(0 20px 40px rgba(0,0,0,.55));animation:uvcard .45s cubic-bezier(.2,.8,.2,1) both;--dx:16px}
-.uv-ci{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#24486E transparent;display:flex;flex-direction:column;gap:12px;padding:20px 22px 22px;
+.uv-ci{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#24486E transparent;display:flex;flex-direction:column;gap:12px;padding:20px 22px 22px;
   clip-path:polygon(0 0,calc(100% - 23.4px) 0,100% 23.4px,100% 100%,23.4px 100%,0 calc(100% - 23.4px));
   background:radial-gradient(140% 90% at 0% 110%,color-mix(in srgb,var(--mc,#378ADD) 22%,transparent),transparent 55%),repeating-linear-gradient(0deg,rgba(133,183,235,.035) 0 1px,transparent 1px 4px),linear-gradient(180deg,rgba(14,44,74,.97),rgba(6,22,39,.98))}
 .uv-card.near{right:auto;width:320px;max-height:none;transform:translateY(-50%);animation:uvnear .4s .15s cubic-bezier(.2,.8,.2,1) both}
