@@ -37,7 +37,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [joining, setJoining] = useState(false);
   const [steps, setSteps] = useState<Steps | null>(null);
   const [io, setIo] = useState<IoOverview | null>(null);
-  const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id?: string; parent_title?: string | null; fog?: boolean; semester?: number; front?: number } } | null>(null);
+  const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id?: string; parent_title?: string | null; fog?: boolean; center?: boolean; ring_name?: string; front_name?: string } } | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
@@ -111,9 +111,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   if (lock?.locked.fog) {
     return (
       <section className="n-card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640 }}>
-        <span style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.14em', color: '#9DBDDC' }}>DANS LA BRUME · S{lock.locked.semester}</span>
+        <span style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.14em', color: '#9DBDDC' }}>DANS LA BRUME · {(lock.locked.ring_name ?? '').toUpperCase()}</span>
         <h1 style={{ margin: 0, fontSize: 26 }}>{lock.item?.title ?? 'Ce projet'}</h1>
-        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>Ce projet appartient au S{lock.locked.semester}, encore dans la brume. Franchis d&apos;abord l&apos;anneau du S{lock.locked.front} : tous ses projets en Nova, puis son boss (ou le défi direct).</p>
+        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>Ce projet appartient à l&apos;anneau « {lock.locked.ring_name} », encore dans la brume. Franchis d&apos;abord l&apos;anneau « {lock.locked.front_name} » : tous ses projets en Nova, puis son boss (ou le défi direct).</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <a className="cp-btn" href="/holygraph">← Retour à l’univers</a>
         </div>
@@ -125,7 +125,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       <section className="n-card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640 }}>
         <span style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.14em', color: '#9DBDDC' }}>PROJET VERROUILLÉ</span>
         <h1 style={{ margin: 0, fontSize: 26 }}>{lock.item?.title ?? 'Ce projet'}</h1>
-        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>Ce projet fait suite à « {lock.locked.parent_title ?? 'un autre projet'} ». Il s&apos;ouvrira quand tu auras validé ce projet, c&apos;est-à-dire allumé son astre en Nova.</p>
+        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>{lock.locked.center ? 'Tout commence par le projet de départ' : 'Ce projet fait suite à'} « {lock.locked.parent_title ?? 'un autre projet'} ». Il s&apos;ouvrira quand tu auras validé ce projet, c&apos;est-à-dire allumé son astre en Nova.</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <a className="cp-btn" href={`/cours/${lock.locked.parent_id}`}>Aller à « {lock.locked.parent_title ?? 'projet précédent'} » →</a>
           <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>

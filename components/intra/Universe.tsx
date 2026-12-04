@@ -2,11 +2,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import type { ItemProgress } from './Constellation';
-import { CYCLE, PEER_COLORS, hash, rd, layoutUniverse, pathTo, type UNode, type UniInfo, type UniUE, type Universe as U } from '@/lib/universe';
+import { PEER_COLORS, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
 
-/* Holy graph unique : un anneau par semestre. On voit net ce qu'on a traversé et son anneau ;
-   le semestre suivant est dans la brume (silhouettes, longue-vue) ; au loin, les phares, la thèse
-   et les autres étudiants qui orbitent sur leur semestre. Battre le boss lève le brouillard. */
+/* Holy graph unique : au centre, le noyau du premier cycle, qui brûle tant que ses projets restent en Nova.
+   Autour, un anneau par cycle (externat, 6e année…). L'anneau suivant est dans la brume (silhouettes, longue-vue) ;
+   au loin, les phares et la thèse. Les autres étudiants orbitent sur l'anneau où ils se trouvent. Battre le boss lève le brouillard. */
 
 export type UniverseData = {
   ues: UniUE[];
@@ -28,28 +28,33 @@ const NAMES_AT = 0.56;     // en dessous, les noms dans les astres deviennent il
 const MAX_S = 2.2;
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const ringTitle = (r?: URing) => (r ? r.name : '');
 
 export default function Universe({ data }: { data: UniverseData }) {
   const { info, progress, isAdmin } = data;
-  const U = useMemo(() => layoutUniverse(data.ues), [data.ues]);
+  const U = useMemo(() => layoutUniverse(data.ues, info.rings, info.layout ?? {}), [data.ues, info.rings, info.layout]);
+  const nR = U.rings.length;
   const [reveal, setReveal] = useState(false);
-  const front = reveal ? 13 : info.front;
-  const ringOf = (k: number) => U.rings[k - 1];
-  // la brume : le premier semestre à contenu après le sien
+  const realFront = Math.min(info.front, nR + 1);
+  const front = reveal ? nR + 1 : realFront;
+  const ringOf = (k: number) => U.rings[Math.min(nR, Math.max(1, k)) - 1];
   const fogK = useMemo(() => U.rings.find((r) => r.k > front && !r.empty)?.k ?? null, [U, front]);
   const lockedSet = useMemo(() => new Set(data.locked ?? []), [data.locked]);
 
   const stOf = useCallback((id: string): St => FROM_STATE[progress[id]?.state ?? 'none'] ?? 'none', [progress]);
-  const isLocked = useCallback((n: UNode) => (data.locked ? lockedSet.has(n.id) : !!n.parent && stOf(n.parent) !== 'ref') || n.k > front, [data.locked, lockedSet, stOf, front]);
+  const gateOn = !!U.center && info.layout?.gate !== false;
+  const isLocked = useCallback((n: UNode) => (data.locked ? lockedSet.has(n.id)
+    : needsOf(n).some((p) => U.byId[p] && stOf(p) !== 'ref') || (gateOn && n.k === 1 && !n.center && !needsOf(n).length && stOf(U.center!.id) !== 'ref')) || n.k > front,
+    [data.locked, lockedSet, stOf, front, U, gateOn]);
 
   /* ---------- caméra ---------- */
   const viewRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ W: 1200, H: 760 });
-  const [view, setView] = useState<View>({ s: 0.5, tx: 600, ty: 380 });
+  const [view, setView] = useState<View>({ s: 0.4, tx: 600, ty: 380 });
   const [anim, setAnim] = useState(false);
   const animT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const placed = useRef(false);
-  const minS = Math.min(size.W, size.H) / (2 * (U.R + 260));
+  const minS = Math.min(size.W, size.H) / (2 * (U.R + 300));
 
   const go = useCallback((v: View, smooth = true) => {
     setAnim(smooth);
@@ -61,12 +66,11 @@ export default function Universe({ data }: { data: UniverseData }) {
     const ss = clamp(s, minS, MAX_S);
     go({ s: ss, tx: size.W / 2 - x * ss, ty: size.H / 2 - y * ss }, smooth);
   }, [go, size, minS]);
-  /** cadre un anneau entier ; s'il est trop grand pour lire les noms, on montre le haut de l'anneau */
+  /** cadre un anneau entier (le noyau : le disque du premier cycle) */
   const frameRing = useCallback((k: number, smooth = true) => {
-    const r = U.rings[Math.min(12, Math.max(1, k)) - 1];
-    const s = Math.min(size.W, size.H) / (2 * (r.r1 + 70));
-    if (s >= 0.75 || r.empty) centerOn(0, 0, Math.min(s, 1.05), smooth);
-    else centerOn(0, -r.r1 + (size.H * 0.22) / 0.85, 0.85, smooth);   // le haut de l'anneau, sa porte et la brume au-dessus
+    const r = ringOf(k);
+    centerOn(0, 0, Math.min(1.05, Math.min(size.W, size.H) / (2 * (r.r1 + 90))), smooth);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [U, size, centerOn]);
   const frameAll = useCallback(() => centerOn(0, 0, minS * 1.08), [centerOn, minS]);
 
@@ -83,13 +87,13 @@ export default function Universe({ data }: { data: UniverseData }) {
   const [lift, setLift] = useState<number | null>(null);
   const [liftOn, setLiftOn] = useState(false);
   useEffect(() => {
-    const key = `uv-front:${info.me ?? ''}`;
+    const key = `uv-ring:${info.me ?? ''}`;
     let seen: number | null = null;
-    try { const v = localStorage.getItem(key); seen = v ? Number(v) : null; localStorage.setItem(key, String(info.front)); } catch { /* stockage indisponible */ }
-    const want = data.lift && data.lift === info.front ? data.lift : seen && seen < info.front && info.front <= 12 ? info.front : null;
+    try { const v = localStorage.getItem(key); seen = v ? Number(v) : null; localStorage.setItem(key, String(realFront)); } catch { /* stockage indisponible */ }
+    const want = data.lift && data.lift === realFront && realFront <= nR ? data.lift : seen && seen < realFront && realFront <= nR ? realFront : null;
     if (want) setLift(want);
     if (data.lift) { try { const u = new URL(window.location.href); u.searchParams.delete('leve'); window.history.replaceState(null, '', u.toString()); } catch { /* rien */ } }
-  }, [data.lift, info.front, info.me]);
+  }, [data.lift, realFront, info.me, nR]);
   useEffect(() => {
     if (!lift) return;
     const a = setTimeout(() => setLiftOn(true), 350);
@@ -101,8 +105,8 @@ export default function Universe({ data }: { data: UniverseData }) {
   useEffect(() => {
     if (placed.current || size.W < 50) return;
     placed.current = true;
-    frameRing(Math.min(12, lift ?? info.front), false);
-  }, [size, frameRing, info.front, lift]);
+    frameRing(Math.min(nR, lift ?? realFront), false);
+  }, [size, frameRing, realFront, lift, nR]);
 
   /* ---------- apparition ---------- */
   const [intro, setIntro] = useState<'pre' | 'on' | 'off'>('pre');
@@ -163,6 +167,7 @@ export default function Universe({ data }: { data: UniverseData }) {
   const [sel, setSel] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [warp, setWarp] = useState(0);
+  const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -184,7 +189,6 @@ export default function Universe({ data }: { data: UniverseData }) {
     setWarp((w) => w + 1);
     setView((v) => {
       const s = Math.max(v.s, 0.9);
-      // l'astre se place un peu à gauche : la fiche s'ouvre à droite
       return { s, tx: size.W * 0.42 - n.x * s, ty: size.H / 2 - n.y * s };
     });
     setAnim(true);
@@ -192,8 +196,6 @@ export default function Universe({ data }: { data: UniverseData }) {
     animT.current = setTimeout(() => setAnim(false), 950);
   }, [size]);
 
-  /* ---------- recherche ---------- */
-  const [q, setQ] = useState('');
   const found = useMemo(() => {
     const t = norm(q.trim());
     if (t.length < 2) return [];
@@ -210,12 +212,16 @@ export default function Universe({ data }: { data: UniverseData }) {
   }, [info.recent]);
 
   /* ---------- chiffres ---------- */
-  const frontRing = front <= 12 ? ringOf(front) : null;
+  const frontRing = front <= nR ? ringOf(front) : null;
   const frontNodes = useMemo(() => U.nodes.filter((n) => n.k === front), [U, front]);
   const goldFront = frontNodes.filter((n) => stOf(n.id) === 'ref').length;
-  const ahead = Object.entries(info.counts ?? {}).reduce((a, [k, n]) => (Number(k) > info.front ? a + n : a), 0);
-  const setting = (k: number) => info.settings?.find((s) => s.semester === k);
-  const bossName = (k: number) => setting(k)?.name || `Gardien du S${k}`;
+  const coreNodes = useMemo(() => U.nodes.filter((n) => n.k === 1), [U]);
+  const coreGold = coreNodes.filter((n) => stOf(n.id) === 'ref' && !progress[n.id]?.pale).length;
+  const corePale = coreNodes.filter((n) => stOf(n.id) === 'ref' && progress[n.id]?.pale).length;
+  const burn = coreNodes.length ? coreGold / coreNodes.length : 0;
+  const ahead = Object.entries(info.counts ?? {}).reduce((a, [k, n]) => (Number(k) > realFront ? a + n : a), 0);
+  const ringDef = (k: number) => info.rings.find((r) => r.ring === k) ?? ringOf(k);
+  const bossName = (k: number) => ringDef(k)?.boss || `Gardien · ${ringTitle(ringOf(k))}`;
   const focus = sel ?? hover;
   const lit = useMemo(() => (focus ? pathTo(U, focus) : new Set<string>()), [U, focus]);
   const cur = sel ? U.byId[sel] : null;
@@ -230,13 +236,13 @@ export default function Universe({ data }: { data: UniverseData }) {
       onHover={setHover} onPick={(n) => { if (!dragging) pick(n); }} />
   ), [U, front, lift, focus, sel, progress, data.counts, isLocked, stOf, dragging, pick]);
   const fog = useMemo(() => <FogLayer U={U} front={front} fogK={fogK} lift={lift} onOpen={(k) => { setSel(null); setPanel({ kind: 'lv', k }); }} />, [U, front, fogK, lift]);
-  const peers = useMemo(() => <Peers U={U} info={info} />, [U, info]);
+  const peers = useMemo(() => <Peers U={U} info={info} front={front} />, [U, info, front]);
 
   const gate = frontRing && !frontRing.empty ? { x: 0, y: -frontRing.r1 } : null;
-  const finalPos = { x: rd(Math.cos((32 * Math.PI) / 180) * (U.R + 150)), y: rd(Math.sin((32 * Math.PI) / 180) * (U.R + 150)) };
-  const lastRing = lift ? ringOf(Math.max(1, prevContent(U, lift))) : null;
+  const finalPos = { x: rd(Math.cos((32 * Math.PI) / 180) * (U.R + 170)), y: rd(Math.sin((32 * Math.PI) / 180) * (U.R + 170)) };
+  const prevK = lift ? prevContent(U, lift) : 0;
+  const lastRing = lift && prevK ? ringOf(prevK) : null;
   const news2 = news ? peerScreen(U, info, news, view) : null;
-
   const lvK = panel?.kind === 'lv' ? panel.k : null;
 
   return (
@@ -244,12 +250,12 @@ export default function Universe({ data }: { data: UniverseData }) {
       <style>{CSS}</style>
       <header className="uv-head">
         <div>
-          <span className="uv-k">HOLY GRAPH · TON UNIVERS</span>
-          <h1>{info.front > 12 ? 'Tu as traversé tout l’univers' : 'Ton univers s’étend à mesure que tu avances'}</h1>
+          <span className="uv-k">HOLY GRAPH · TON UNIVERS{frontRing ? ` · ${frontRing.name.toUpperCase()}` : ''}</span>
+          <h1>{realFront > nR ? 'Tu as traversé tout l’univers' : 'Ton univers s’étend à mesure que tu avances'}</h1>
         </div>
         <div className="uv-stats">
-          <span><b>{Math.max(0, Math.min(12, info.front - 1))}</b> semestre{info.front - 1 > 1 ? 's' : ''} traversé{info.front - 1 > 1 ? 's' : ''}</span>
-          {info.front <= 12 && <span><b>{goldFront}/{frontNodes.length}</b> projets du S{info.front} en Nova</span>}
+          {realFront <= nR && <span><b>{goldFront}/{frontNodes.length}</b> projets {realFront === 1 ? 'du premier cycle' : `de l’anneau ${ringTitle(ringOf(realFront))}`} en Nova</span>}
+          {realFront > 1 && <span className={corePale ? 'warn' : ''}><b>{Math.round(burn * 100)} %</b> du noyau en Nova{corePale ? ` · ${corePale} astre${corePale > 1 ? 's' : ''} pâli${corePale > 1 ? 'ssent' : 't'}` : ''}</span>}
           <span><b>{ahead}</b> étudiant{ahead > 1 ? 's' : ''} plus loin que toi</span>
         </div>
       </header>
@@ -260,32 +266,27 @@ export default function Universe({ data }: { data: UniverseData }) {
         <div className="uv-nebula" aria-hidden="true" />
         <Starfield speed={0.3} count={650} boost={warp} />
 
-        <div className={`uv-world ${anim ? 'anim' : ''}`} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`, ['--inv' as string]: 1 / view.s, ['--sw' as string]: sw }}>
+        <div className={`uv-world ${anim ? 'anim' : ''}`} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`, ['--inv' as string]: 1 / view.s, ['--sw' as string]: sw, ['--burn' as string]: rd(0.25 + 0.75 * burn) }}>
+          {/* le noyau du premier cycle : il brûle d'autant plus fort que ses astres sont en Nova */}
+          <span className="uv-glow" style={{ width: 2 * ringOf(1).r1, height: 2 * ringOf(1).r1, marginLeft: -ringOf(1).r1, marginTop: -ringOf(1).r1 }} aria-hidden="true" />
           {svg}
           {fog}
-          <div className="uv-core" aria-hidden="true">
-            <b>{info.front > 12 ? '✦' : `S${info.front}`}</b><span>{info.front > 12 ? 'univers traversé' : 'ton anneau'}</span>
-          </div>
           {orbs}
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
-          {ringLabels(U, front, view.s).map((r) => (
-            <span key={r.k} className="uv-pin" style={{ left: -r.r1, top: 0 }} aria-hidden="true">
-              <span className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'}`}>S{r.k}</span>
+          {U.rings.map((r) => (
+            <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }} aria-hidden="true">
+              <span className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'}`}><b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}</span>
             </span>
           ))}
-          {showNames && U.rings.filter((r) => r.k <= front && !r.empty).flatMap((r) => r.sectors.map((sct) => {
-            const a = (sct.a0 + sct.a1) / 2;
-            const rr = r.r1 + 16;
-            return (
-              <span key={sct.id} className="uv-pin" style={{ left: rd(Math.cos(a) * rr), top: rd(Math.sin(a) * rr) }}>
-                <a href={`/holygraph?ue=${sct.id}`} className="uv-uel" title={`Ouvrir le holy graph de ${sct.code}`}>{sct.code} · {sct.title}</a>
-              </span>
-            );
-          }))}
+          {view.s >= 0.3 && U.branches.filter((b) => (U.nodes.find((n) => n.branch === b.key && !n.center)?.k ?? 99) <= front).map((b) => (
+            <span key={b.key} className="uv-pin" style={{ left: b.x, top: b.y }} aria-hidden="true">
+              <span className="uv-bl" style={{ ['--c' as string]: b.color }}>{b.name}</span>
+            </span>
+          ))}
           {gate && (
             <span className="uv-pin" style={{ left: gate.x, top: gate.y }}>
               <button type="button" className={`uv-gate ${info.boss?.ready && (info.boss.gold || !info.boss.direct_wait) ? 'awake' : ''}`}
-                onClick={() => { setSel(null); setPanel({ kind: 'gate' }); }} aria-label={`Porte du S${front} : ${bossName(front)}`}>
+                onClick={() => { setSel(null); setPanel({ kind: 'gate' }); }} aria-label={`Porte de l’anneau ${ringTitle(frontRing ?? undefined)} : ${bossName(front)}`}>
                 <i aria-hidden="true">⚔</i>
               </button>
             </span>
@@ -299,21 +300,21 @@ export default function Universe({ data }: { data: UniverseData }) {
 
         {news && news2 && (
           <>
-            <span className="uv-shoot" style={{ left: news2.x - 190, top: news2.y - 150 }} aria-hidden="true" />
-            <span className="uv-news uv-ui" role="status"><i aria-hidden="true">✦</i><b>{news.pseudo}</b> vient de vaincre le boss du S{news.semester}</span>
+            {news2.visible && <span className="uv-shoot" style={{ left: news2.x - 190, top: news2.y - 150 }} aria-hidden="true" />}
+            <span className="uv-news uv-ui" role="status"><i aria-hidden="true">✦</i><b>{news.pseudo}</b> vient de franchir l’anneau « {ringTitle(ringOf(news.ring))} »</span>
           </>
         )}
         {lift && liftOn && (
           <div className="uv-toast uv-ui" role="status">
-            <span className="uv-k">BOSS DU S{prevContent(U, lift)} VAINCU</span>
-            <b>Le brouillard se lève sur le S{lift}</b>
-            <span>{ringOf(lift).n} projets découverts{fogK ? ` · une nouvelle brume apparaît sur le S${fogK}` : ''}</span>
+            <span className="uv-k">{bossName(prevK).toUpperCase()} · VAINCU</span>
+            <b>Le brouillard se lève sur l’anneau « {ringTitle(ringOf(lift))} »</b>
+            <span>{ringOf(lift).n} projets découverts{fogK ? ` · une nouvelle brume apparaît plus loin` : ''} · ton noyau continue de brûler</span>
           </div>
         )}
 
         {/* navigation */}
         <div className="uv-top uv-ui">
-          <div className="uv-crumb"><b>Univers</b><span>·</span>{info.front > 12 ? 'tout est découvert' : fogK ? 'clique sur la brume pour sortir ta longue-vue' : 'tu es au bord de l’univers connu'}</div>
+          <div className="uv-crumb"><b>Univers</b><span>·</span>{realFront > nR ? 'tout est découvert' : fogK ? 'clique sur la brume pour sortir ta longue-vue' : 'tu es au bord de l’univers connu'}</div>
           <div className="uv-find">
             <label>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
@@ -325,30 +326,31 @@ export default function Universe({ data }: { data: UniverseData }) {
               <ul role="listbox">
                 {found.map((n) => (
                   <li key={n.id}><button type="button" onClick={() => { pick(n); setQ(''); }}>
-                    <i style={{ background: n.color }} /><span>{n.title}</span><em>S{n.k}</em>
+                    <i style={{ background: n.color }} /><span>{n.title}</span><em>{data.ues.find((u) => u.id === n.ue)?.code ?? ''}</em>
                   </button></li>
                 ))}
               </ul>
             )}
           </div>
           {isAdmin && <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>}
+          {isAdmin && <a className="uv-admin" href="/bocal/univers">Constructeur →</a>}
         </div>
 
-        <nav className="uv-rail uv-ui" aria-label="Semestres">
-          <span className="uv-k">SEMESTRES</span>
+        <nav className="uv-rail uv-ui" aria-label="Anneaux">
+          <span className="uv-k">ANNEAUX</span>
           {U.rings.map((r) => {
             const st = r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'off';
             return (
               <button key={r.k} type="button" className={st} onClick={() => { frameRing(r.k); if (r.k > front && !r.empty) { setSel(null); setPanel({ kind: 'lv', k: r.k }); } }}>
-                <span>S{r.k}</span>
-                <em>{CYCLE[r.k]}{st === 'done' ? ' ✓' : st === 'cur' ? ` · ${goldFront}/${frontNodes.length}` : st === 'fog' ? ' · brume' : ''}</em>
+                <span>{r.name}</span>
+                <em>{r.subtitle ?? ''}{st === 'done' ? ' · ✓' : st === 'cur' ? ` · ${goldFront}/${frontNodes.length}` : st === 'fog' ? ' · brume' : ''}</em>
               </button>
             );
           })}
         </nav>
 
         <div className="uv-zoom uv-ui">
-          {front <= 12 && <button type="button" className="me" onClick={() => frameRing(front)}>◎ Mon anneau</button>}
+          {front <= nR && <button type="button" className="me" onClick={() => frameRing(front)}>◎ Mon anneau</button>}
           <div className="zb">
             <button type="button" onClick={() => zoomAt(0.8, size.W / 2, size.H / 2, true)} aria-label="Dézoomer">−</button>
             <button type="button" className="p" onClick={frameAll} title="Tout l’univers (0)">{Math.round(view.s * 100)} %</button>
@@ -362,33 +364,32 @@ export default function Universe({ data }: { data: UniverseData }) {
           <span className="hint">glisser · molette · /</span>
         </div>
 
-        {/* fiche d'un projet */}
         {cur && !panel && (
           <aside className="uv-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">S{cur.k} · {data.ues.find((u) => u.id === cur.ue)?.code ?? ''}</span>
+            <span className="uv-k">{ringTitle(ringOf(cur.k)).toUpperCase()} · {data.ues.find((u) => u.id === cur.ue)?.code ?? ''}</span>
             <h2>{cur.title}</h2>
-            <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)} parent={cur.parent ? U.byId[cur.parent] : undefined} />
+            <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)}
+              blockers={[...needsOf(cur), ...(gateOn && cur.k === 1 && !cur.center && !needsOf(cur).length ? [U.center!.id] : [])].filter((p) => U.byId[p] && stOf(p) !== 'ref').map((p) => U.byId[p])}
+              core={cur.k === 1 && realFront > 1} start={cur.center} />
           </aside>
         )}
 
-        {/* porte du semestre */}
-        {panel?.kind === 'gate' && front <= 12 && (
+        {panel?.kind === 'gate' && frontRing && (
           <aside className="uv-card wide" aria-live="polite">
             <button type="button" className="x" onClick={() => setPanel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">PORTE DU S{front} · {CYCLE[front]}</span>
+            <span className="uv-k">PORTE · {frontRing.name.toUpperCase()}</span>
             <h2>{bossName(front)}</h2>
-            <GateBody k={front} nodes={frontNodes} stOf={stOf} info={info} setting={setting(front)} onPick={pick} />
+            <GateBody ring={frontRing} next={U.rings.find((r) => r.k > front && !r.empty)} nodes={frontNodes} stOf={stOf} info={info} onPick={pick} />
           </aside>
         )}
 
-        {/* longue-vue */}
         {lvK && (
           <aside className="uv-card wide" aria-live="polite">
             <button type="button" className="x" onClick={() => setPanel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">LONGUE-VUE · SEMESTRE {lvK} · {CYCLE[lvK]}</span>
+            <span className="uv-k">LONGUE-VUE · {ringOf(lvK).name.toUpperCase()}{ringOf(lvK).subtitle ? ` · ${ringOf(lvK).subtitle}` : ''}</span>
             <h2>{lvK === fogK ? 'Ce qui t’attend dans la brume' : 'Loin dans la brume'}</h2>
-            <LongueVue k={lvK} near={lvK === fogK} U={U} info={info} front={front} ues={data.ues} onGate={() => setPanel({ kind: 'gate' })} />
+            <LongueVue k={lvK} near={lvK === fogK} U={U} info={info} front={front} onGate={() => setPanel({ kind: 'gate' })} />
           </aside>
         )}
       </div>
@@ -396,55 +397,43 @@ export default function Universe({ data }: { data: UniverseData }) {
   );
 }
 
-/** Étiquettes S1…S12 à gauche des anneaux : on saute celles qui se chevaucheraient à ce zoom. */
-function ringLabels(U: U, front: number, s: number) {
-  const out: U['rings'] = [];
-  let last = -1e9;
-  for (const r of [...U.rings].sort((a, b) => (a.k === front ? -1 : b.k === front ? 1 : a.k - b.k))) {
-    if (r.k !== front && out.some((o) => Math.abs(o.r1 - r.r1) * s < 30)) continue;
-    out.push(r);
-    last = r.r1;
-  }
-  void last;
-  return out;
-}
-
 function prevContent(U: U, k: number) {
   for (let j = k - 1; j >= 1; j--) if (!U.rings[j - 1].empty) return j;
-  return k - 1;
+  return Math.max(1, k - 1);
 }
+
+/** Rayon de l'orbite des étudiants d'un anneau : sur sa ligne (au-delà du dernier : près de la thèse). */
+function orbitR(U: U, k: number) { return k > U.rings.length ? U.R + 100 : U.rings[k - 1].r1; }
 
 /** Position à l'écran de l'avatar d'un étudiant (pour viser l'étoile filante). */
 function peerScreen(U: U, info: UniInfo, n: UniInfo['recent'][number], v: View) {
   const peer = info.peers.find((p) => p.pseudo === n.pseudo);
-  const k = peer?.semester ?? Math.min(13, n.semester + 1);
-  const r = k > 12 ? U.R + 90 : (U.rings[k - 1].r0 + U.rings[k - 1].r1) / 2;
+  const k = peer?.ring ?? n.ring + 1;
+  const r = orbitR(U, k);
   const a = ((hash(n.pseudo) % 360) * Math.PI) / 180;
-  return { x: v.tx + Math.cos(a) * r * v.s, y: v.ty + Math.sin(a) * r * v.s };
+  return { x: v.tx + Math.cos(a) * r * v.s, y: v.ty + Math.sin(a) * r * v.s, visible: !!peer };
 }
 
-/* ---------- anneaux, chemins et brouillard (SVG, coordonnées du monde) ---------- */
+/* ---------- anneaux et chemins (SVG, coordonnées du monde) ---------- */
 const WorldSvg = memo(function WorldSvg({ U, front, fogK, lift, sw, lit, isLocked, stOf }: {
   U: U; front: number; fogK: number | null; lift: number | null; sw: number; lit: Set<string>; isLocked: (n: UNode) => boolean; stOf: (id: string) => St;
 }) {
-  const R = U.R + 320;
+  const R = U.R + 340;
   return (
     <svg className="uv-svg" viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} style={{ left: -R, top: -R, width: 2 * R, height: 2 * R }} aria-hidden="true">
-      {/* la bande de son semestre, à peine teintée */}
-      {front <= 12 && !U.rings[front - 1].empty && (() => { const r = U.rings[front - 1]; return <circle cx="0" cy="0" r={(r.r0 + r.r1) / 2} fill="none" stroke="rgba(55,138,221,.06)" strokeWidth={r.r1 - r.r0} />; })()}
+      {front <= U.rings.length && front > 1 && !U.rings[front - 1].empty && (() => { const r = U.rings[front - 1]; return <circle cx="0" cy="0" r={(r.r0 + r.r1) / 2} fill="none" stroke="rgba(55,138,221,.06)" strokeWidth={r.r1 - r.r0} />; })()}
       {U.rings.map((r) => {
         const cls = r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far';
         const dash = cls === 'fog' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
-        return <circle key={r.k} className={`uv-ring ${cls} ${lift === r.k ? 'lifted' : ''}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash}
-          strokeWidth={(cls === 'cur' ? 2.6 : cls === 'done' ? 2 : cls === 'fog' ? 1.6 : 1.1) * sw} />;
+        return <circle key={r.k} className={`uv-ring ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash}
+          strokeWidth={(cls === 'cur' ? 2.6 : cls === 'done' ? 2.2 : cls === 'fog' ? 1.6 : 1.1) * sw} />;
       })}
-      <circle cx="0" cy="0" r={U.core + 10} fill="none" className="uv-ring done" strokeWidth={1.2 * sw} strokeDasharray={`${2 * sw} ${7 * sw}`} />
-      {U.links.filter((l) => U.byId[l.to].k <= front).map((l) => {
+      {U.links.filter((l) => U.byId[l.to].k <= front && U.byId[l.from].k <= front).map((l) => {
         const n = U.byId[l.to];
         const dead = isLocked(n);
         const on = stOf(l.to) !== 'none';
         return (
-          <g key={l.id} className={`uv-lk ${dead ? 'dead' : 'acc'} ${on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''} ${lift === n.k ? 'rvl' : ''}`}
+          <g key={l.id} className={`uv-lk ${dead ? 'dead' : 'acc'} ${on ? 'on' : ''} ${l.cross ? 'cross' : ''} ${l.trail ? 'trail' : ''} ${lit.has(l.id) ? 'lit' : ''} ${lift === n.k ? 'rvl' : ''}`}
             style={{ ['--c' as string]: l.color, ['--d' as string]: `${rd(Math.min(2.4, 0.2 + Math.hypot(l.x1, l.y1) / 1500))}s`, ['--dl' as string]: `${rd(2 + Math.abs(n.a + Math.PI / 2) * 0.9)}s` }}>
             <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} strokeWidth={(lit.has(l.id) ? 3.6 : 2.6) * sw} />
             <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} strokeWidth={2 * sw} strokeDasharray={`${4 * sw} ${10 * sw}`} />
@@ -460,18 +449,17 @@ const FogLayer = memo(function FogLayer({ U, front, fogK, lift, onOpen }: { U: U
   const out: React.ReactNode[] = [];
   const blobs = (k: number, dense: boolean, cls: string) => {
     const r = U.rings[k - 1];
-    const mid = (r.r0 + r.r1) / 2, th = Math.max(140, r.r1 - r.r0);
-    const n = Math.max(dense ? 18 : 10, Math.round((2 * Math.PI * mid) / (dense ? 130 : 260)));
+    const mid = (r.r0 + r.r1) / 2, th = Math.max(160, r.r1 - r.r0);
+    const n = Math.max(dense ? 20 : 10, Math.round((2 * Math.PI * mid) / (dense ? 150 : 280)));
     for (let i = 0; i < n; i++) {
       const h = hash(`${k}-${i}`);
       const a = (2 * Math.PI * i) / n + ((h % 100) / 100) * 0.2;
-      const rr = mid + (((h >> 8) % 100) / 100 - 0.5) * th * 0.35;
-      const d = th * (dense ? 1.5 : 1.9) * (0.8 + ((h >> 16) % 40) / 100);
+      const rr = mid + (((h >> 8) % 100) / 100 - 0.5) * th * 0.5;
+      const d = Math.min(th, 420) * (dense ? 1.4 : 1.7) * (0.8 + ((h >> 16) % 40) / 100);
       const top = Math.abs(((a + Math.PI / 2 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);   // distance au haut de l'anneau
       out.push(<span key={`f${k}-${i}`} className={`uv-fog ${dense ? '' : 'thin'} ${cls}`} style={{ left: rd(Math.cos(a) * rr), top: rd(Math.sin(a) * rr), width: rd(d), height: rd(d), ['--dl' as string]: `${rd(1.1 + (Math.PI - top) * 0.5)}s` }} />);
     }
   };
-  // le semestre qui vient de s'ouvrir : sa brume se dissipe
   if (lift) {
     blobs(lift, true, 'lift');
     for (const n of U.nodes) if (n.k === lift) out.push(<span key={`g${n.id}`} className="uv-sil gone" style={{ left: n.x, top: n.y, ['--c' as string]: n.color, ['--dl' as string]: `${rd(1.9 + Math.abs(n.a + Math.PI / 2) * 0.9)}s` }} />);
@@ -479,20 +467,18 @@ const FogLayer = memo(function FogLayer({ U, front, fogK, lift, onOpen }: { U: U
   if (fogK) {
     blobs(fogK, true, lift ? 'newfog' : '');
     for (const n of U.nodes) {
-      if (n.k !== fogK) continue;
-      if (n.beacon) continue;
-      out.push(<button key={`s${n.id}`} type="button" className={`uv-sil ${lift ? 'newfog' : ''}`} style={{ left: n.x, top: n.y, ['--c' as string]: n.color }} onClick={() => onOpen(fogK)} aria-label={`Un projet du S${fogK}, dans la brume : sortir la longue-vue`} />);
+      if (n.k !== fogK || n.beacon) continue;
+      out.push(<button key={`s${n.id}`} type="button" className={`uv-sil ${lift ? 'newfog' : ''}`} style={{ left: n.x, top: n.y, ['--c' as string]: n.color }} onClick={() => onOpen(fogK)} aria-label="Un projet dans la brume : sortir la longue-vue" />);
     }
     const r = U.rings[fogK - 1];
     out.push(<span key="lvb" className="uv-pin" style={{ left: rd(Math.cos(-1.22) * ((r.r0 + r.r1) / 2)), top: rd(Math.sin(-1.22) * ((r.r0 + r.r1) / 2)) }}><button type="button" className="uv-lvhint" onClick={() => onOpen(fogK)}>🔭 Longue-vue</button></span>);
   }
   for (const r of U.rings) if (r.k > front && r.k !== fogK && !r.empty) blobs(r.k, false, '');
-  // les phares : visibles à travers la brume, à n'importe quelle distance
   for (const n of U.nodes) {
     if (!n.beacon || n.k <= front) continue;
     out.push(
-      <button key={`p${n.id}`} type="button" className="uv-pin uv-phare" style={{ left: n.x, top: n.y }} onClick={() => onOpen(n.k)} aria-label={`Phare : ${n.title}, S${n.k}`}>
-        <i /><b className={n.k % 2 ? '' : 'up'}>{n.name.toUpperCase()} · S{n.k}</b>
+      <button key={`p${n.id}`} type="button" className="uv-pin uv-phare" style={{ left: n.x, top: n.y }} onClick={() => onOpen(n.k)} aria-label={`Phare : ${n.title}`}>
+        <i /><b>{n.name.toUpperCase()} · {U.rings[n.k - 1].name.toUpperCase()}</b>
       </button>,
     );
   }
@@ -508,12 +494,13 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
     <>
       {U.nodes.filter((n) => n.k <= front).map((n) => {
         const st = stOf(n.id), p = progress[n.id], locked = isLocked(n);
-        const tip = locked ? `Verrouillé · valide d’abord « ${U.byId[n.parent ?? '']?.name ?? 'le projet précédent'} »` : st !== 'none' ? `${ST_LABEL[st]} · ${p?.pct ?? 0} %` : 'Éteint';
+        const blocker = needsOf(n).map((x) => U.byId[x]).find((x) => x && stOf(x.id) !== 'ref');
+        const tip = locked ? `Verrouillé · valide d’abord « ${blocker?.name ?? 'le projet précédent'} »` : st !== 'none' ? `${ST_LABEL[st]} · ${p?.pct ?? 0} %${p?.pale ? ' · il pâlit' : ''}` : 'Éteint';
         const long = Math.max(...n.name.split(/\s+/).map((w) => w.length)) >= 12;
         const c = counts[n.id] ?? 0;
         return (
           <button key={n.id} type="button"
-            className={`uv-nd ${st} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''}`}
+            className={`uv-nd ${st} ${n.center ? 'center' : ''} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''}`}
             style={{ left: n.x, top: n.y, ['--c' as string]: n.color, ['--p' as string]: p?.pct ?? 0, ['--d' as string]: `${rd(Math.min(2.6, 0.25 + n.r / 1500))}s`,
                      ['--dl' as string]: `${rd(2 + Math.abs(n.a + Math.PI / 2) * 0.9)}s`, ['--fl' as string]: `${rd(-(n.r % 7))}s` }}
             onMouseEnter={locked ? undefined : () => onHover(n.id)} onMouseLeave={locked ? undefined : () => onHover(null)}
@@ -530,25 +517,26 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
   );
 });
 
-/* ---------- les autres étudiants, en orbite lente sur leur semestre ---------- */
-const Peers = memo(function Peers({ U, info }: { U: U; info: UniInfo }) {
+/* ---------- les autres étudiants, en orbite lente sur l'anneau où ils se trouvent (la brume cache les autres) ---------- */
+const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; front: number }) {
   const by: Record<number, UniInfo['peers']> = {};
-  for (const p of info.peers ?? []) (by[p.semester] ??= []).push(p);
+  for (const p of info.peers ?? []) if (p.ring <= front) (by[p.ring] ??= []).push(p);
   const out: React.ReactNode[] = [];
   for (const [ks, list] of Object.entries(by)) {
     const k = Number(ks);
-    const r = rd(k > 12 ? U.R + 90 : (U.rings[k - 1].r0 + U.rings[k - 1].r1) / 2);
-    const per = Math.round(480 + r * 0.45);          // un tour en 8 à 15 minutes
-    const shown = list.slice(0, 8);
+    const r = rd(orbitR(U, k));
+    const per = Math.round(480 + r * 0.25);          // un tour en 8 à 18 minutes
+    const total = info.counts?.[ks] ?? list.length;
+    const shown = list.slice(0, 14);
     shown.forEach((p, i) => {
       const deg = hash(p.pseudo) % 360;
       const col = PEER_COLORS[hash(p.pseudo + '#') % PEER_COLORS.length];
       out.push(
         <span key={p.pseudo} className="uv-orbit" style={{ ['--per' as string]: `${per}s`, ['--del' as string]: `${rd(-(deg / 360) * per)}s` }}>
           <span className="uv-peerpos" style={{ left: r }}>
-            <span className="uv-peer" title={`${p.pseudo} · S${k > 12 ? '12 ✓' : k}`}>
+            <span className="uv-peer" title={`${p.pseudo} · ${k > U.rings.length ? 'univers traversé' : U.rings[k - 1].name}`}>
               <i style={{ background: col }}>{p.pseudo.slice(0, 2).toUpperCase()}</i>
-              <span>{p.pseudo} <em>{k > 12 ? '✦' : `S${k}`}</em>{i === shown.length - 1 && list.length > shown.length ? <em> +{list.length - shown.length}</em> : null}</span>
+              <span>{p.pseudo}{i === shown.length - 1 && total > shown.length + 1 ? <em> +{total - shown.length - 1}</em> : null}</span>
             </span>
           </span>
         </span>,
@@ -559,7 +547,7 @@ const Peers = memo(function Peers({ U, info }: { U: U; info: UniInfo }) {
 });
 
 /* ---------- contenus des panneaux ---------- */
-function NodeBody({ n, st, p, count, locked, parent }: { n: UNode; st: St; p?: ItemProgress; count: number; locked: boolean; parent?: UNode }) {
+function NodeBody({ n, st, p, count, locked, blockers, core, start }: { n: UNode; st: St; p?: ItemProgress; count: number; locked: boolean; blockers: UNode[]; core: boolean; start: boolean }) {
   const pct = p?.pct ?? 0;
   return (
     <>
@@ -572,26 +560,28 @@ function NodeBody({ n, st, p, count, locked, parent }: { n: UNode; st: St; p?: I
           <span className="hint">{st === 'none' ? '' : p?.pale ? 'Il pâlit : reviens le réviser' : st === 'app' ? `Éclat à ${p?.bright ?? 60} %` : st === 'cor' ? `Nova à ${p?.master ?? 85} %` : 'Validé'}</span>
         </div>
       </div>
+      {start && <p className="msg core">Le projet de départ : toutes les branches de l’odontologie partent d’ici. Allume-le en Nova pour les ouvrir.</p>}
+      {core && !start && <p className="msg core">Un astre du noyau : la base de ta pratique. Garde-le en Nova en le révisant de temps en temps.</p>}
       {locked
-        ? <p className="msg">Verrouillé : valide d’abord « {parent?.title ?? 'le projet précédent'} » (en Nova) pour ouvrir ce projet.</p>
+        ? <p className="msg">Verrouillé : valide d’abord {blockers.length ? blockers.map((b) => `« ${b.title} »`).join(', ') : 'le projet précédent'} (en Nova) pour ouvrir ce projet.</p>
         : <a href={`/cours/${n.id}`} className="go">{p ? 'Reprendre le projet' : 'Voir le projet'} →</a>}
     </>
   );
 }
 
-function GateBody({ k, nodes, stOf, info, setting, onPick }: {
-  k: number; nodes: UNode[]; stOf: (id: string) => St; info: UniInfo; setting?: UniInfo['settings'][number]; onPick: (n: UNode) => void;
-}) {
+function GateBody({ ring, next, nodes, stOf, info, onPick }: { ring: URing; next?: URing; nodes: UNode[]; stOf: (id: string) => St; info: UniInfo; onPick: (n: UNode) => void }) {
   const left = nodes.filter((n) => stOf(n.id) !== 'ref');
   const done = nodes.length - left.length;
-  const boss = info.boss && info.boss.semester === k ? info.boss : null;
-  const pass = setting?.pass ?? 70, direct = setting?.direct ?? 80, xp = setting?.xp ?? 300;
+  const boss = info.boss && info.boss.ring === ring.k ? info.boss : null;
+  const def = info.rings.find((r) => r.ring === ring.k);
+  const pass = def?.pass ?? 70, direct = def?.direct ?? 80, xp = def?.xp ?? 500;
   const wait = boss?.direct_wait ?? 0;
   const h = Math.ceil(wait / 3600);
+  const where = next ? `l’anneau « ${next.name} »` : 'la fin de l’univers';
   return (
     <>
       <div className="gbar"><span style={{ width: `${nodes.length ? (100 * done) / nodes.length : 0}%` }} /></div>
-      <span className="small"><b>{done}/{nodes.length}</b> projets du S{k} en Nova{boss?.ready ? ` · ${boss.questions} QCM dans l’arène` : ''}</span>
+      <span className="small"><b>{done}/{nodes.length}</b> projets en Nova{boss?.ready ? ` · ${boss.questions} QCM dans l’arène` : ''}</span>
       {left.length > 0 && (
         <ul className="left">
           {left.slice(0, 7).map((n) => (
@@ -601,19 +591,19 @@ function GateBody({ k, nodes, stOf, info, setting, onPick }: {
         </ul>
       )}
       {!boss?.ready ? (
-        <p className="msg">Le boss du S{k} se prépare : il lui faut au moins 5 QCM. En attendant, l’anneau s’ouvre dès que tous ses projets sont en Nova.</p>
+        <p className="msg">Ce boss se prépare : il lui faut au moins 5 QCM. En attendant, {where} s’ouvre dès que tous les projets sont en Nova.</p>
       ) : boss.gold ? (
         <>
-          <p className="msg">Tous tes projets brillent en Nova. Le boss t’attend : {setting?.questions ?? 20} QCM pris dans tout le semestre, {pass} % pour passer, +{xp} XP.</p>
-          <a className="go boss" href={`/holygraph/boss/${k}`}>⚔ Affronter le boss →</a>
+          <p className="msg">Tous tes projets brillent en Nova. Le boss garde {where} : {def?.questions ?? 20} QCM pris dans tout l’anneau, {pass} % pour passer, +{xp} XP.</p>
+          <a className="go boss" href={`/holygraph/boss/${ring.k}`}>⚔ Affronter le boss →</a>
         </>
       ) : (
         <>
-          <p className="msg">Valide les {left.length} projet{left.length > 1 ? 's' : ''} restant{left.length > 1 ? 's' : ''} pour affronter le boss dans les règles ({pass} %).
+          <p className="msg">Valide les {left.length} projet{left.length > 1 ? 's' : ''} restant{left.length > 1 ? 's' : ''} pour affronter le boss dans les règles ({pass} %) et ouvrir {where}.
             Tu arrives en cours de route ? Le défi direct t’ouvre l’anneau d’un coup, mais il faut {direct} % et tu n’as qu’un essai par jour.</p>
           {wait > 0
             ? <span className="go off">Défi direct : prochain essai dans {h} h</span>
-            : <a className="go ghost" href={`/holygraph/boss/${k}?direct=1`}>Tenter le défi direct ({direct} %) →</a>}
+            : <a className="go ghost" href={`/holygraph/boss/${ring.k}?direct=1`}>Tenter le défi direct ({direct} %) →</a>}
         </>
       )}
       {boss?.last && <span className="small dim">Dernier combat : {boss.last.score} % {boss.last.won ? '· gagné' : '· perdu'}{boss.last.direct ? ' (défi direct)' : ''}</span>}
@@ -621,20 +611,21 @@ function GateBody({ k, nodes, stOf, info, setting, onPick }: {
   );
 }
 
-function LongueVue({ k, near, U, info, front, ues, onGate }: { k: number; near: boolean; U: U; info: UniInfo; front: number; ues: UniUE[]; onGate: () => void }) {
-  const st = info.sems?.find((s) => s.semester === k);
+function LongueVue({ k, near, U, info, front, onGate }: { k: number; near: boolean; U: U; info: UniInfo; front: number; onGate: () => void }) {
+  const st = info.stats?.find((s) => s.ring === k);
   const ring = U.rings[k - 1];
+  const ues = U.labels.filter((l) => l.k === k);
   const beacons = U.nodes.filter((n) => n.k === k && n.beacon);
-  const there = (info.peers ?? []).filter((p) => p.semester === k);
-  const nThere = info.counts?.[String(k)] ?? there.length;
+  const nThere = info.counts?.[String(k)] ?? 0;
+  const frontRing = front <= U.rings.length ? U.rings[front - 1] : null;
   return (
     <>
       <div className="kv">
         <div><b>{st?.items ?? ring.n}</b><span>projets</span></div>
-        <div><b>{ring.sectors.length}</b><span>UE</span></div>
+        <div><b>{ues.length}</b><span>UE</span></div>
         <div><b>{(st?.xp ?? 0).toLocaleString('fr-FR')}</b><span>XP à gagner</span></div>
       </div>
-      {near && <div className="chips">{ring.sectors.map((s) => <span key={s.id}>{s.code} · {ues.find((u) => u.id === s.id)?.title ?? s.title}</span>)}</div>}
+      {near && ues.length > 0 && <div className="chips">{ues.map((s) => <span key={s.id}>{s.code} · {s.title}</span>)}</div>}
       {beacons.length > 0 && (
         <>
           <span className="uv-k">PHARE{beacons.length > 1 ? 'S' : ''}</span>
@@ -642,19 +633,14 @@ function LongueVue({ k, near, U, info, front, ues, onGate }: { k: number; near: 
         </>
       )}
       <span className="uv-k">ILS Y SONT DÉJÀ</span>
-      {nThere > 0 ? (
-        <div className="peers2">
-          {there.slice(0, 5).map((p) => <i key={p.pseudo} style={{ background: PEER_COLORS[hash(p.pseudo + '#') % PEER_COLORS.length] }} title={p.pseudo}>{p.pseudo.slice(0, 2).toUpperCase()}</i>)}
-          <span>{nThere} étudiant{nThere > 1 ? 's' : ''}{there.length > 5 ? `, dont ${there.slice(0, 2).map((p) => p.pseudo).join(', ')}` : ''}</span>
-        </div>
-      ) : <span className="small dim">Personne pour l’instant : sois le premier à lever la brume.</span>}
+      <span className="small dim">{nThere > 0 ? `${nThere} étudiant${nThere > 1 ? 's' : ''}, cachés par la brume.` : 'Personne pour l’instant : sois le premier à lever la brume.'}</span>
       <div className="sep" />
-      {front <= 12 && (
+      {frontRing && (
         <>
           <span className="small dim">{near
-            ? `Pour dissiper la brume : vaincs le boss du S${front}${info.boss?.gold ? '' : ', après avoir validé tous ses projets (ou en défi direct)'}.`
-            : `Il faudra d’abord franchir les anneaux qui t’en séparent.`}</span>
-          <button type="button" className="go" onClick={onGate}>Voir la porte du S{front} →</button>
+            ? `Pour dissiper la brume : vaincs le boss de l’anneau « ${frontRing.name} »${info.boss?.gold ? '' : ', après avoir validé tous ses projets (ou en défi direct)'}.`
+            : 'Il faudra d’abord franchir les anneaux qui t’en séparent.'}</span>
+          <button type="button" className="go" onClick={onGate}>Voir la porte · {frontRing.name} →</button>
         </>
       )}
     </>
@@ -668,6 +654,7 @@ const CSS = `
 .uv-k{font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#85B7EB}
 .uv-stats{display:flex;gap:22px;flex-wrap:wrap;font-size:13px;color:#9DBDDC}
 .uv-stats b{color:#FFFFFF;font-size:17px;margin-right:4px}
+.uv-stats .warn{color:#F5C77E}
 .uv-view{--mx:0;--my:0;position:relative;height:clamp(560px,calc(100dvh / var(--z,1) - 230px),980px);overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#0C2742 0%,#07192D 55%,#05121F 100%);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));font-family:Inter,system-ui,sans-serif;color:#FFFFFF;user-select:none;cursor:grab;touch-action:none}
 .uv-view.dragging{cursor:grabbing}
 .uv-nebula{position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(ellipse 40% 30% at 22% 30%,rgba(55,138,221,.10),transparent 70%),radial-gradient(ellipse 35% 28% at 82% 70%,rgba(139,133,240,.07),transparent 70%)}
@@ -684,18 +671,34 @@ const CSS = `
 .uv-lk.dead .base{stroke:#6E737B;opacity:.9}
 .uv-lk .flow{stroke:#85B7EB;opacity:0}
 .uv-lk.on.acc .flow{opacity:.35;animation:uvflow 16s linear infinite}
+.uv-lk.cross.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 45%,#F5C77E)}
 .uv-lk.lit .base{stroke:var(--c,#85B7EB);filter:drop-shadow(0 0 5px var(--c,#378ADD))}
 .uv-lk.lit .flow{opacity:1;stroke:color-mix(in srgb,var(--c,#85B7EB) 40%,#FFFFFF);animation:uvflow 2.4s linear infinite}
 .has-focus .uv-lk:not(.lit){opacity:.35}
 @keyframes uvflow{to{stroke-dashoffset:-140}}
 /* le cœur */
-.uv-core{position:absolute;left:0;top:0;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 40% 35%,#FFF7DA,#F5C56B 40%,#B7761A 85%);box-shadow:0 0 50px rgba(239,159,39,.6),0 0 120px rgba(239,159,39,.25);color:#3A2405;pointer-events:none}
-.uv-core b{font:700 40px 'JetBrains Mono',monospace;line-height:1}
-.uv-core span{font:700 12px Inter,sans-serif;letter-spacing:.04em}
+.uv-core{position:absolute;left:0;top:0;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 40% 35%,#FFFBEA,#FFD27A 35%,#EF9F27 65%,#9A5A0E 92%);box-shadow:0 0 calc(40px + 80px * var(--burn,.5)) rgba(255,190,90,calc(.35 + .6 * var(--burn,.5))),0 0 calc(120px + 260px * var(--burn,.5)) rgba(239,159,39,calc(.15 + .45 * var(--burn,.5)));color:#3A2405;pointer-events:none;filter:saturate(calc(.55 + .45 * var(--burn,.5)));animation:uvburn 5s ease-in-out infinite}
+.uv-core .k{font:700 12px 'JetBrains Mono',monospace;letter-spacing:.2em}
+.uv-core b{font:700 52px 'JetBrains Mono',monospace;line-height:1}.uv-core b small{font-size:22px}
+.uv-core span{font:700 13px Inter,sans-serif;letter-spacing:.04em}
+@keyframes uvburn{50%{transform:scale(1.04)}}
+.uv-nd.center{width:180px;height:180px;margin:-90px 0 0 -90px;z-index:2}
+.uv-nd.center .orb{width:160px;height:160px;animation:uvburn 5s ease-in-out infinite}
+.uv-nd.center .nm{width:130px;font-size:17px;-webkit-line-clamp:4}
+.uv-nd.center .pr{width:184px;height:184px;-webkit-mask:radial-gradient(circle,transparent 88px,#000 89px);mask:radial-gradient(circle,transparent 88px,#000 89px)}
+.uv-nd.center::before{content:"";position:absolute;inset:-46px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,210,122,calc(.15 + .35 * var(--burn,.5))),transparent 70%)}
+.uv-nd.center.ref .orb{box-shadow:0 0 calc(30px + 60px * var(--burn,.5)) rgba(255,190,90,.9),0 0 calc(80px + 160px * var(--burn,.5)) rgba(239,159,39,.6)}
+.far .uv-nd.center .nm{opacity:1}
+.uv-nd.center .tip{bottom:190px}
+.uv-bl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;color:color-mix(in srgb,var(--c) 70%,#FFFFFF);padding:2px 8px;border-radius:999px;background:rgba(5,18,31,.8);pointer-events:none}
+.uv-lk.trail .base{stroke-width:calc(1.6px * var(--sw,1));opacity:.75}
+.uv-glow{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,200,110,calc(.10 + .22 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.05 + .12 * var(--burn,.5))) 35%,rgba(239,159,39,.02) 70%,transparent 72%)}
 /* étiquettes des anneaux et des UE (taille constante à l'écran) */
 .uv-pin{position:absolute;width:0;height:0;transform:scale(var(--inv));transform-origin:0 0}
-.uv-rlab{position:absolute;right:6px;top:0;transform:translateY(-50%);font:700 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:#6F8FB0;white-space:nowrap;pointer-events:none;padding:2px 6px;border-radius:4px;background:rgba(5,18,31,.75)}
-.uv-rlab.done{color:#F5C77E}.uv-rlab.cur{color:#FFFFFF;background:#378ADD}.uv-rlab.fog{color:#9DBDDC}
+.uv-rlab{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;pointer-events:none;padding:4px 10px;border-radius:6px;background:rgba(5,18,31,.82);box-shadow:inset 0 0 0 1px #24486E;color:#6F8FB0}
+.uv-rlab b{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
+.uv-rlab em{font-style:normal;font-size:10.5px;opacity:.85}
+.uv-rlab.done{color:#F5C77E;box-shadow:inset 0 0 0 1px rgba(239,159,39,.6)}.uv-rlab.cur{color:#FFFFFF;background:#185FA5;box-shadow:none}.uv-rlab.fog{color:#9DBDDC}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
 /* les astres */
@@ -789,12 +792,14 @@ const CSS = `
 .uv-find li button:hover{background:#17375A}
 .uv-find li i{width:10px;height:10px;border-radius:50%;flex:none}.uv-find li span{flex:1}.uv-find li em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;color:#85B7EB}
 .uv-admin{min-height:40px;padding:0 14px;border-radius:6px;border:1px dashed #EF9F27;background:rgba(7,25,45,.88);color:#F5C77E;font:600 12px Inter,sans-serif;cursor:pointer}
+.uv-admin{display:inline-flex;align-items:center;text-decoration:none}
 .uv-admin.on{background:#EF9F27;color:#3A2405;border-style:solid}
 .uv-rail{position:absolute;left:16px;top:66px;display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:6px;background:rgba(7,25,45,.88);box-shadow:inset 0 0 0 1px #24486E;max-height:calc(100% - 140px);overflow:auto}
 .uv-rail .uv-k{font-size:9.5px;padding:0 6px 6px}
 .uv-rail button{display:flex;align-items:center;gap:10px;min-height:30px;padding:0 8px;border:none;border-radius:4px;background:transparent;color:#6F8FB0;font:600 12px Inter,sans-serif;text-align:left;cursor:pointer;white-space:nowrap}
-.uv-rail button span{font:700 11px 'JetBrains Mono',monospace;width:26px}
-.uv-rail button em{font-style:normal;font-size:11.5px}
+.uv-rail button{flex-direction:column;align-items:flex-start;gap:0;min-height:42px;padding:4px 10px}
+.uv-rail button span{font:700 12.5px Inter,sans-serif}
+.uv-rail button em{font-style:normal;font-size:11px;opacity:.85}
 .uv-rail button:hover{background:#10304F;color:#FFFFFF}
 .uv-rail .done{color:#F5C77E}.uv-rail .cur{background:#17375A;color:#FFFFFF;box-shadow:inset 3px 0 0 #378ADD}.uv-rail .fog{color:#9DBDDC}
 .uv-zoom{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
@@ -826,6 +831,7 @@ const CSS = `
 .uv-card .hint,.uv-card .dim{font-size:11.5px;color:#7F9DBB}
 .uv-card .small{font-size:12.5px;color:#CFE3F7;line-height:1.45}
 .uv-card .small.dim{color:#9DBDDC}
+.uv-card .msg.core{background:rgba(239,159,39,.12);color:#F5C77E}
 .uv-card .msg{margin:0;padding:12px 14px;border-radius:6px;background:#10304F;color:#CFE3F7;font-size:13px;line-height:1.5}
 .uv-card .go{min-height:46px;border-radius:6px;border:none;background:#FFFFFF;color:#0B2540!important;font:700 14px Inter,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
 .uv-card .go:hover{background:#CFE3F7}

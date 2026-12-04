@@ -1,18 +1,18 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { CYCLE, type UniInfo } from '@/lib/universe';
+import type { UniInfo } from '@/lib/universe';
 
-/* Le boss du semestre : un combat de QCM pris dans tous les projets du semestre.
+/* Le boss d'un anneau (ex. passage en externat) : un combat de QCM pris dans tous les projets de l'anneau.
    Chaque bonne réponse lui retire de la vie ; passé le seuil, l'anneau est franchi et le brouillard se lève. */
 
 type Opt = { letter: string; text: string };
 type Q = { id: string; kind: string; stem: string; options: Opt[]; single: boolean; project: string; color: string };
-type Start = { session: string; semester: number; direct: boolean; name: string; pass: number; xp: number; questions: Q[] };
+type Start = { session: string; ring: number; ring_name: string; direct: boolean; name: string; pass: number; xp: number; questions: Q[] };
 type Ans = { errors: number; correct: string[]; correction: string | null; trap: string | null; hits: number; answered: number; total: number };
-type Fin = { won: boolean; score: number; pass: number; xp: number; semester: number; front: number; hits?: number; total?: number };
+type Fin = { won: boolean; score: number; pass: number; xp: number; ring: number; front: number; front_name: string | null; hits?: number; total?: number };
 
-export default function SemBoss({ sem, direct }: { sem: number; direct: boolean }) {
+export default function SemBoss({ sem, direct }: { sem: number; direct: boolean }) {   // sem : numéro de l'anneau
   const supabase = useMemo(() => createClient(), []);
   const [info, setInfo] = useState<UniInfo | null>(null);
   const [err, setErr] = useState('');
@@ -29,8 +29,9 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
     supabase.rpc('my_universe').then(({ data, error }) => { if (error) setErr(error.message); else setInfo(data as UniInfo); });
   }, [supabase]);
 
-  const set = info?.settings?.find((x) => x.semester === sem);
-  const name = s?.name ?? (set?.name || `Gardien du S${sem}`);
+  const set = info?.rings?.find((x) => x.ring === sem);
+  const ringName = s?.ring_name ?? set?.name ?? `anneau ${sem}`;
+  const name = s?.name ?? (set?.boss || `Gardien · ${ringName}`);
   const pass = s?.pass ?? (direct ? set?.direct ?? 80 : set?.pass ?? 70);
   const total = s?.questions.length ?? set?.questions ?? 20;
   const need = Math.max(1, Math.ceil((pass / 100) * total));
@@ -39,7 +40,7 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
 
   const start = async () => {
     setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('sem_boss_start', { p_sem: sem, p_direct: direct });
+    const { data, error } = await supabase.rpc('ring_boss_start', { p_ring: sem, p_direct: direct });
     setBusy(false);
     if (error) { setErr(error.message); return; }
     const d = data as Start;
@@ -48,7 +49,7 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
   const answer = async () => {
     if (!s || !q || busy) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc('sem_boss_answer', { p_session: s.session, p_question: q.id, p_selected: picked });
+    const { data, error } = await supabase.rpc('ring_boss_answer', { p_session: s.session, p_question: q.id, p_selected: picked });
     setBusy(false);
     if (error) { setErr(error.message); return; }
     const a = data as Ans;
@@ -59,7 +60,7 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
   const finish = async () => {
     if (!s) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc('sem_boss_finish', { p_session: s.session });
+    const { data, error } = await supabase.rpc('ring_boss_finish', { p_session: s.session });
     setBusy(false);
     if (error) { setErr(error.message); return; }
     setFin(data as Fin);
@@ -88,8 +89,8 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
     /un essai par jour/i.test(e) ? 'Défi direct : un seul essai par jour. Reviens demain, le boss t’attendra.'
       : /ne garde pas/i.test(e) ? 'Ce boss ne garde pas ton anneau : retourne à l’univers pour trouver le tien.'
       : /prépare/i.test(e) ? 'Ce boss se prépare : le bocal doit encore lui donner des QCM.'
-      : /valide d'abord/i.test(e) ? 'Valide d’abord tous les projets du semestre, ou tente le défi direct depuis la porte.'
-      : /PGRST|schema cache|could not find/i.test(e) ? 'Les boss de semestre arrivent : le bocal doit encore lancer la migration 0026_univers.sql.'
+      : /valide d'abord/i.test(e) ? 'Valide d’abord tous les projets de l’anneau, ou tente le défi direct depuis la porte.'
+      : /PGRST|schema cache|could not find/i.test(e) ? 'Les boss d’anneau arrivent : le bocal doit encore lancer la migration 0027_univers_anneaux.sql.'
       : `Oups : ${e}`;
 
   return (
@@ -101,7 +102,7 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
       <div className={`sb-arena ${s && !fin ? 'fight' : ''} ${fin ? (fin.won ? 'won' : 'lost') : ''}`}>
         <div className="sb-boss" key={hit} aria-hidden="true"><i /><span /></div>
         <div className="sb-bar" role="img" aria-label={`Vie du boss : ${Math.round(hp * 100)} %`}><span style={{ width: `${hp * 100}%` }} /></div>
-        <span className="sb-k">{direct ? 'DÉFI DIRECT · ' : ''}BOSS DU S{sem} · {CYCLE[sem] ?? ''}</span>
+        <span className="sb-k">{direct ? 'DÉFI DIRECT · ' : ''}BOSS · {ringName.toUpperCase()}</span>
         <h1>{name}</h1>
       </div>
 
@@ -110,13 +111,13 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
       {!s && !fin && !err && (
         <section className="sb-card intro">
           <div className="kv">
-            <div><b>{set?.questions ?? 20}</b><span>QCM de tout le S{sem}</span></div>
+            <div><b>{set?.questions ?? 20}</b><span>QCM de tout l’anneau</span></div>
             <div><b>{pass} %</b><span>pour le vaincre</span></div>
-            <div><b>+{set?.xp ?? 300}</b><span>XP</span></div>
+            <div><b>+{set?.xp ?? 500}</b><span>XP</span></div>
           </div>
           <p>{direct
-            ? 'Défi direct : tu n’as pas encore validé tous les projets du semestre. Si tu gagnes, l’anneau s’ouvre quand même. Un seul essai par jour.'
-            : 'Tu as allumé tous les astres du semestre. Chaque bonne réponse lui retire de la vie ; une réponse à une erreur près compte pour moitié.'}</p>
+            ? 'Défi direct : tu n’as pas encore validé tous les projets de l’anneau. Si tu gagnes, l’anneau suivant s’ouvre quand même. Un seul essai par jour.'
+            : 'Tu as allumé tous les astres de l’anneau. Chaque bonne réponse lui retire de la vie ; une réponse à une erreur près compte pour moitié.'}</p>
           <p className="dim">Quitter en cours de combat compte comme une défaite.</p>
           <button type="button" className="go" onClick={start} disabled={busy || !info}>{busy ? 'Le boss se lève…' : '⚔ Commencer le combat'}</button>
         </section>
@@ -161,7 +162,7 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
       {fin && (
         <section className={`sb-card end ${fin.won ? 'won' : 'lost'}`}>
           <span className="sb-k">{fin.won ? 'BOSS VAINCU' : 'LE BOSS TIENT BON'}</span>
-          <h2>{fin.won ? `L’anneau du S${sem} est franchi` : `${fin.score} % · il fallait ${fin.pass} %`}</h2>
+          <h2>{fin.won ? `L’anneau « ${ringName} » est franchi` : `${fin.score} % · il fallait ${fin.pass} %`}</h2>
           <div className="kv">
             <div><b>{fin.score} %</b><span>score</span></div>
             <div><b>{fin.pass} %</b><span>seuil</span></div>
@@ -169,8 +170,8 @@ export default function SemBoss({ sem, direct }: { sem: number; direct: boolean 
           </div>
           {fin.won ? (
             <>
-              <p>{fin.front <= 12 ? `Le brouillard se lève sur le S${fin.front}. De nouveaux astres t’attendent.` : 'Tu as traversé tout l’univers. Il ne reste que la thèse.'}</p>
-              <a className="go" href={fin.front <= 12 ? `/holygraph?leve=${fin.front}` : '/holygraph'}>Voir le brouillard se lever →</a>
+              <p>{fin.front <= 6 && fin.front_name ? `Le brouillard se lève sur l’anneau « ${fin.front_name} ». De nouveaux astres t’attendent, et ton noyau continue de brûler.` : 'Tu as traversé tout l’univers. Il ne reste que la thèse.'}</p>
+              <a className="go" href={fin.front <= 6 ? `/holygraph?leve=${fin.front}` : '/holygraph'}>Voir le brouillard se lever →</a>
             </>
           ) : (
             <>

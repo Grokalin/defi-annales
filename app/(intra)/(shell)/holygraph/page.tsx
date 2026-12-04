@@ -38,11 +38,11 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
   const list = (!error && Array.isArray(data) ? (data as UniUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
   if (!list.length) return <Constellation />;
 
-  // l'univers (migration 0026) ; sans elle, on reste sur un holy graph par UE
+  // l'univers (migration 0027) ; sans elle, on reste sur un holy graph par UE
   const info = !uni.error && uni.data ? (uni.data as UniInfo) : null;
-  if (!ue && info && list.every((u) => typeof u.semester === 'number')) {
+  if (!ue && info?.version === 2 && list.every((u) => typeof u.ring === 'number')) {
     const user = await getIntraUser();
-    const lift = leve && /^\d{1,2}$/.test(leve) ? Number(leve) : null;
+    const lift = leve && /^\d$/.test(leve) ? Number(leve) : null;
     return <Universe data={{ ues: list, info, progress, counts, locked, isAdmin: user.isAdmin, lift }} />;
   }
 

@@ -635,7 +635,8 @@ function ItemInspector({ it, noStar, noBeacon, items, subjects, courses, res, pa
         <span className="sw" aria-hidden="true" />
         <span>Phare : visible à travers la brume</span>
       </label>
-      <span className="ued-hint" style={{ marginTop: -6 }}>{noBeacon ? 'Lance la migration 0026_univers.sql dans Supabase pour activer les phares.' : 'Dans l’univers, les étudiants qui n’ont pas encore atteint ce semestre voient ce projet briller au loin, avec son nom.'}</span>
+      <span className="ued-hint" style={{ marginTop: -6 }}>{noBeacon ? 'Lance la migration 0027_univers_anneaux.sql dans Supabase pour activer les phares.' : 'Dans l’univers, les étudiants qui n’ont pas encore atteint cet anneau voient ce projet briller à travers la brume, avec son nom.'}</span>
+      <a className="bc-mini" href="/bocal/univers" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Débloqué par d’autres UE, position dans l’univers → constructeur de l’univers</a>
 
       <div className="ued-h" style={{ marginTop: 8 }}><span>RESSOURCES</span><span className="bc-dim">{res.length || ''}</span></div>
       {res.length === 0 && <p className="bc-dim">Dépose le diaporama du cours en PDF, ou ajoute un lien (Moodle, vidéo…).</p>}

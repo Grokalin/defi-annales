@@ -1,164 +1,220 @@
-/* Holy graph unique : l'univers du cursus.
-   Chaque semestre (S1 à S12) est un anneau autour du centre ; ses UE se partagent l'anneau en secteurs,
-   ses projets s'y rangent en arbre (un projet qui fait suite à un autre s'éloigne du centre).
-   Un semestre vide reste un anneau fin, pour que la structure du cursus soit toujours la même. */
+/* Holy graph unique : l'univers du cursus, par cycles.
+   Au centre, le noyau : le premier cycle (DFGSO2 + DFGSO3). Autour, un anneau par cycle (externat, 6e année…).
+   Le bocal place chaque projet où il veut dans le constructeur de l'univers ; un projet pas encore placé
+   se range tout seul dans son anneau, par UE. Les projets s'enchaînent (« fait suite à », « débloqué par »),
+   même d'une UE à l'autre. */
 
 import type { ItemType } from './hg-layout';
 import type { PublishedUE } from './ue';
 
-export type UniUE = PublishedUE & { semester?: number | null };
+export type UniUE = PublishedUE & { ring?: number | null };
+export type RingDef = { ring: number; name: string; subtitle: string | null; radius: number; boss?: string | null; questions?: number; pass?: number; direct?: number; xp?: number };
+export type Pt = { x: number; y: number };
+/** center : le projet de départ, au centre ; gate : il ouvre les premiers projets de chaque branche */
+export type UniLayout = { pos?: Record<string, Pt>; labels?: Record<string, Pt>; center?: string | null; gate?: boolean };
 
 export type UNode = {
-  id: string; name: string; title: string; k: number; ue: string; mod: string; color: string; type: ItemType;
-  x: number; y: number; a: number; r: number; parent: string | null; depth: number; beacon: boolean; teacher?: string | null;
+  id: string; name: string; title: string; k: number; ue: string; mod: string; color: string; type: ItemType; branch: string;
+  x: number; y: number; a: number; r: number; parent: string | null; needs: string[]; beacon: boolean; teacher?: string | null; placed: boolean; center: boolean;
 };
-export type USector = { id: string; code: string; title: string; a0: number; a1: number };
-export type URing = { k: number; r0: number; r1: number; empty: boolean; sectors: USector[]; n: number };
-export type ULink = { id: string; from: string; to: string; x1: number; y1: number; x2: number; y2: number; color: string };
-export type Universe = { core: number; rings: URing[]; nodes: UNode[]; links: ULink[]; R: number; byId: Record<string, UNode> };
+export type ULabel = { id: string; code: string; title: string; k: number; x: number; y: number; placed: boolean };
+export type UBranch = { key: string; name: string; color: string; x: number; y: number; a: number };
+export type URing = RingDef & { k: number; r0: number; r1: number; empty: boolean; n: number };
+export type ULink = { id: string; from: string; to: string; x1: number; y1: number; x2: number; y2: number; color: string; cross: boolean; trail: boolean };
+export type Universe = { core: number; rings: URing[]; nodes: UNode[]; links: ULink[]; labels: ULabel[]; branches: UBranch[]; center: UNode | null; R: number; byId: Record<string, UNode> };
 
-export const CYCLE: Record<number, string> = { 1: '1re année', 2: '1re année', 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
+export const DEFAULT_RINGS: RingDef[] = [
+  { ring: 1, name: 'Premier cycle', subtitle: 'DFGSO2 · DFGSO3', radius: 1000 },
+  { ring: 2, name: 'Externat', subtitle: 'DFASO1 · DFASO2', radius: 1700 },
+  { ring: 3, name: '6e année', subtitle: 'Troisième cycle court', radius: 2300 },
+];
 
 const ORB = 78;          // diamètre d'un astre (unités du monde)
-const STEP = 96;         // d'une rangée à la suivante, vers l'extérieur
-const SLOT = 104;        // largeur d'un astre le long de l'anneau
-const PAD = 34;          // marge de chaque côté de la bande
-const EMPTY = 44;        // épaisseur d'un anneau sans projet
-const GAP = 12;          // entre deux anneaux
-const CORE = 110;        // rayon du cœur
-const UE_GAP = 1;        // espace entre deux UE (en largeurs d'astre)
-const SUB_GAP = 0.35;    // entre deux matières
-
-type T = { id: string; name: string; title: string; type: ItemType; color: string; mod: string; ue: string; beacon: boolean; teacher?: string | null; kids: T[]; depth: number; leaves: number; parent: string | null; c0?: number; c1?: number; lane?: number };
-
-export function layoutUniverse(ues: UniUE[]): Universe {
-  const rings: URing[] = [];
-  const nodes: UNode[] = [];
-  const links: ULink[] = [];
-  let rin = CORE + GAP + 8;
-
-  for (let k = 1; k <= 12; k++) {
-    const mine = ues.filter((u) => (u.semester ?? 5) === k && u.snapshot?.items?.length);
-    // arbre de chaque matière, dans l'ordre du bocal
-    const seq: ({ gap: number } | { root: T })[] = [];
-    const sectors: { id: string; code: string; title: string; from: number; to: number }[] = [];
-    const all: T[] = [];
-    for (const u of mine) {
-      const s = u.snapshot!;
-      const subs = s.subjects ?? [];
-      const items = (s.items ?? []).filter((i) => subs.some((m) => m.id === i.subject_id));
-      const byId = Object.fromEntries(items.map((i) => [i.id, i]));
-      const tn: Record<string, T> = {};
-      for (const i of items) {
-        const sub = subs.find((m) => m.id === i.subject_id)!;
-        tn[i.id] = { id: i.id, name: i.star_name?.trim() || i.title, title: i.title, type: i.type, color: sub.color, mod: sub.id, ue: u.id,
-                     beacon: !!(i as { beacon?: boolean }).beacon, teacher: i.teacher, kids: [], depth: 0, leaves: 1, parent: null };
-      }
-      // suites : même matière, sans boucle
-      const parentOf = (id: string) => { const p = byId[id]?.parent_id; return p && byId[p] && byId[p].subject_id === byId[id].subject_id ? p : null; };
-      for (const i of items) {
-        let p = parentOf(i.id), guard = 0, loop = false;
-        while (p && guard++ < 200) { if (p === i.id) { loop = true; break; } p = parentOf(p); }
-        const pp = loop ? null : parentOf(i.id);
-        if (pp) { tn[i.id].parent = pp; tn[pp].kids.push(tn[i.id]); }
-      }
-      sectors.push({ id: u.id, code: u.code, title: u.title, from: seq.length, to: 0 });
-      seq.push({ gap: UE_GAP / 2 });
-      subs.forEach((sub, si) => {
-        const roots = items.filter((i) => i.subject_id === sub.id && !tn[i.id].parent).map((i) => tn[i.id]);
-        if (!roots.length) return;
-        if (si > 0 && seq.length && !('gap' in seq[seq.length - 1])) seq.push({ gap: SUB_GAP });
-        for (const r of roots) seq.push({ root: r });
-      });
-      seq.push({ gap: UE_GAP / 2 });
-      sectors[sectors.length - 1].to = seq.length;
-      all.push(...Object.values(tn));
-    }
-
-    if (!all.length) {
-      rings.push({ k, r0: rin, r1: rin + EMPTY, empty: true, sectors: [], n: 0 });
-      rin += EMPTY + GAP;
-      continue;
-    }
-
-    // feuilles et profondeur
-    const walk = (t: T, d: number): number => { t.depth = d; t.leaves = t.kids.length ? t.kids.reduce((a, c) => a + walk(c, d + 1), 0) : 1; return t.leaves; };
-    let total = 0;
-    for (const e of seq) total += 'gap' in e ? e.gap : walk(e.root, 0);
-
-    // rangées décalées quand l'anneau est trop serré (jusqu'à 3), puis on l'élargit
-    const inner = (r: number) => r + PAD + ORB / 2;
-    let lanes = 1;
-    while (lanes < 3 && (total * SLOT) / lanes > 2 * Math.PI * inner(rin)) lanes++;
-    let r0 = rin;
-    if ((total * SLOT) / lanes > 2 * Math.PI * inner(r0)) r0 = (total * SLOT) / lanes / (2 * Math.PI) - PAD - ORB / 2;
-
-    // positions le long de l'anneau : un départ juste après le haut (la porte du semestre est en haut, entre deux UE)
-    let cur = 0, leaf = 0;
-    const place = (t: T) => {
-      if (!t.kids.length) { t.c0 = t.c1 = cur + 0.5; t.lane = leaf % lanes; cur += 1; leaf += 1; return; }
-      const first = leaf;
-      t.kids.forEach(place);
-      t.c0 = t.kids[0].c0; t.c1 = t.kids[t.kids.length - 1].c1; t.lane = first % lanes;
-    };
-    const sectorAt: number[] = [];
-    seq.forEach((e, i) => { sectorAt[i] = cur; if ('gap' in e) cur += e.gap; else place(e.root); });
-    sectorAt[seq.length] = cur;
-    const ang = (c: number) => -Math.PI / 2 + (c / total) * 2 * Math.PI;
-    // rangée de départ : la profondeur (suites) plus le décalage ; puis on écarte vers l'extérieur ce qui se chevauche
-    const base = r0 + PAD + ORB / 2;
-    const placedHere: { x: number; y: number }[] = [];
-    let maxR = base;
-    const order = [...all].sort((p, q) => p.depth - q.depth || (p.lane ?? 0) - (q.lane ?? 0) || (p.c0 ?? 0) - (q.c0 ?? 0));
-    const ringNodes: UNode[] = [];
-    for (const t of order) {
-      const a = ang(((t.c0 ?? 0) + (t.c1 ?? 0)) / 2);
-      const parentR = t.parent ? ringNodes.find((m) => m.id === t.parent)?.r ?? base : 0;
-      let r = Math.max(base + ((t.lane ?? 0) + t.depth) * STEP, t.parent ? parentR + STEP : 0);
-      for (let guard = 0; guard < 40 && placedHere.some((p) => Math.hypot(p.x - Math.cos(a) * r, p.y - Math.sin(a) * r) < ORB + 10); guard++) r += STEP / 2;
-      placedHere.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-      maxR = Math.max(maxR, r);
-      ringNodes.push({ id: t.id, name: t.name, title: t.title, k, ue: t.ue, mod: t.mod, color: t.color, type: t.type, x: rd(Math.cos(a) * r), y: rd(Math.sin(a) * r), a, r: rd(r),
-                       parent: t.parent, depth: t.depth, beacon: t.beacon, teacher: t.teacher });
-    }
-    nodes.push(...ringNodes);
-    const r1 = maxR + ORB / 2 + PAD;
-    rings.push({ k, r0: rd(r0), r1: rd(r1), empty: false, n: all.length, sectors: sectors.map((s) => ({ id: s.id, code: s.code, title: s.title, a0: ang(sectorAt[s.from]), a1: ang(sectorAt[s.to]) })) });
-    rin = r1 + GAP;
-  }
-
-  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  for (const n of nodes) {
-    if (!n.parent || !byId[n.parent]) continue;
-    const p = byId[n.parent];
-    links.push({ id: `c_${n.id}`, from: p.id, to: n.id, x1: p.x, y1: p.y, x2: n.x, y2: n.y, color: n.color });
-  }
-  return { core: CORE, rings, nodes, links, R: rings[rings.length - 1].r1, byId };
-}
-
-/** Les chemins qui mènent à un astre (ses prédécesseurs). */
-export function pathTo(u: Universe, id: string): Set<string> {
-  const out = new Set<string>();
-  let n = u.byId[id], guard = 0;
-  while (n?.parent && guard++ < 50) { out.add(`c_${n.id}`); n = u.byId[n.parent]; }
-  return out;
-}
-
-/** Données renvoyées par my_universe() (migration 0026). */
-export type UniInfo = {
-  front: number;
-  me: string | null;
-  clears: { semester: number; via: 'boss' | 'direct' | 'auto'; at: string }[];
-  settings: { semester: number; name: string | null; questions: number; pass: number; direct: number; xp: number }[];
-  sems: { semester: number; items: number; questions: number; xp: number }[];
-  boss: { semester: number; ready: boolean; questions: number; gold: boolean; direct_wait: number; last: { score: number; won: boolean; direct: boolean; at: string } | null } | null;
-  peers: { pseudo: string; semester: number }[];
-  counts: Record<string, number>;
-  recent: { pseudo: string; semester: number; at: string }[];
-};
+const STEP = 100;        // d'un projet au suivant, le long d'une branche
+const SLOT = 104;        // largeur d'un astre
+const PAD = 40;          // marge de chaque côté d'un anneau
+export const CORE = 80;  // rayon de l'astre central (le projet de départ)
 
 /** Arrondi au dixième : le rendu serveur et le navigateur écrivent alors les mêmes nombres. */
 export const rd = (v: number) => Math.round(v * 10) / 10;
+const keyOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+type T = { id: string; name: string; title: string; type: ItemType; color: string; mod: string; subName: string; ue: string; k: number; beacon: boolean;
+  teacher?: string | null; parent: string | null; needs: string[]; order: number };
+
+/** Rangement façon holy graph de 42 : le projet de départ au centre, une branche par matière (paro, endo, restauratrice…),
+    les projets s'éloignent du centre à mesure qu'ils avancent ; une matière qui n'arrive qu'à l'externat part de l'anneau de l'externat.
+    Les positions choisies dans le constructeur remplacent le rangement automatique. */
+export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS, layout: UniLayout = {}): Universe {
+  const defs = [...(ringDefs.length ? ringDefs : DEFAULT_RINGS)].sort((a, b) => a.ring - b.ring);
+  const nR = defs.length;
+  const ringOf = (u: UniUE) => Math.min(nR, Math.max(1, u.ring ?? 1));
+  const pos = layout.pos ?? {}, lpos = layout.labels ?? {};
+
+  // tous les projets, dans l'ordre du bocal (anneau, UE, matière, position)
+  const all: T[] = [];
+  const ueOrder = [...ues].filter((u) => u.snapshot?.items?.length).sort((a, b) => ringOf(a) - ringOf(b));
+  for (const u of ueOrder) {
+    const s = u.snapshot!;
+    const subs = s.subjects ?? [];
+    for (const sub of subs) {
+      for (const i of (s.items ?? []).filter((x) => x.subject_id === sub.id)) {
+        all.push({ id: i.id, name: i.star_name?.trim() || i.title, title: i.title, type: i.type, color: sub.color, mod: sub.id, subName: sub.name, ue: u.id, k: ringOf(u),
+                   beacon: !!(i as { beacon?: boolean }).beacon, teacher: i.teacher, parent: i.parent_id ?? null,
+                   needs: ((i as { requires?: string[] }).requires ?? []).filter(Boolean), order: all.length });
+      }
+    }
+  }
+  const byT = Object.fromEntries(all.map((t) => [t.id, t]));
+  const reqs = (t: T) => [...(t.parent ? [t.parent] : []), ...t.needs].filter((x) => byT[x] && x !== t.id);
+  // le projet de départ : choisi par le bocal, sinon le premier projet du premier cycle sans prérequis
+  const centerT = (layout.center && byT[layout.center]) || all.find((t) => t.k === 1 && !reqs(t).length) || all.find((t) => t.k === 1) || null;
+  // niveau : longueur du plus long chemin de prérequis
+  const lvl: Record<string, number> = {};
+  const level = (t: T, seen: Set<string> = new Set()): number => {
+    if (lvl[t.id] !== undefined) return lvl[t.id];
+    if (seen.has(t.id)) return 0;
+    seen.add(t.id);
+    const v = reqs(t).reduce((m, x) => Math.max(m, level(byT[x], seen) + 1), 0);
+    lvl[t.id] = v;
+    return v;
+  };
+  all.forEach((t) => level(t));
+
+  // branches : une par matière (même nom d'une UE à l'autre), réparties autour du centre
+  const branchKeys: string[] = [];
+  const branchInfo: Record<string, { name: string; color: string }> = {};
+  for (const t of all) {
+    if (t === centerT) continue;
+    const key = keyOf(t.subName) || t.mod;
+    if (!branchInfo[key]) { branchKeys.push(key); branchInfo[key] = { name: t.subName, color: t.color }; }
+  }
+  const nB = Math.max(1, branchKeys.length);
+  const bAngle = Object.fromEntries(branchKeys.map((k, i) => [k, -Math.PI / 2 + ((i + 0.5) * 2 * Math.PI) / nB]));
+
+  const rings: URing[] = [];
+  const nodes: UNode[] = [];
+  const placedHere: Pt[] = [...Object.values(pos)];
+  let rin = CORE + 60;
+  const mk = (t: T, x: number, y: number, manual: boolean, center = false): UNode => ({
+    id: t.id, name: t.name, title: t.title, k: t.k, ue: t.ue, mod: t.mod, color: t.color, type: t.type, branch: keyOf(t.subName) || t.mod,
+    x: rd(x), y: rd(y), a: Math.atan2(y, x), r: rd(Math.hypot(x, y)), parent: t.parent, needs: t.needs, beacon: t.beacon, teacher: t.teacher, placed: manual, center });
+  if (centerT) nodes.push(mk(centerT, 0, 0, true, true));
+
+  defs.forEach((def, idx) => {
+    const k = idx + 1;
+    const mine = all.filter((t) => t.k === k && t !== centerT);
+    const r0 = rin;
+    let r1 = Math.max(def.radius, r0 + 200);
+    let maxR = 0;
+    const base = r0 + PAD + ORB / 2;
+    for (const key of branchKeys) {
+      const list = mine.filter((t) => (keyOf(t.subName) || t.mod) === key).sort((a, b) => lvl[a.id] - lvl[b.id] || a.order - b.order);
+      // les projets d'une branche s'étalent sur la largeur de l'anneau
+      const step = Math.max(STEP, Math.min(240, (def.radius - PAD - ORB / 2 - base) / Math.max(1, list.length - 0.5)));
+      list.forEach((t, i) => {
+        const manual = pos[t.id];
+        if (manual) { nodes.push(mk(t, manual.x, manual.y, true)); return; }
+        let r = base + (i + 0.5) * step;
+        const zig = list.length > 1 ? (i % 2 ? 1 : -1) * 0.42 : 0;
+        let a = bAngle[key];
+        for (let g = 0; g < 40; g++) {
+          a = bAngle[key] + (zig * SLOT) / r;
+          if (!placedHere.some((p) => Math.hypot(p.x - Math.cos(a) * r, p.y - Math.sin(a) * r) < ORB + 12)) break;
+          r += STEP / 2;
+        }
+        placedHere.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+        maxR = Math.max(maxR, r);
+        nodes.push(mk(t, Math.cos(a) * r, Math.sin(a) * r, false));
+      });
+    }
+    if (maxR) r1 = Math.max(r1, maxR + ORB / 2 + PAD);
+    rings.push({ ...def, k, r0: rd(r0), r1: rd(r1), empty: !mine.length && !(k === 1 && centerT), n: mine.length + (k === 1 && centerT ? 1 : 0) });
+    rin = r1;
+  });
+
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const center = centerT ? byId[centerT.id] : null;
+
+  // chemins : les prérequis, puis le tracé des branches (du centre vers le premier projet, puis de proche en proche)
+  const links: ULink[] = [];
+  const add = (from: string, to: string, id: string, trail: boolean) => {
+    const p = byId[from], n = byId[to];
+    if (!p || !n || from === to) return;
+    links.push({ id, from, to, x1: p.x, y1: p.y, x2: n.x, y2: n.y, color: n.color, cross: p.ue !== n.ue && !trail, trail });
+  };
+  for (const n of nodes) {
+    if (n.parent) add(n.parent, n.id, `c_${n.id}`, false);
+    for (const r of n.needs) if (r !== n.parent) add(r, n.id, `r_${r}_${n.id}`, false);
+  }
+  const hasIn = new Set(links.map((l) => l.to));
+  for (const key of branchKeys) {
+    const list = nodes.filter((n) => !n.center && n.branch === key).sort((a, b) => a.r - b.r);
+    let prev: UNode | null = null;
+    for (const n of list) {
+      if (!hasIn.has(n.id)) {
+        if (prev) add(prev.id, n.id, `t_${n.id}`, true);
+        else if (center && n.k === 1) add(center.id, n.id, `t_${n.id}`, true);
+      }
+      prev = n;
+    }
+  }
+
+  // étiquettes : chaque UE (pour le constructeur) et chaque branche (pour les étudiants)
+  const labels: ULabel[] = [];
+  for (const u of ueOrder) {
+    const mineU = nodes.filter((n) => n.ue === u.id && !n.center);
+    if (!mineU.length) continue;
+    const cx = mineU.reduce((a, n) => a + n.x, 0) / mineU.length, cy = mineU.reduce((a, n) => a + n.y, 0) / mineU.length;
+    const far = Math.max(...mineU.map((n) => n.r));
+    const a = Math.atan2(cy, cx);
+    const p = lpos[u.id] ?? { x: Math.cos(a) * (far + 110), y: Math.sin(a) * (far + 110) };
+    labels.push({ id: u.id, code: u.code, title: u.title, k: ringOf(u), x: rd(p.x), y: rd(p.y), placed: !!lpos[u.id] });
+  }
+  const branches: UBranch[] = [];
+  for (const key of branchKeys) {
+    // le nom de la matière, au bout de sa branche dans son premier anneau
+    const mineB = nodes.filter((n) => !n.center && n.branch === key);
+    if (!mineB.length) continue;
+    const k0 = Math.min(...mineB.map((n) => n.k));
+    const tip = mineB.filter((n) => n.k === k0).sort((a, b) => b.r - a.r)[0];
+    const a = Math.atan2(tip.y, tip.x);
+    branches.push({ key, name: branchInfo[key].name, color: branchInfo[key].color, x: rd(tip.x + Math.cos(a) * 66), y: rd(tip.y + Math.sin(a) * 66), a });
+  }
+  return { core: CORE, rings, nodes, links, labels, branches, center, R: rings[rings.length - 1].r1, byId };
+}
+
+/** Les prérequis d'un astre : « fait suite à » puis « débloqué par ». */
+export function needsOf(n: UNode) { return [...(n.parent ? [n.parent] : []), ...n.needs.filter((r) => r !== n.parent)]; }
+
+/** Les chemins qui mènent à un astre, de proche en proche. */
+export function pathTo(u: Universe, id: string): Set<string> {
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  const stack = [id];
+  while (stack.length && seen.size < 60) {
+    const cur = stack.pop()!;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    for (const l of u.links) if (l.to === cur) { out.add(l.id); stack.push(l.from); }
+  }
+  return out;
+}
+
+/** Données renvoyées par my_universe() (migration 0027). */
+export type UniInfo = {
+  version: 2;
+  front: number;
+  me: string | null;
+  layout: UniLayout | null;
+  rings: RingDef[];
+  clears: { ring: number; via: 'boss' | 'direct' | 'auto'; at: string }[];
+  stats: { ring: number; items: number; questions: number; xp: number }[];
+  boss: { ring: number; ready: boolean; questions: number; gold: boolean; direct_wait: number; last: { score: number; won: boolean; direct: boolean; at: string } | null } | null;
+  peers: { pseudo: string; ring: number }[];
+  counts: Record<string, number>;
+  recent: { pseudo: string; ring: number; at: string }[];
+};
 
 /** Petit hachage stable (angle de départ d'un avatar, couleur). */
 export function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
