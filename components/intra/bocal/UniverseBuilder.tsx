@@ -498,7 +498,7 @@ export default function UniverseBuilder() {
 
           <div className="ub-sep" />
           <span className="ub-k">UE DE LA FAC · ÉTIQUETTES</span>
-          <p className="bc-dim ub-hint">Elles servent de repères aux étudiants (« UE2 · S5 · partiel le … »), elles ne rangent rien.</p>
+          <p className="bc-dim ub-hint">Elles servent de repères aux étudiants : avec le filtre « Repère », ils voient tous les projets d’une UE ou d’un semestre. Elles ne rangent rien.</p>
           {tagUes.map((u) => (
             <div key={u.id} className="ub-ue">
               <input className="bc-input code" value={u.code} onChange={(e) => patchUe(u.id, { code: e.target.value })} aria-label="Code" />
@@ -506,7 +506,7 @@ export default function UniverseBuilder() {
               <select className="bc-input" value={u.semester ?? 3} onChange={(e) => patchUe(u.id, { semester: Number(e.target.value) })} aria-label="Semestre">
                 {Array.from({ length: 10 }, (_, i) => i + 1).map((s) => <option key={s} value={s}>S{s} · {YEARS[s]}</option>)}
               </select>
-              <input className="bc-input" type="date" value={u.exam_date ?? ''} onChange={(e) => patchUe(u.id, { exam_date: e.target.value || null })} aria-label="Date du partiel" title="Date du partiel" />
+              <label className="exam">Partiel (facultatif)<input className="bc-input" type="date" value={u.exam_date ?? ''} onChange={(e) => patchUe(u.id, { exam_date: e.target.value || null })} aria-label="Date du partiel" /></label>
               <em>{items.filter((i) => i.ue_id === u.id || (i.extra_ues ?? []).includes(u.id)).length} projets</em>
             </div>
           ))}
@@ -732,6 +732,9 @@ const CSS = `
 .ub-ue{display:grid;grid-template-columns:70px 1fr;gap:6px;padding:8px;border-radius:6px;background:#10304F}
 .ub-ue .bc-input{min-width:0;width:100%;box-sizing:border-box;min-height:32px;font-size:12.5px}
 .ub-ue .code{font:700 12px 'JetBrains Mono',monospace}
+.ub-ue select{grid-column:1 / -1}
+.ub-ue .exam{grid-column:1 / -1;display:flex;align-items:center;gap:8px;font-size:11.5px;color:#9DBDDC}
+.ub-ue .exam .bc-input{flex:1}
 .ub-ue em{grid-column:1 / -1;font-style:normal;font-size:11px;color:#9DBDDC}
 .ub-ring{border-radius:8px;background:#10304F;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .ub-ring summary{cursor:pointer;display:flex;flex-direction:column;gap:1px;list-style:none}
