@@ -742,10 +742,6 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.center .orb{width:160px;height:160px}
 .uv-nd.center .nm{width:130px;font-size:17px;-webkit-line-clamp:4}
 .uv-nd.center .pr{width:184px;height:184px;-webkit-mask:radial-gradient(circle,transparent 88px,#000 89px);mask:radial-gradient(circle,transparent 88px,#000 89px)}
-.uv-nd.center::before{content:"";position:absolute;inset:-46px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,210,122,calc(.15 + .35 * var(--burn,.5))),transparent 70%)}
-.uv-nd.center.ref .orb{box-shadow:0 0 26px rgba(255,190,90,.85)}
-/* grand halo en dégradé : une ombre floue aussi large se découpe en carré quand on zoome */
-.uv-nd.center.ref::before{inset:calc(-70px - 140px * var(--burn,.5));background:radial-gradient(circle,rgba(255,200,110,calc(.3 + .4 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.14 + .24 * var(--burn,.5))) 32%,rgba(239,159,39,.04) 55%,transparent 70%)}
 .far .uv-nd.center .nm{opacity:1}
 .uv-nd.center .tip{bottom:190px}
 .uv-bl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;color:color-mix(in srgb,var(--c) 70%,#FFFFFF);padding:2px 8px;border-radius:999px;background:rgba(5,18,31,.8);pointer-events:none}
