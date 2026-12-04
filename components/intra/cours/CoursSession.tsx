@@ -141,7 +141,7 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
     return (
       <div className="sr"><style>{CSS}</style>
         <section className="sr-panel sr-msg">
-          <p className="sr-warn">{/inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune question/i.test(err) ? 'Rien à réviser dans ce mode pour le moment.' : /PGRST|schema cache|could not find|mode inconnu|check constraint/i.test(err) ? 'La salle d’étude arrive : le bocal doit encore lancer la migration 0018_entrainement.sql.' : `Oups : ${err}`}</p>
+          <p className="sr-warn">{/verrouillé/i.test(err) ? err.replace(/^.*?(Projet verrouillé)/, '$1') + '.' : /inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune question/i.test(err) ? 'Rien à réviser dans ce mode pour le moment.' : /PGRST|schema cache|could not find|mode inconnu|check constraint/i.test(err) ? 'La salle d’étude arrive : le bocal doit encore lancer la migration 0018_entrainement.sql.' : `Oups : ${err}`}</p>
           <a className="sr-go" href={`/cours/${itemId}`}>← RETOUR AU PROJET</a>
         </section>
       </div>

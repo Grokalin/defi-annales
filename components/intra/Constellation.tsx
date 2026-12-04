@@ -76,7 +76,7 @@ type CNode = Course & { title?: string; parent?: string | null; locked?: boolean
 type CMod = { id: string; label: string; x: number; y: number; color?: string };
 type Box = { x: number; y: number; w: number; h: number };
 type Model = { code: string; title: string; pct: number; box: Box; hub: { x: number; y: number }; mods: CMod[]; nodes: CNode[]; links: Link[]; byId: Record<string, CNode>; path: (id: string) => Set<string> };
-export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress>; counts?: Record<string, number> };
+export type ConstellationData = { code: string; title: string; graph: Graph; progress?: Record<string, ItemProgress>; counts?: Record<string, number>; locked?: string[] | null };
 
 function demoModel(): Model {
   const nodes = COURSES.map((c) => ({ ...c, type: 'cm' as ItemType }));
@@ -95,7 +95,9 @@ function graphModel(d: ConstellationData): Model {
   });
   // un projet qui fait suite à un autre reste verrouillé tant que le précédent n'est pas validé (en Nova)
   const stOf = Object.fromEntries(nodes.map((n) => [n.id, n.st]));
-  for (const n of nodes) n.locked = !!n.parent && stOf[n.parent] !== 'ref';
+  // la liste vient du serveur (même règle que le blocage des projets) ; sinon on la déduit des états
+  const lockedSet = d.locked ? new Set(d.locked) : null;
+  for (const n of nodes) n.locked = lockedSet ? lockedSet.has(n.id) : !!n.parent && stOf[n.parent] !== 'ref';
   const started = new Set(nodes.filter((n) => n.st !== 'none').map((n) => n.id));
   const links: Link[] = g.links.map((l, i) => {
     const target = l.id.slice(2);
@@ -193,7 +195,6 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                   aria-disabled={c.locked || undefined} tabIndex={c.locked ? -1 : undefined}
                   aria-label={`${c.title ?? c.name}, ${tip}`} aria-pressed={sel === c.id}>
                   {c.st === 'app' && !c.locked && <span className="pr" />}
-                  {c.locked && <span className="lock" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>}
                   {data
                     ? <span className="orb"><span className={`nm ${Math.max(...c.name.split(/\s+/).map((w) => w.length)) >= 12 ? 'sm' : ''}`} lang="fr">{c.name}</span></span>
                     : <><span className="orb" /><span className="nm">{c.name}</span></>}
@@ -242,7 +243,6 @@ const CSS = `
 .hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
 .hg-nd.locked .nm,.named .hg-nd.locked .orb .nm{color:#6F8FB0}
-.hg-nd .lock{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;background:#0B2540;box-shadow:0 0 0 1px #24486E;color:#9DBDDC;display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
 .hg-card .lockmsg{margin:0;padding:12px 14px;border-radius:6px;background:#10304F;color:#CFE3F7;font-size:13px;line-height:1.45}
 .hg-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .hg-scroll{overflow-x:auto;padding:24px}

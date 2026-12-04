@@ -27,7 +27,8 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
     }
   }
 
-  const [{ data, error }, prog, cnt] = await Promise.all([supabase.rpc('published_ues'), supabase.rpc('my_items_progress'), supabase.rpc('project_counts')]);
+  const [{ data, error }, prog, cnt, lk] = await Promise.all([supabase.rpc('published_ues'), supabase.rpc('my_items_progress'), supabase.rpc('project_counts'), supabase.rpc('my_locked_items')]);
+  const locked = !lk.error && Array.isArray(lk.data) ? (lk.data as string[]) : null;
   const progress = (!prog.error && prog.data ? prog.data : {}) as Record<string, ItemProgress>;
   const counts = (!cnt.error && cnt.data ? cnt.data : {}) as Record<string, number>;
   const list = (!error && Array.isArray(data) ? (data as PublishedUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
@@ -41,7 +42,7 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
           {list.map((u) => <a key={u.id} href={`/holygraph?ue=${u.id}`} aria-current={u.id === cur.id ? 'page' : undefined} title={u.title}>{u.code}</a>)}
         </nav>
       )}
-      <Constellation key={cur.id} data={{ code: cur.code, title: cur.title, graph: snapshotGraph(cur.snapshot), progress, counts }} />
+      <Constellation key={cur.id} data={{ code: cur.code, title: cur.title, graph: snapshotGraph(cur.snapshot), progress, counts, locked }} />
     </>
   );
 }

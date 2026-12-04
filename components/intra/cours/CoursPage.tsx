@@ -37,10 +37,12 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [joining, setJoining] = useState(false);
   const [steps, setSteps] = useState<Steps | null>(null);
   const [io, setIo] = useState<IoOverview | null>(null);
+  const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id: string; parent_title: string | null } } | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
     if (error) { setErr(error.message); return; }
+    if ((data as { locked?: unknown })?.locked) { setLock(data as NonNullable<typeof lock>); return; }
     setP(data as Page); setRanking((data as Page).ranking); setErr('');
   }, [supabase, itemId]);
   useEffect(() => { load(); }, [load]);
@@ -103,6 +105,19 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <style>{CSS}</style>
         <p className="cp-warn">{migr ? 'Les projets arrivent : le bocal doit encore lancer les migrations 0013_cours.sql et 0014_projets.sql.' : /indisponible/i.test(err) ? "Ce projet n'est pas encore publié." : 'Impossible de charger ce projet. Recharge la page.'}</p>
         <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>
+      </section>
+    );
+  }
+  if (lock) {
+    return (
+      <section className="n-card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640 }}>
+        <span style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.14em', color: '#9DBDDC' }}>PROJET VERROUILLÉ</span>
+        <h1 style={{ margin: 0, fontSize: 26 }}>{lock.item?.title ?? 'Ce projet'}</h1>
+        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>Ce projet fait suite à « {lock.locked.parent_title ?? 'un autre projet'} ». Il s&apos;ouvrira quand tu auras validé ce projet, c&apos;est-à-dire allumé son astre en Nova.</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <a className="cp-btn" href={`/cours/${lock.locked.parent_id}`}>Aller à « {lock.locked.parent_title ?? 'projet précédent'} » →</a>
+          <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>
+        </div>
       </section>
     );
   }
