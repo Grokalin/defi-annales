@@ -34,7 +34,7 @@ const ringTitle = (r?: URing) => (r ? r.name : '');
 
 export default function Universe({ data }: { data: UniverseData }) {
   const { info, progress, isAdmin } = data;
-  const U = useMemo(() => layoutUniverse(data.ues, info.rings, info.layout ?? {}), [data.ues, info.rings, info.layout]);
+  const U = useMemo(() => layoutUniverse(data.ues, info.rings, info.layout ?? {}, { placedOnly: true }), [data.ues, info.rings, info.layout]);
   const nR = U.rings.length;
   const [reveal, setReveal] = useState(false);
   const [lens, setLensRaw] = useState<Lens>(null);
@@ -318,7 +318,7 @@ export default function Universe({ data }: { data: UniverseData }) {
           </div>
         )}
 
-        <LensBar lens={lens} open={lensOpen} setOpen={setLensOpen} setLens={setLens} ues={data.ues} U={U} inLens={inLens} front={front} stOf={stOf} />
+        <LensBar lens={lens} open={lensOpen} setOpen={setLensOpen} setLens={setLens} ues={data.ues.filter((u) => !u.hidden)} U={U} inLens={inLens} front={front} stOf={stOf} />
         {isAdmin && (
           <div className="uv-top uv-ui">
             <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>
@@ -331,7 +331,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         {cur && !panel && (
           <aside className="uv-card" key={cur.id} aria-live="polite">
             <button type="button" className="x" onClick={() => setSel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">{cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 5}`).join(' + ')} · {YEAR_OF[ueInfo[cur.ue]?.semester ?? 5]}</span>
+            <span className="uv-k">{cur.ues.length ? `${cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 5}`).join(' + ')} · ${YEAR_OF[ueInfo[cur.ues[0]]?.semester ?? 5]}` : ringTitle(ringOf(cur.k)).toUpperCase()}</span>
             <h2>{cur.title}</h2>
             <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)}
               blockers={[...needsOf(cur), ...(gateOn && cur.k === 1 && !cur.center && !needsOf(cur).length ? [U.center!.id] : [])].filter((p) => U.byId[p] && stOf(p) !== 'ref').map((p) => U.byId[p])}

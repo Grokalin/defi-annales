@@ -334,7 +334,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         <section className="n-card bc-panel">
           <p className="bc-warn">{err === 'introuvable' ? "Ce cours n'existe plus." : /PGRST|schema cache|does not exist|column/i.test(err) ? `Lance ${MIGRATION} dans Supabase › SQL Editor pour activer la gestion des cours.` : 'Impossible de charger ce cours. Recharge la page.'}</p>
           {err !== 'introuvable' && <p className="bc-dim">Détail : {err}</p>}
-          <a className="bc-mini" href="/bocal?onglet=hg" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>← Holy graphs</a>
+          <a className="bc-mini" href="/bocal/univers" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>← Constructeur de l’univers</a>
         </section>
       </div>
     );
@@ -476,7 +476,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       <header className="bc-head">
         <div>
           <span className="bc-badge">BOCAL</span>
-          <nav className="ca-crumb" aria-label="Fil d'Ariane"><a href="/bocal?onglet=hg">Holy graphs</a><span>›</span><a href={`/bocal/ue/${item.ue_id}`}>{item.ues?.code ?? 'UE'}</a><span>›</span><b>{item.title}</b></nav>
+          <nav className="ca-crumb" aria-label="Fil d'Ariane"><a href="/bocal/univers">Univers</a><span>›</span><a href="/bocal?onglet=projets">Projets</a><span>›</span><b>{item.title}</b></nav>
         </div>
         <div className="bc-filters">
           <span className="ca-save" aria-live="polite">{saveErr ? <span className="bad">Erreur</span> : upPct != null ? `Envoi du fichier : ${upPct} %` : busy ? 'Enregistrement…' : 'Enregistré'}</span>

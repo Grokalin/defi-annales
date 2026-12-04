@@ -36,8 +36,10 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
   const progress = (!prog.error && prog.data ? prog.data : {}) as Record<string, ItemProgress>;
   const counts = (!cnt.error && cnt.data ? cnt.data : {}) as Record<string, number>;
   const list = (!error && Array.isArray(data) ? (data as UniUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
-  // aucun holy graph publié : un univers vide, plus jamais la démo
-  if (!list.length) {
+  const info0 = !uni.error && uni.data ? (uni.data as UniInfo) : null;
+  const nothingPlaced = !ue && info0?.version === 2 && !info0.layout?.center && !Object.keys(info0.layout?.pos ?? {}).length;
+  // aucun projet publié dans l'univers : un univers vide, plus jamais la démo
+  if (!list.length || nothingPlaced) {
     const user = await getIntraUser();
     return (
       <>
@@ -45,7 +47,7 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
         <section className="hgp-empty">
           <span className="hgp-sun" aria-hidden="true" />
           <h1>L’univers se prépare</h1>
-          <p>{user.isAdmin ? 'Aucun projet n’est encore publié. Construis l’univers, publie tes UE, et les étudiants le verront ici.' : 'Le bocal construit ton holy graph. Reviens bientôt : ton premier projet t’attendra au centre de l’univers.'}</p>
+          <p>{user.isAdmin ? 'Aucun projet n’est encore posé dans l’univers publié. Pose tes projets dans le constructeur, puis clique sur « Publier » : les étudiants les verront ici.' : 'Le bocal construit ton holy graph. Reviens bientôt : ton premier projet t’attendra au centre de l’univers.'}</p>
           {user.isAdmin && <a href="/bocal/univers">Ouvrir le constructeur de l’univers →</a>}
         </section>
       </>

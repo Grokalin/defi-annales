@@ -7,7 +7,7 @@
 import type { ItemType } from './hg-layout';
 import type { PublishedUE } from './ue';
 
-export type UniUE = PublishedUE & { ring?: number | null; semester?: number | null; exam_date?: string | null };
+export type UniUE = PublishedUE & { ring?: number | null; semester?: number | null; exam_date?: string | null; hidden?: boolean };
 
 /** Années de la fac, par semestre. */
 export const YEAR_OF: Record<number, string> = { 1: 'PASS · LAS', 2: 'PASS · LAS', 3: 'DFGSO2', 4: 'DFGSO2', 5: 'DFGSO3', 6: 'DFGSO3', 7: 'DFASO1', 8: 'DFASO1', 9: 'DFASO2', 10: 'DFASO2', 11: '6e année', 12: '6e année' };
@@ -45,12 +45,13 @@ export const rd = (v: number) => Math.round(v * 10) / 10;
 const keyOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 type T = { id: string; name: string; title: string; type: ItemType; color: string; mod: string; subName: string; ue: string; k: number; beacon: boolean;
-  teacher?: string | null; parent: string | null; needs: string[]; order: number; sem: number; extra: string[] };
+  teacher?: string | null; parent: string | null; needs: string[]; order: number; sem: number; extra: string[]; skip?: boolean };
 
 /** Rangement façon holy graph de 42 : le projet de départ au centre, une branche par matière (paro, endo, restauratrice…),
     les projets s'éloignent du centre à mesure qu'ils avancent ; une matière qui n'arrive qu'à l'externat part de l'anneau de l'externat.
     Les positions choisies dans le constructeur remplacent le rangement automatique. */
-export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS, layout: UniLayout = {}): Universe {
+/** placedOnly : seuls les projets posés dans l'univers (et le projet de départ) ; leur anneau vient de leur position. */
+export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS, layout: UniLayout = {}, opts: { placedOnly?: boolean } = {}): Universe {
   const defs = [...(ringDefs.length ? ringDefs : DEFAULT_RINGS)].sort((a, b) => a.ring - b.ring);
   const nR = defs.length;
   const ringOf = (u: UniUE) => Math.min(nR, Math.max(1, u.ring ?? 1));
@@ -72,9 +73,19 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
     }
   }
   const byT = Object.fromEntries(all.map((t) => [t.id, t]));
+  const hiddenUe = new Set(ues.filter((u) => u.hidden).map((u) => u.id));
   const reqs = (t: T) => [...(t.parent ? [t.parent] : []), ...t.needs].filter((x) => byT[x] && x !== t.id);
   // le projet de départ : choisi par le bocal, sinon le premier projet du premier cycle sans prérequis
-  const centerT = (layout.center && byT[layout.center]) || all.find((t) => t.k === 1 && !reqs(t).length) || all.find((t) => t.k === 1) || null;
+  const centerT = (layout.center && byT[layout.center]) || (opts.placedOnly ? null : all.find((t) => t.k === 1 && !reqs(t).length) || all.find((t) => t.k === 1)) || null;
+  if (opts.placedOnly) {
+    // l'anneau d'un projet posé : le premier cercle qui l'englobe ; un projet du tiroir n'est pas dans l'univers
+    for (const t of all) {
+      const p = pos[t.id];
+      if (t === centerT) t.k = 1;
+      else if (!p) t.skip = true;
+      else { const r = Math.hypot(p.x, p.y); t.k = (defs.findIndex((d) => d.radius >= r) + 1) || nR; }
+    }
+  }
   // niveau : longueur du plus long chemin de prérequis
   const lvl: Record<string, number> = {};
   const level = (t: T, seen: Set<string> = new Set()): number => {
@@ -91,7 +102,7 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
   const branchKeys: string[] = [];
   const branchInfo: Record<string, { name: string; color: string }> = {};
   for (const t of all) {
-    if (t === centerT) continue;
+    if (t === centerT || t.skip) continue;
     const key = keyOf(t.subName) || t.mod;
     if (!branchInfo[key]) { branchKeys.push(key); branchInfo[key] = { name: t.subName, color: t.color }; }
   }
@@ -105,12 +116,12 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
   const mk = (t: T, x: number, y: number, manual: boolean, center = false): UNode => ({
     id: t.id, name: t.name, title: t.title, k: t.k, ue: t.ue, mod: t.mod, color: t.color, type: t.type, branch: keyOf(t.subName) || t.mod,
     x: rd(x), y: rd(y), a: Math.atan2(y, x), r: rd(Math.hypot(x, y)), parent: t.parent, needs: t.needs, beacon: t.beacon, teacher: t.teacher, placed: manual, center,
-    sem: t.sem, ues: [t.ue, ...t.extra] });
+    sem: t.sem, ues: [t.ue, ...t.extra].filter((id) => !hiddenUe.has(id)) });
   if (centerT) nodes.push(mk(centerT, 0, 0, true, true));
 
   defs.forEach((def, idx) => {
     const k = idx + 1;
-    const mine = all.filter((t) => t.k === k && t !== centerT);
+    const mine = all.filter((t) => t.k === k && t !== centerT && !t.skip);
     const r0 = rin;
     let r1 = Math.max(def.radius, r0 + 200);
     let maxR = 0;
@@ -155,7 +166,8 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
     for (const r of n.needs) if (r !== n.parent) add(r, n.id, `r_${r}_${n.id}`, false);
   }
   const hasIn = new Set(links.map((l) => l.to));
-  for (const key of branchKeys) {
+  // tracé des branches : seulement pour le rangement automatique (posés à la main, seuls les liens du bocal comptent)
+  if (!opts.placedOnly) for (const key of branchKeys) {
     const list = nodes.filter((n) => !n.center && n.branch === key).sort((a, b) => a.r - b.r);
     let prev: UNode | null = null;
     for (const n of list) {
@@ -170,6 +182,7 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
   // étiquettes : chaque UE (pour le constructeur) et chaque branche (pour les étudiants)
   const labels: ULabel[] = [];
   for (const u of ueOrder) {
+    if (u.hidden) continue;
     const mineU = nodes.filter((n) => n.ue === u.id && !n.center);
     if (!mineU.length) continue;
     const cx = mineU.reduce((a, n) => a + n.x, 0) / mineU.length, cy = mineU.reduce((a, n) => a + n.y, 0) / mineU.length;

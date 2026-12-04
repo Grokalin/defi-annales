@@ -2,10 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { layoutGraph, SUBJECT_COLORS } from '@/lib/hg-layout';
+import { SUBJECT_COLORS } from '@/lib/hg-layout';
 import { MIGRATION_UE, type ItemRow, type SubjectRow, type UERow } from '@/lib/ue';
 import { ErrBox } from '../Bocal';
-import HGPreview from './HGPreview';
 
 /** Onglet « Holy graphs » du bocal : une carte par UE, création et import. */
 export default function HGList() {
@@ -44,46 +43,13 @@ export default function HGList() {
   return (
     <>
       <style>{CSS}</style>
+      <Cursus ues={ues.filter((u) => !u.hidden)} items={items} onUe={() => {}} />
       <div className="bc-row">
-        <p className="bc-dim" style={{ maxWidth: 640 }}>Chaque UE devient un holy graph : une branche par matière, un astre par cours, TP, ED ou e-learning. Tu construis en brouillon ; les étudiants ne voient que ce que tu publies.</p>
+        <p className="bc-dim" style={{ maxWidth: 640, margin: 0 }}>Tout se construit dans l’univers : poser des projets, les relier, les étiqueter par UE et semestre. Pour remplir la page d’un projet (Holodex, QCM, annales, image occlusion), clique sur son astre ou passe par l’onglet Projets.</p>
         <div className="bc-filters">
           <a className="bc-mini" href="/bocal/ue/nouvelle" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Importer un plan Moodle</a>
-          <button type="button" className="bc-btn" onClick={create} disabled={busy}>{busy ? 'Création…' : '+ Nouvelle UE'}</button>
+          <a className="bc-mini" href="/bocal?onglet=projets" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Tous les projets</a>
         </div>
-      </div>
-      <Cursus ues={ues} items={items} onUe={() => {}} />
-      <div className="hgl">
-        {ues.map((u) => {
-          const subs = subjects.filter((s) => s.ue_id === u.id);
-          const its = items.filter((i) => i.ue_id === u.id);
-          const vis = its.filter((i) => i.visible);
-          const g = layoutGraph(subs, vis, u.layout ?? {});
-          const count = (t: string) => its.filter((i) => i.type === t).length;
-          const parts = [['cm', 'cours'], ['tp', 'TP'], ['ed', 'ED'], ['el', 'e-learning']].map(([t, l]) => (count(t) ? `${count(t)} ${l}` : '')).filter(Boolean);
-          const state = u.status === 'published'
-            ? (u.pending ? { cls: 'mod', txt: `Publiée · ${u.pending} modif.` } : { cls: 'pub', txt: 'Publiée' })
-            : { cls: 'draft', txt: 'Brouillon' };
-          return (
-            <a key={u.id} href={`/bocal/ue/${u.id}`} className="n-card hgl-card">
-              <div className="hgl-mini" aria-hidden="true">{its.length ? <HGPreview graph={g} labels={false} /> : <span className="bc-dim">Graphe vide</span>}</div>
-              <div className="hgl-body">
-                <div className="bc-row" style={{ gap: 8 }}>
-                  <span className="hgl-code">{u.code}</span>
-                  <span className={`hgl-state ${state.cls}`}>{state.txt}</span>
-                </div>
-                <b className="hgl-title">{u.title}</b>
-                {u.subtitle && <span className="bc-dim">{u.subtitle}</span>}
-                <span className="hgl-meta">{subs.length} matière{subs.length > 1 ? 's' : ''} · {its.length} élément{its.length > 1 ? 's' : ''}{parts.length ? ` (${parts.join(', ')})` : ''}</span>
-                <span className="hgl-open">Ouvrir le constructeur →</span>
-              </div>
-            </a>
-          );
-        })}
-        <button type="button" className="hgl-new" onClick={create} disabled={busy}>
-          <span className="plus">+</span>
-          <b>Nouvelle UE</b>
-          <span className="bc-dim">Graphe vide, à construire matière par matière</span>
-        </button>
       </div>
     </>
   );
@@ -97,7 +63,7 @@ function Cursus({ ues }: { ues: UERow[]; items: ItemRow[]; onUe: (id: string, ri
       <span className="cur-ico" aria-hidden="true">✦</span>
       <span style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
         <b>Construire l’univers</b>
-        <span className="bc-dim">Le holy graph unique des étudiants : le noyau du premier cycle, puis l’externat et la 6e année. Range les {n} UE dans leur anneau, place chaque projet où tu veux, règle les boss, puis publie.</span>
+        <span className="bc-dim">Le holy graph des étudiants : pose les projets, relie-les, étiquette-les par UE ({n}) et semestre, règle les anneaux et les boss, puis publie.</span>
       </span>
       <span className="hgl-open">Ouvrir le constructeur de l’univers →</span>
     </a>

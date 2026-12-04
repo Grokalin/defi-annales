@@ -84,7 +84,9 @@ export default function UEImport() {
       })));
       if (error) { setBusy(false); setErr(error.message); return; }
     }
-    router.push(`/bocal/ue/${ueId}`);
+    // les projets importés attendent dans le tiroir du constructeur de l'univers
+    void ueId;
+    router.push('/bocal/univers');
   };
 
   const kept = resolved.items.length;
@@ -95,7 +97,7 @@ export default function UEImport() {
       <style>{CSS}</style>
       <header className="bc-head">
         <div>
-          <a href="/bocal?onglet=hg" className="uei-back">← Holy graphs</a>
+          <a href="/bocal/univers" className="uei-back">← Constructeur de l’univers</a>
           <h1>Importer un plan</h1>
           <p>Colle le plan de l&apos;UE depuis Moodle : une ligne par matière, puis ses cours en dessous. Tu vérifies ce que j&apos;ai compris, puis l&apos;UE est créée en brouillon.</p>
         </div>
@@ -170,7 +172,7 @@ export default function UEImport() {
             })}
             <div className="bc-row" style={{ marginTop: 6 }}>
               <button type="button" className="bc-mini" onClick={() => setStep(1)}>← Modifier le plan</button>
-              <button type="button" className="bc-btn" disabled={busy || !subs.length} onClick={create}>{busy ? 'Création…' : 'Créer l’UE et ouvrir le constructeur →'}</button>
+              <button type="button" className="bc-btn" disabled={busy || !subs.length} onClick={create}>{busy ? 'Création…' : 'Importer dans le tiroir de l’univers →'}</button>
             </div>
           </section>
           <section className="n-card uei-panel uei-prev">
