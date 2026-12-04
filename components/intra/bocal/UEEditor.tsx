@@ -32,16 +32,28 @@ export default function UEEditor({ id }: { id: string }) {
   const [publishing, setPublishing] = useState(false);
   const [flash, setFlash] = useState('');
   const [noStar, setNoStar] = useState(false);
-  const gridRef = useRef<HTMLDivElement>(null);
+  // plein écran du graphe seul (et non de toute la page de l'intra)
+  const stageRef = useRef<HTMLElement>(null);
   const [fs, setFs] = useState(false);
   useEffect(() => {
-    const on = () => setFs(document.fullscreenElement === gridRef.current && !!gridRef.current);
+    const on = () => { if (!document.fullscreenElement) setFs(false); };
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
+  useEffect(() => {
+    if (!fs) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setFs(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fs]);
   const toggleFs = () => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else gridRef.current?.requestFullscreen?.().catch(() => {});
+    if (fs) {
+      setFs(false);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    } else {
+      setFs(true);   // la fenêtre du graphe recouvre l'intra, puis occupe tout l'écran si le navigateur l'accepte
+      stageRef.current?.requestFullscreen?.().catch(() => {});
+    }
   };
   const timers = useRef<Record<string, Queued>>({});
   const drag = useRef<{ kind: 'item' | 'subject'; id: string } | null>(null);
@@ -383,7 +395,7 @@ export default function UEEditor({ id }: { id: string }) {
       {saveErr && <p className="bc-warn ued-err">{/layout/i.test(saveErr) ? 'Lance 0012_ue_layout.sql dans Supabase › SQL Editor pour enregistrer la disposition. ' : /PGRST|schema cache|does not exist/i.test(saveErr) ? `Lance ${MIGRATION_UE} dans Supabase › SQL Editor. ` : ''}Détail : {saveErr} <button type="button" className="bc-mini" onClick={() => setSaveErr('')}>OK</button></p>}
       {flash && <div className="ued-flash" role="status">{flash}</div>}
 
-      <div className="ued-grid" ref={gridRef}>
+      <div className="ued-grid">
         {/* ---- arbre ---- */}
         <aside className="n-card ued-tree" aria-label="Structure de l'UE">
           <div className="ued-h"><span>STRUCTURE</span><button type="button" className={`ued-link ${!sel ? 'on' : ''}`} onClick={() => setSel(null)}>Réglages de l&apos;UE</button></div>
@@ -434,7 +446,7 @@ export default function UEEditor({ id }: { id: string }) {
         </aside>
 
         {/* ---- graphe ---- */}
-        <section className="n-card ued-stage" aria-label="Aperçu du holy graph">
+        <section ref={stageRef} className={`n-card ued-stage ${fs ? 'big' : ''}`} aria-label="Aperçu du holy graph">
           <div className="ued-h"><span>APERÇU EN DIRECT</span><span className="bc-dim">{items.length - hidden} élément{items.length - hidden > 1 ? 's' : ''} visible{items.length - hidden > 1 ? 's' : ''}{hidden ? ` · ${hidden} masqué${hidden > 1 ? 's' : ''}` : ''}</span></div>
           <div className="ued-lay">
             <div className="ued-seg" role="radiogroup" aria-label="Disposition du graphe">
@@ -447,7 +459,7 @@ export default function UEEditor({ id }: { id: string }) {
             <span className="sp" />
             {Object.keys(layout.pos ?? {}).length > 0 && <button type="button" className="bc-mini" title="Revenir à la disposition générée" onClick={() => commitLayout({ ...layout, pos: {} })}>Replacer automatiquement</button>}
             <button type="button" className="bc-mini" disabled={!history.current.length} onClick={undo} title="Annuler (Ctrl+Z)">↶ Annuler</button>
-            <button type="button" className="bc-mini" onClick={toggleFs} aria-pressed={fs} title="Le constructeur occupe tout l’écran (Échap pour sortir)">{fs ? '⤡ Quitter le plein écran' : '⤢ Plein écran'}</button>
+            <button type="button" className={`bc-mini ${fs ? 'ued-fsbtn' : ''}`} onClick={toggleFs} aria-pressed={fs} title="Le graphe occupe tout l’écran (Échap pour sortir)">{fs ? '⤡ Quitter le plein écran' : '⤢ Plein écran'}</button>
           </div>
           <div className="ued-canvas">
             {subjects.length ? <HGPreview graph={graph} code={ue.code} title={ue.title} selected={selItem?.id ?? null} selectedMod={selSubject?.id ?? null} zoomable
@@ -458,6 +470,23 @@ export default function UEEditor({ id }: { id: string }) {
             <span><i className="ring" />Couleur de la matière</span>
             <span className="tip">Glisse un astre pour le placer, ou le losange d&apos;une matière pour déplacer sa branche. Zoom : Ctrl + molette (ou pincer), + et −, 0 pour tout voir. Zoomé : glisse le fond pour te déplacer.</span>
           </div>
+          {fs && (selItem || selSubject) && (
+            <div className="ued-float" role="dialog" aria-label="Élément sélectionné">
+              {selItem ? (
+                <>
+                  <div className="ued-h"><span>ASTRE</span><button type="button" className="ued-ico" aria-label="Fermer" onClick={() => setSel(null)}>×</button></div>
+                  <Field label="Titre"><input className="bc-input" value={selItem.title} onChange={(e) => patchItem(selItem.id, { title: e.target.value })} /></Field>
+                  <Field label="Nom dans l'astre"><input className="bc-input" value={selItem.star_name ?? ''} placeholder={selItem.title} maxLength={60} disabled={noStar} onChange={(e) => patchItem(selItem.id, { star_name: e.target.value || null })} /></Field>
+                  <span className="ued-hint">Les autres réglages sont dans l&apos;inspecteur, hors plein écran.</span>
+                </>
+              ) : selSubject ? (
+                <>
+                  <div className="ued-h"><span>MATIÈRE</span><button type="button" className="ued-ico" aria-label="Fermer" onClick={() => setSel(null)}>×</button></div>
+                  <Field label="Nom"><input className="bc-input" value={selSubject.name} onChange={(e) => patchSubject(selSubject.id, { name: e.target.value })} /></Field>
+                </>
+              ) : null}
+            </div>
+          )}
         </section>
 
         {/* ---- inspecteur ---- */}
@@ -696,10 +725,12 @@ const CSS = `
 .ued-canvas{position:relative;flex:1;height:calc(70vh / var(--z,1));min-height:480px;border-radius:10px;background:radial-gradient(ellipse at center,#0E2B4A 0%,#06182B 72%);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .ued-canvas svg{max-height:calc(68vh / var(--z,1))}
 .ued-canvas .hgp svg{max-height:none}
-.ued-grid:fullscreen{background:#06182B;padding:18px;overflow:auto;align-items:stretch;grid-template-rows:minmax(0,1fr)}
-.ued-grid:fullscreen>.n-card{max-height:calc(100vh - 36px);overflow:auto}
-.ued-grid:fullscreen .ued-canvas{height:auto;flex:1}
-.ued-grid:fullscreen .ued-stage{display:flex;flex-direction:column}
+.ued-stage.big{position:fixed;inset:0;z-index:300;width:calc(100vw / var(--z,1));height:calc(100vh / var(--z,1));max-width:none;min-height:0;margin:0;border-radius:0;clip-path:none;background:#06182B!important;padding:16px 20px!important;display:flex;flex-direction:column;box-sizing:border-box}
+.ued-stage:fullscreen{width:calc(100vw / var(--z,1));height:calc(100vh / var(--z,1))}
+.ued-stage.big .ued-canvas{flex:1;height:auto;min-height:0}
+.ued-stage.big .ued-legend .tip{max-width:none}
+.bc-mini.ued-fsbtn{background:#FFFFFF;color:#0B2540;border-color:#FFFFFF}
+.ued-float{position:absolute;top:120px;right:34px;z-index:2;width:300px;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:10px;background:rgba(11,37,64,.96);box-shadow:0 0 0 1px #24486E,0 18px 40px rgba(0,0,0,.45)}
 .ued-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#9DBDDC}
 .ued-legend span{display:flex;align-items:center;gap:6px}
 .ued-legend .tip{margin-left:auto;color:#6F8FB0;max-width:560px;text-align:right}
