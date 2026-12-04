@@ -214,16 +214,18 @@ export default function Universe({ data }: { data: UniverseData }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomAt, size, frameAll]);
 
-  /** fly : déplacer la caméra jusqu'à l'astre (recherche, longue-vue). Un clic sur un astre ne bouge pas la vue :
-      la fiche s'ouvre à côté, sous la souris. */
+  /** fly : amener l'astre au centre (recherche, longue-vue). Un clic zoome autour de l'astre sans le déplacer :
+      il reste sous la souris et la fiche s'ouvre à côté. */
   const pick = useCallback((n: UNode, fly = true) => {
     setPanel(null);
     setSel(n.id);
-    if (!fly) return;
-    setWarp((w) => w + 1);
+    if (fly) setWarp((w) => w + 1);
     setView((v) => {
       const s = Math.max(v.s, 0.9);
-      return { s, tx: size.W * 0.42 - n.x * s, ty: size.H / 2 - n.y * s };
+      if (fly) return { s, tx: size.W * 0.42 - n.x * s, ty: size.H / 2 - n.y * s };
+      // clic : on zoome autour de l'astre, qui reste sous la souris
+      const sx = n.x * v.s + v.tx, sy = n.y * v.s + v.ty;
+      return { s, tx: sx - n.x * s, ty: sy - n.y * s };
     });
     setAnim(true);
     if (animT.current) clearTimeout(animT.current);
@@ -281,13 +283,17 @@ export default function Universe({ data }: { data: UniverseData }) {
   const lvK = panel?.kind === 'lv' ? panel.k : null;
   // la fiche d'un projet s'ouvre à côté de son astre (à droite, ou à gauche s'il n'y a pas la place)
   const curMat = cur ? U.branches.find((b) => b.key === cur.branch) : null;
+  const cardRef = useRef<HTMLElement>(null);
+  const [cardH, setCardH] = useState(340);
+  useLayoutEffect(() => { const h = cardRef.current?.offsetHeight; if (h && Math.abs(h - cardH) > 2) setCardH(h); });
   const cardAt = cur ? (() => {
     const W = 320, sx = cur.x * view.s + view.tx, sy = cur.y * view.s + view.ty;
     const rr = (cur.center ? 92 : 46 * (TIER_SCALE[cur.tier] ?? 1)) * view.s;
     let left = sx + rr * 1.2 + 30, side = 'r';
     if (left + W > size.W - 12) { left = sx - rr * 1.2 - 30 - W; side = 'l'; }
     left = Math.max(12, Math.min(size.W - W - 12, left));
-    const top = Math.max(Math.min(170, size.H / 2), Math.min(size.H - Math.min(170, size.H / 2), sy));
+    const half = Math.min(cardH / 2 + 12, size.H / 2);
+    const top = Math.max(half, Math.min(size.H - half, sy));
     return { left: Math.round(left), top: Math.round(top), side };
   })() : null;
 
@@ -346,7 +352,7 @@ export default function Universe({ data }: { data: UniverseData }) {
 
 
         {cur && !panel && cardAt && (
-          <aside className={`uv-card near ${cardAt.side}`} key={cur.id} aria-live="polite" style={{ left: cardAt.left, top: cardAt.top, ['--mc' as string]: curMat?.color ?? cur.color }}><div className="uv-ci">
+          <aside ref={cardRef} className={`uv-card near ${cardAt.side}`} key={cur.id} aria-live="polite" style={{ left: cardAt.left, top: cardAt.top, ['--mc' as string]: curMat?.color ?? cur.color }}><div className="uv-ci">
             <button type="button" className="x" onClick={() => { setSel(null); frameRing(Math.min(nR, realFront)); }} aria-label="Fermer et revenir à la vue du cycle">×</button>
             <span className="uv-k">{cur.ues.length ? `${cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 3}`).join(' + ')} · ${YEAR_OF[ueInfo[cur.ues[0]]?.semester ?? 3]}` : ringTitle(ringOf(cur.k)).toUpperCase()}</span>
             <h2>{cur.title}</h2>
@@ -463,7 +469,7 @@ const WorldSvg = memo(function WorldSvg({ U, front, ready, fogK, lift, sw, lit, 
       {U.rings.map((r) => {
         const cls = r.k < front ? 'done' : r.k === front ? (ready ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far';
         const dash = cls === 'fog' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
-        const w = (cls === 'cur' || cls === 'dim' ? 2.6 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw;
+        const w = (cls === 'cur' ? 2.6 : cls === 'dim' ? 2 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw;
         // halo : un second trait large et pâle (pas de filtre : un filtre sur un si grand cercle fait sauter l'affichage)
         return (
           <g key={r.k}>
@@ -715,11 +721,11 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-ring{stroke:#1E3A5C}
 .uv-ring.done{stroke:#EF9F27}
 .uv-ring.cur{stroke:#5AA2E8}
-.uv-ring.dim{stroke:#A9B7C6}
+.uv-ring.dim{stroke:rgba(176,194,214,.75)}
 .uv-ring.fog{stroke:rgba(176,194,214,.75)}
 .uv-halo{stroke-opacity:.16}
 .uv-halo.done{stroke:#EF9F27;stroke-opacity:.28}.uv-halo.cur{stroke:#378ADD;stroke-opacity:.3}
-.uv-halo.dim{stroke:#B8C6D5}.uv-halo.fog{stroke:#B0C2D6;stroke-opacity:.1}
+.uv-halo.dim{stroke:#B0C2D6;stroke-opacity:.1}.uv-halo.fog{stroke:#B0C2D6;stroke-opacity:.1}
 .uv-ring.far{stroke:rgba(150,168,190,.65)}
 .uv-lk .base{stroke:#24609A;transition:stroke .3s,opacity .3s}
 .uv-lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);opacity:.95}
@@ -786,9 +792,9 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-rlab.boss.awake::after{content:"";position:absolute;inset:0;z-index:-1;background:#EF9F27;opacity:0;animation:uvbossl 2.2s ease-in-out infinite}.uv-rlab.boss.awake i{background:#EF9F27;color:#3A2405}
 .uv-rlab.done i{background:transparent;padding:0}
 .uv-rlab.done{color:#F5C77E;--bc:rgba(239,159,39,.7)}.uv-rlab.cur{color:#FFFFFF;--bg:#185FA5;--bc:#378ADD}.uv-rlab.fog{color:#C9D6E3;--bc:#5B6F86}.uv-rlab.far{color:#A9B7C6;--bc:#46586D}
-.uv-rlab.dim{color:#D3DBE4;--bg:rgba(26,36,48,.95);--bc:#8C9BAD}
-.uv-rlab.dim:hover{--bc:#D3DBE4}
-.uv-rlab.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
+.uv-rlab.dim{color:#C9D6E3;--bg:rgba(5,18,31,.9);--bc:#5B6F86}
+.uv-rlab.dim:hover{--bc:#85B7EB}
+.uv-rlab.dim i{background:rgba(133,160,190,.12);color:#8EA2B8}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
 /* les astres */
