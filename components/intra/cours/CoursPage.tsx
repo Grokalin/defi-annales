@@ -609,7 +609,7 @@ const CSS = `
 .cp-ttl .meta{margin:0;font-size:13px;color:#9DBDDC}
 .cp-welcome{display:flex;align-items:center;gap:12px;padding:12px 18px;border-radius:8px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.3);color:#F5C77E}
 .cp-welcome p{margin:0;flex:1;font-size:14px;line-height:1.5}.cp-welcome em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.1em;color:#EF9F27;text-transform:uppercase}
-.cp-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}
+.cp-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;align-items:start}
 .cp-col{display:flex;flex-direction:column;gap:18px}
 .cp-card{padding:20px!important;gap:12px!important}
 .cp-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
