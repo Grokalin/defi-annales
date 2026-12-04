@@ -214,9 +214,12 @@ export default function Universe({ data }: { data: UniverseData }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomAt, size, frameAll]);
 
-  const pick = useCallback((n: UNode) => {
+  /** fly : déplacer la caméra jusqu'à l'astre (recherche, longue-vue). Un clic sur un astre ne bouge pas la vue :
+      la fiche s'ouvre à côté, sous la souris. */
+  const pick = useCallback((n: UNode, fly = true) => {
     setPanel(null);
     setSel(n.id);
+    if (!fly) return;
     setWarp((w) => w + 1);
     setView((v) => {
       const s = Math.max(v.s, 0.9);
@@ -266,7 +269,7 @@ export default function Universe({ data }: { data: UniverseData }) {
   const svg = useMemo(() => <WorldSvg U={U} front={front} ready={frontReady} fogK={fogK} lift={lift} sw={swq} lit={lit} isLocked={isLocked} stOf={stOf} lens={inLens} />, [U, front, frontReady, fogK, lift, swq, lit, isLocked, stOf, inLens]);
   const orbs = useMemo(() => (
     <Orbs U={U} front={front} lift={lift} hover={focus} sel={sel} progress={progress} counts={data.counts} isLocked={isLocked} stOf={stOf} lens={inLens}
-      onHover={setHover} onPick={(n) => { if (!dragging) pick(n); }} />
+      onHover={setHover} onPick={(n) => { if (!dragging) pick(n, false); }} />
   ), [U, front, lift, focus, sel, progress, data.counts, isLocked, stOf, dragging, pick, inLens]);
   const fog = useMemo(() => <FogLayer U={U} front={front} fogK={fogK} lift={lift} onOpen={(k) => { setSel(null); setPanel({ kind: 'lv', k }); }} />, [U, front, fogK, lift]);
   const peers = useMemo(() => <Peers U={U} info={info} front={front} />, [U, info, front]);
@@ -346,7 +349,7 @@ export default function Universe({ data }: { data: UniverseData }) {
 
         {cur && !panel && cardAt && (
           <aside className={`uv-card near ${cardAt.side}`} key={cur.id} aria-live="polite" style={{ left: cardAt.left, top: cardAt.top, ['--mc' as string]: curMat?.color ?? cur.color }}><div className="uv-ci">
-            <button type="button" className="x" onClick={() => setSel(null)} aria-label="Fermer">×</button>
+            <button type="button" className="x" onClick={() => { setSel(null); frameRing(Math.min(nR, realFront)); }} aria-label="Fermer et revenir à la vue du cycle">×</button>
             <span className="uv-k">{cur.ues.length ? `${cur.ues.map((id) => ueInfo[id]).filter(Boolean).map((u) => `${u.code} · S${u.semester ?? 3}`).join(' + ')} · ${YEAR_OF[ueInfo[cur.ues[0]]?.semester ?? 3]}` : ringTitle(ringOf(cur.k)).toUpperCase()}</span>
             <h2>{cur.title}</h2>
             <span className="mat">{cur.center ? 'Projet de départ' : curMat?.name ?? ''}</span>
