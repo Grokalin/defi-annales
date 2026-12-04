@@ -248,7 +248,7 @@ const CSS = `
 .has-focus .hg-nd.acc:not(.hot) .orb::before{opacity:.35}
 /* chemins : disponibles (teintés de la matière) ou menant à un astre verrouillé (éteints) */
 .lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);stroke-width:1.8;opacity:.9}
-.hg-links .lk.dead .base{stroke:#11294A;stroke-width:1.2;opacity:.7}
+.hg-links .lk.dead .base{stroke:#5C7799;stroke-width:2;opacity:.9;stroke-dasharray:none}
 .hg-links .lk.dead .flow{opacity:0!important;animation:none}
 .hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
