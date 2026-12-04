@@ -236,7 +236,7 @@ export type UniInfo = {
   clears: { ring: number; via: 'boss' | 'direct' | 'auto'; at: string }[];
   stats: { ring: number; items: number; questions: number; xp: number }[];
   boss: { ring: number; ready: boolean; questions: number; gold: boolean; direct_wait: number; last: { score: number; won: boolean; direct: boolean; at: string } | null } | null;
-  peers: { pseudo: string; ring: number; item?: string | null }[];
+  peers: { pseudo: string; ring: number; item?: string | null; xp?: number }[];
   counts: Record<string, number>;
   recent: { pseudo: string; ring: number; at: string }[];
 };

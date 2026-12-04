@@ -2,6 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Starfield from './Starfield';
 import { createClient } from '@/lib/supabase/client';
+import { levelOf } from '@/lib/cours';
 import type { ItemProgress } from './Constellation';
 import { PEER_COLORS, TIER_SCALE, YEAR_OF, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
 
@@ -595,9 +596,9 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
 
 /* ---------- les autres étudiants, en orbite lente sur l'anneau où ils se trouvent (la brume cache les autres) ---------- */
 const DEMO_PEERS: UniInfo['peers'] = [
-  { pseudo: 'lmartin', ring: 1 }, { pseudo: 'ckone', ring: 1 }, { pseudo: 'sbenali', ring: 1 }, { pseudo: 'ttran', ring: 1 },
-  { pseudo: 'jdupont', ring: 1 }, { pseudo: 'nrossi', ring: 1 }, { pseudo: 'agarcia', ring: 1 },
-  { pseudo: 'mfaure', ring: 2 }, { pseudo: 'ylambert', ring: 2 }, { pseudo: 'hnguyen', ring: 3 },
+  { pseudo: 'lmartin', ring: 1, xp: 340 }, { pseudo: 'ckone', ring: 1, xp: 90 }, { pseudo: 'sbenali', ring: 1, xp: 620 }, { pseudo: 'ttran', ring: 1, xp: 1250 },
+  { pseudo: 'jdupont', ring: 1, xp: 210 }, { pseudo: 'nrossi', ring: 1, xp: 40 }, { pseudo: 'agarcia', ring: 1, xp: 480 },
+  { pseudo: 'mfaure', ring: 2, xp: 2300 }, { pseudo: 'ylambert', ring: 2, xp: 1800 }, { pseudo: 'hnguyen', ring: 3, xp: 4100 },
 ];
 
 const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo; front: number; sel: string | null }) {
@@ -617,8 +618,7 @@ const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo
       <a className={`uv-peer ${mini ? 'mini' : ''}`} href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
         aria-label={`Voir le profil de ${p.pseudo} (${where})`}>
         <i>{p.pseudo.slice(0, 2).toUpperCase()}</i>
-        <span>{p.pseudo}</span>
-        <small>{at ? `Sur « ${at.title} » · ` : ''}Voir le profil →</small>
+        <span className="pk"><b>{p.pseudo}</b><em>Niveau {levelOf(p.xp ?? 0).level}</em>{at && <span className="on">Sur « {at.title} »</span>}<small>Voir le profil →</small></span>
       </a>
     );
     if (at) {
@@ -914,7 +914,6 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-peer.mini{translate:-50% -6px;transform-origin:50% 6px}
 .uv-peer.mini i{width:14px;height:12px;font-size:0}
 .uv-peer.mini i::before{inset:1.5px}
-.uv-peer.mini span,.uv-peer.mini small{display:none}
 .uv-peer.mini:hover i{transform:scale(1.5)}
 .uv-peerpos.wander{animation:uvwander var(--wp,60s) ease-in-out infinite alternate}
 @keyframes uvwander{to{transform:translateX(var(--dx,0px))}}
@@ -924,15 +923,19 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-peer i::before{content:"";position:absolute;inset:2px;z-index:-1;background:var(--pc,#85B7EB);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer{pointer-events:auto;cursor:pointer;text-decoration:none}
 .uv-peer i{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
-.uv-peer small{position:absolute;top:100%;margin-top:2px;white-space:nowrap;font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.06em;color:#FFFFFF;opacity:0;transform:translateY(-4px);transition:opacity .2s,transform .2s;pointer-events:none}
 .uv-peer:hover,.uv-peer:focus-visible{z-index:6;animation-play-state:paused;filter:drop-shadow(0 0 8px var(--pc,#85B7EB))}
 .uv-orbit:has(.uv-peer:hover),.uv-orbit:has(.uv-peer:focus-visible){animation-play-state:paused;z-index:6}
 .uv-peer:hover i,.uv-peer:focus-visible i{transform:scale(1.3)}
-.uv-peer:hover span,.uv-peer:focus-visible span{color:#FFFFFF;font-weight:800}
-.uv-peer:hover small,.uv-peer:focus-visible small{opacity:1;transform:none}
+.uv-peer:hover .pk,.uv-peer:focus-visible .pk{opacity:1;transform:translateX(-50%)}
 .uv-peer:focus-visible{outline:none}
-.uv-peer span{font:600 10.5px Inter,sans-serif;color:#CFE3F7;white-space:nowrap;text-shadow:0 0 6px #07192D,0 0 10px #07192D}
-.uv-peer em{font-style:normal;color:#85B7EB;font:700 9.5px 'JetBrains Mono',monospace}
+.uv-peer .pk{position:absolute;top:100%;left:50%;margin-top:6px;transform:translate(-50%,-4px);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 12px 7px;white-space:nowrap;text-align:center;
+  background:linear-gradient(180deg,rgba(16,48,79,.96),rgba(6,22,39,.96));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc,#85B7EB) 70%,transparent);
+  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px))}
+.uv-peer .pk b{font:700 12px Inter,sans-serif;color:#FFFFFF}
+.uv-peer .pk em{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;color:color-mix(in srgb,var(--pc,#85B7EB) 75%,#FFFFFF)}
+.uv-peer .pk .on{font:500 10.5px Inter,sans-serif;color:#CFE3F7;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.uv-peer .pk small{margin-top:2px;font:700 9px 'JetBrains Mono',monospace;letter-spacing:.06em;color:#85B7EB}
 @keyframes uvspin{to{transform:rotate(360deg)}}
 @keyframes uvcounter{from{rotate:0deg}to{rotate:-360deg}}
 /* étoile filante et nouvelles */
