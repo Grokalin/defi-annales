@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { CORE, layoutUniverse, rd, type Pt, type RingDef, type UniLayout, type UniUE, type UNode } from '@/lib/universe';
+import { CORE, TIER_SCALE, layoutUniverse, rd, type Pt, type RingDef, type UniLayout, type UniUE, type UNode } from '@/lib/universe';
 import { SUBJECT_COLORS } from '@/lib/hg-layout';
 import type { ItemRow, SubjectRow, UERow } from '@/lib/ue';
 import { CSS as BOCAL_CSS } from '../Bocal';
@@ -23,7 +23,7 @@ type Grab =
   | { kind: 'lasso'; a: Pt; b: Pt; sx: number; sy: number; moved: boolean; add: boolean }
   | { kind: 'link'; from: string; p: Pt; sx: number; sy: number; moved: boolean };
 
-const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id,beacon,requires,extra_ues';
+const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id,beacon,requires,extra_ues,tier';
 const YEARS: Record<number, string> = { 1: 'DFGSO2', 2: 'DFGSO2', 3: 'DFGSO3', 4: 'DFGSO3', 5: 'DFASO1', 6: 'DFASO1', 7: 'DFASO2', 8: 'DFASO2', 9: '6e année', 10: '6e année' };
 const NO_SUBJECT = 'Sans matière';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -59,7 +59,7 @@ export default function UniverseBuilder() {
       supabase.from('ues').select('hidden').limit(1),
     ]);
     const e = u.error ?? s.error ?? i.error ?? r.error ?? h.error ?? probe.error;
-    if (e) { if (/hg_rings|hg_universe|requires|beacon|extra_ues|hidden|ring|schema cache|does not exist/i.test(e.message)) setMissing(true); setErr(e.message); return; }
+    if (e) { if (/hg_rings|hg_universe|requires|beacon|extra_ues|hidden|tier|ring|schema cache|does not exist/i.test(e.message)) setMissing(true); setErr(e.message); return; }
     const UU = u.data as UERow[];
     setUes(UU); setSubjects(s.data as SubjectRow[]); setItems(i.data as unknown as ItemRow[]); setRings(r.data as Ring[]);
     const d = h.data as { draft: UniLayout; pending: number; published_at: string | null } | null;
@@ -94,7 +94,7 @@ export default function UniverseBuilder() {
       subjects: subjects.filter((s) => s.ue_id === u.id).sort((a, b) => a.position - b.position).map((s) => ({ id: s.id, name: s.name, color: s.color })),
       items: items.filter((i) => i.ue_id === u.id && i.visible).sort((a, b) => a.position - b.position).map((i) => ({
         id: i.id, subject_id: i.subject_id, type: i.type, title: i.title, star_name: i.star_name ?? null, parent_id: i.parent_id, teacher: i.teacher,
-        beacon: i.beacon, requires: i.requires ?? [], extra_ues: i.extra_ues ?? [] })) as never,
+        beacon: i.beacon, requires: i.requires ?? [], extra_ues: i.extra_ues ?? [], tier: i.tier ?? 1 })) as never,
     },
   })), [ues, subjects, items]);
   const defs: RingDef[] = useMemo(() => (rings ?? []).map((r) => ({ ring: r.ring, name: r.name, subtitle: r.subtitle, radius: r.radius })), [rings]);
@@ -392,7 +392,7 @@ export default function UniverseBuilder() {
     }
     if (g.kind === 'link') {
       const p = toWorld(e.clientX, e.clientY);
-      const target = U.nodes.find((n) => Math.hypot(n.x - p.x, n.y - p.y) < (n.center ? CORE : 44) && n.id !== g.from);
+      const target = U.nodes.find((n) => Math.hypot(n.x - p.x, n.y - p.y) < (n.center ? CORE : 44 * (TIER_SCALE[n.tier] ?? 1)) && n.id !== g.from);
       if (target) link(g.from, target.id);
       force((x) => x + 1);
     }
@@ -418,7 +418,7 @@ export default function UniverseBuilder() {
     <section className="n-card bc-panel bc">
       <style>{BOCAL_CSS}</style>
       <h1 style={{ margin: 0, fontSize: 22 }}>Constructeur de l’univers</h1>
-      <p className="bc-dim">Lance les migrations <b>0026_univers.sql</b>, <b>0027_univers_anneaux.sql</b>, <b>0028_reperes.sql</b> puis <b>0029_univers_direct.sql</b> dans Supabase › SQL Editor pour construire l’univers.</p>
+      <p className="bc-dim">Lance les migrations <b>0026_univers.sql</b>, <b>0027_univers_anneaux.sql</b>, <b>0028_reperes.sql</b>, <b>0029_univers_direct.sql</b>, <b>0030_semestres.sql</b> puis <b>0031_tiers.sql</b> dans Supabase › SQL Editor pour construire l’univers.</p>
       <a className="bc-mini" href="/bocal">← Retour</a>
     </section>
   );
@@ -590,7 +590,7 @@ export default function UniverseBuilder() {
               </g>
             )}
             {U.nodes.filter((n) => !n.center).map((n) => (
-              <g key={n.id} className={`ub-orb ${sel.includes(n.id) ? 'sel' : ''}`} transform={`translate(${n.x} ${n.y})`} onPointerDown={(e) => nodeDown(e, n)} style={{ ['--c' as string]: n.color }}>
+              <g key={n.id} className={`ub-orb ${sel.includes(n.id) ? 'sel' : ''}`} transform={`translate(${n.x} ${n.y}) scale(${TIER_SCALE[n.tier] ?? 1})`} onPointerDown={(e) => nodeDown(e, n)} style={{ ['--c' as string]: n.color }}>
                 <circle r="39" className="o" />
                 {n.beacon && <circle r="47" className="b" />}
                 <foreignObject x="-34" y="-34" width="68" height="68"><div className="ub-nm" lang="fr">{n.name}</div></foreignObject>
@@ -598,7 +598,7 @@ export default function UniverseBuilder() {
               </g>
             ))}
             {oneNode && (() => {
-              const r = oneNode.center ? CORE : 39;
+              const r = oneNode.center ? CORE : 39 * (TIER_SCALE[oneNode.tier] ?? 1);
               const hx = oneNode.x + r * 0.72 + k(6), hy = oneNode.y - r * 0.72 - k(6);
               return (
                 <g className="ub-linkh" transform={`translate(${hx} ${hy}) scale(${sw})`} onPointerDown={(e) => { const p = toWorld(e.clientX, e.clientY); start(e, { kind: 'link', from: oneNode.id, p, sx: e.clientX, sy: e.clientY, moved: false }); }}>
@@ -617,6 +617,11 @@ export default function UniverseBuilder() {
               <span className="ub-k">{oneNode ? (oneNode.center ? 'PROJET DE DÉPART' : U.rings[oneNode.k - 1]?.name.toUpperCase()) : 'DANS LE TIROIR'}</span>
               <input className="bc-input ttl" value={one.title} autoFocus={fresh === one.id} onFocus={(e) => { if (fresh === one.id) { e.target.select(); setFresh(null); } }} onChange={(e) => patchItem(one.id, { title: e.target.value })} aria-label="Titre du projet" />
               <label className="ub-f">Nom dans l’astre<input className="bc-input" value={one.star_name ?? ''} placeholder={one.title} maxLength={60} onChange={(e) => patchItem(one.id, { star_name: e.target.value || null })} /></label>
+              <div className="ub-f">Difficulté (taille de l’astre)
+                <div className="ub-tiers" role="radiogroup" aria-label="Difficulté">
+                  {[1, 2, 3].map((t) => <button key={t} type="button" role="radio" aria-checked={(one.tier ?? 1) === t} className={(one.tier ?? 1) === t ? 'on' : ''} onClick={() => patchItem(one.id, { tier: t })}><i style={{ width: 8 * (TIER_SCALE[t] ?? 1), height: 8 * (TIER_SCALE[t] ?? 1) }} />Tier {t}</button>)}
+                </div>
+              </div>
               <label className="ub-f">Matière
                 <select className="bc-input" value={nameOfItemSubject(one)} onChange={(e) => setMatiere([one.id], e.target.value)}>
                   {matieres.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
@@ -664,6 +669,11 @@ export default function UniverseBuilder() {
               <button type="button" className="x" onClick={() => setSel([])} aria-label="Fermer">×</button>
               <span className="ub-k">{sel.length} PROJETS SÉLECTIONNÉS</span>
               <p className="bc-dim" style={{ margin: 0, fontSize: 12 }}>Glisse l’un d’eux pour les déplacer ensemble.</p>
+              <div className="ub-f">Difficulté
+                <div className="ub-tiers">
+                  {[1, 2, 3].map((t) => <button key={t} type="button" onClick={() => sel.forEach((id) => patchItem(id, { tier: t }))}><i style={{ width: 8 * (TIER_SCALE[t] ?? 1), height: 8 * (TIER_SCALE[t] ?? 1) }} />Tier {t}</button>)}
+                </div>
+              </div>
               <label className="ub-f">Matière
                 <select className="bc-input" value="" onChange={(e) => e.target.value && setMatiere(sel, e.target.value)}>
                   <option value="">Changer la matière…</option>
@@ -781,5 +791,10 @@ const CSS = `
 .ub-req{display:flex;flex-direction:column;gap:6px}
 .ub-chip{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;background:#10304F;font-size:12.5px}
 .ub-chip button{margin-left:auto;border:none;background:transparent;color:#9DBDDC;font-size:16px;cursor:pointer}
+.ub-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ub-tiers button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border-radius:6px;border:1px solid #24486E;background:transparent;color:#CFE3F7;font:600 12.5px Inter,sans-serif;cursor:pointer}
+.ub-tiers button i{border-radius:50%;background:#85B7EB;flex:none}
+.ub-tiers button:hover{border-color:#85B7EB}
+.ub-tiers button.on{background:#FFFFFF;color:#0B2540;border-color:#FFFFFF}.ub-tiers button.on i{background:#378ADD}
 .ub-go{justify-content:center;text-decoration:none;display:flex;align-items:center;color:#0B2540!important}
 `;

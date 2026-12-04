@@ -22,6 +22,8 @@ export type UNode = {
   x: number; y: number; a: number; r: number; parent: string | null; needs: string[]; beacon: boolean; teacher?: string | null; placed: boolean; center: boolean;
   /** repères de la fac : son semestre et toutes ses UE (la sienne, plus celles où il compte aussi) */
   sem: number; ues: string[];
+  /** difficulté : 1, 2 ou 3 (l'astre est 1, 1,5 ou 2 fois plus grand) */
+  tier: number;
 };
 export type ULabel = { id: string; code: string; title: string; k: number; x: number; y: number; placed: boolean };
 export type UBranch = { key: string; name: string; color: string; x: number; y: number; a: number };
@@ -43,10 +45,12 @@ export const CORE = 80;  // rayon de l'astre central (le projet de départ)
 
 /** Arrondi au dixième : le rendu serveur et le navigateur écrivent alors les mêmes nombres. */
 export const rd = (v: number) => Math.round(v * 10) / 10;
+/** facteur de taille d'un astre selon son tier */
+export const TIER_SCALE: Record<number, number> = { 1: 1, 2: 1.5, 3: 2 };
 const keyOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 type T = { id: string; name: string; title: string; type: ItemType; color: string; mod: string; subName: string; ue: string; k: number; beacon: boolean;
-  teacher?: string | null; parent: string | null; needs: string[]; order: number; sem: number; extra: string[]; skip?: boolean };
+  teacher?: string | null; parent: string | null; needs: string[]; order: number; sem: number; extra: string[]; skip?: boolean; tier: number };
 
 /** Rangement façon holy graph de 42 : le projet de départ au centre, une branche par matière (paro, endo, restauratrice…),
     les projets s'éloignent du centre à mesure qu'ils avancent ; une matière qui n'arrive qu'à l'externat part de l'anneau de l'externat.
@@ -69,7 +73,7 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
         all.push({ id: i.id, name: i.star_name?.trim() || i.title, title: i.title, type: i.type, color: sub.color, mod: sub.id, subName: sub.name, ue: u.id, k: ringOf(u),
                    beacon: !!(i as { beacon?: boolean }).beacon, teacher: i.teacher, parent: i.parent_id ?? null,
                    needs: ((i as { requires?: string[] }).requires ?? []).filter(Boolean), order: all.length,
-                   sem: u.semester ?? 3, extra: ((i as { extra_ues?: string[] }).extra_ues ?? []).filter((x) => x && x !== u.id) });
+                   tier: Math.min(3, Math.max(1, Number((i as { tier?: number }).tier) || 1)), sem: u.semester ?? 3, extra: ((i as { extra_ues?: string[] }).extra_ues ?? []).filter((x) => x && x !== u.id) });
       }
     }
   }
@@ -117,7 +121,7 @@ export function layoutUniverse(ues: UniUE[], ringDefs: RingDef[] = DEFAULT_RINGS
   const mk = (t: T, x: number, y: number, manual: boolean, center = false): UNode => ({
     id: t.id, name: t.name, title: t.title, k: t.k, ue: t.ue, mod: t.mod, color: t.color, type: t.type, branch: keyOf(t.subName) || t.mod,
     x: rd(x), y: rd(y), a: Math.atan2(y, x), r: rd(Math.hypot(x, y)), parent: t.parent, needs: t.needs, beacon: t.beacon, teacher: t.teacher, placed: manual, center,
-    sem: t.sem, ues: [t.ue, ...t.extra].filter((id) => !hiddenUe.has(id)) });
+    sem: t.sem, ues: [t.ue, ...t.extra].filter((id) => !hiddenUe.has(id)), tier: t.tier });
   if (centerT) nodes.push(mk(centerT, 0, 0, true, true));
 
   defs.forEach((def, idx) => {

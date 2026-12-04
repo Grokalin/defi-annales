@@ -521,7 +521,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
         return (
           <button key={n.id} type="button"
             className={`uv-nd ${st} ${n.center ? 'center' : ''} ${p?.pale ? 'pale' : ''} ${locked ? 'locked' : 'acc'} ${hover === n.id ? 'hot' : ''} ${sel === n.id ? 'sel' : ''} ${lift === n.k ? 'rv' : ''} ${lens?.has(n.id) ? 'inlens' : ''}`}
-            style={{ left: n.x, top: n.y, ['--c' as string]: n.color, ['--p' as string]: p?.pct ?? 0, ['--d' as string]: `${rd(Math.min(2.6, 0.25 + n.r / 1500))}s`,
+            style={{ left: n.x, top: n.y, ['--t' as string]: n.center ? 1 : n.tier === 3 ? 2 : n.tier === 2 ? 1.5 : 1, ['--c' as string]: n.color, ['--p' as string]: p?.pct ?? 0, ['--d' as string]: `${rd(Math.min(2.6, 0.25 + n.r / 1500))}s`,
                      ['--dl' as string]: `${rd(2 + Math.abs(n.a + Math.PI / 2) * 0.9)}s`, ['--fl' as string]: `${rd(-(n.r % 7))}s` }}
             onMouseEnter={locked ? undefined : () => onHover(n.id)} onMouseLeave={locked ? undefined : () => onHover(null)}
             onFocus={locked ? undefined : () => onHover(n.id)} onBlur={locked ? undefined : () => onHover(null)}
@@ -703,6 +703,8 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-core b{font:700 52px 'JetBrains Mono',monospace;line-height:1}.uv-core b small{font-size:22px}
 .uv-core span{font:700 13px Inter,sans-serif;letter-spacing:.04em}
 @keyframes uvburn{50%{transform:scale(1.04)}}
+.uv-nd{scale:var(--t,1)}
+.uv-nd .tip{scale:calc(1 / var(--t,1))}
 .uv-nd.center{width:180px;height:180px;margin:-90px 0 0 -90px;z-index:2}
 .uv-nd.center .orb{width:160px;height:160px;animation:uvburn 5s ease-in-out infinite}
 .uv-nd.center .nm{width:130px;font-size:17px;-webkit-line-clamp:4}
