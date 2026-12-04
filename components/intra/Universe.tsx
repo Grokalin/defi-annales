@@ -274,7 +274,10 @@ export default function Universe({ data }: { data: UniverseData }) {
       onHover={setHover} onPick={(n) => { if (!dragging) pick(n, false); }} />
   ), [U, front, lift, focus, sel, progress, data.counts, isLocked, stOf, dragging, pick, inLens]);
   const fog = useMemo(() => <FogLayer U={U} front={front} fogK={fogK} lift={lift} onOpen={(k) => { setSel(null); setPanel({ kind: 'lv', k }); }} />, [U, front, fogK, lift]);
-  const peers = useMemo(() => <Peers U={U} info={info} front={front} />, [U, info, front]);
+  // admin : des étudiants fictifs pour voir le rendu des orbites (rien n'est écrit en base)
+  const [fakes, setFakes] = useState(false);
+  const peerInfo = useMemo(() => (fakes ? { ...info, peers: [...(info.peers ?? []), ...DEMO_PEERS] } : info), [info, fakes]);
+  const peers = useMemo(() => <Peers U={U} info={peerInfo} front={front} />, [U, peerInfo, front]);
 
   const gate = frontRing && !frontRing.empty ? { x: 0, y: -frontRing.r1 } : null;
   const prevK = lift ? prevContent(U, lift) : 0;
@@ -346,6 +349,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         {isAdmin && (
           <div className="uv-top uv-ui">
             <button type="button" className={`uv-admin ${reveal ? 'on' : ''}`} onClick={() => setReveal((r) => !r)}>{reveal ? 'Remettre la brume' : 'Bocal : voir sans brume'}</button>
+            <button type="button" className={`uv-admin ${fakes ? 'on' : ''}`} onClick={() => setFakes((f) => !f)}>{fakes ? 'Retirer les étudiants fictifs' : 'Étudiants fictifs'}</button>
             <a className="uv-admin" href="/bocal/univers">Constructeur →</a>
           </div>
         )}
@@ -574,6 +578,12 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
 });
 
 /* ---------- les autres étudiants, en orbite lente sur l'anneau où ils se trouvent (la brume cache les autres) ---------- */
+const DEMO_PEERS: UniInfo['peers'] = [
+  { pseudo: 'lmartin', ring: 1 }, { pseudo: 'ckone', ring: 1 }, { pseudo: 'sbenali', ring: 1 }, { pseudo: 'ttran', ring: 1 },
+  { pseudo: 'jdupont', ring: 1 }, { pseudo: 'nrossi', ring: 1 }, { pseudo: 'agarcia', ring: 1 },
+  { pseudo: 'mfaure', ring: 2 }, { pseudo: 'ylambert', ring: 2 }, { pseudo: 'hnguyen', ring: 3 },
+];
+
 const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; front: number }) {
   const by: Record<number, UniInfo['peers']> = {};
   for (const p of info.peers ?? []) if (p.ring <= front) (by[p.ring] ??= []).push(p);
