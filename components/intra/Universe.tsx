@@ -302,8 +302,6 @@ export default function Universe({ data }: { data: UniverseData }) {
         <Starfield speed={0.3} count={650} boost={warp} />
 
         <div className={`uv-world ${anim ? 'anim' : ''} ${moving ? 'moving' : ''}`} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`, ['--inv' as string]: 1 / view.s, ['--sw' as string]: sw, ['--burn' as string]: rd(0.25 + 0.75 * burn) }}>
-          {/* le noyau du premier cycle : il brûle d'autant plus fort que ses astres sont en Nova */}
-          <span className="uv-glow" style={{ width: 2 * ringOf(1).r1, height: 2 * ringOf(1).r1, marginLeft: -ringOf(1).r1, marginTop: -ringOf(1).r1 }} aria-hidden="true" />
           {svg}
           {fog}
           {orbs}
@@ -775,7 +773,6 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .lensed .uv-nd.inlens .orb{outline:2px solid rgba(255,255,255,.85);outline-offset:5px}
 .lensed .uv-lk:not(.inlens){opacity:.06}
 .lensed .uv-bl{opacity:.35}
-.uv-glow{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,200,110,calc(.10 + .22 * var(--burn,.5))) 0%,rgba(239,159,39,calc(.05 + .12 * var(--burn,.5))) 35%,rgba(239,159,39,.02) 70%,transparent 72%)}
 /* étiquettes des anneaux et des UE (taille constante à l'écran) */
 .uv-pin{position:absolute;width:0;height:0;transform:scale(var(--inv));transform-origin:0 0}
 .uv-rlab{position:absolute;left:0;top:0;border:none;font-family:inherit;cursor:pointer;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;padding:5px 14px 6px;isolation:isolate;--bc:#24486E;--bg:rgba(5,18,31,.9);background:var(--bc);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));color:#6F8FB0}
