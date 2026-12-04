@@ -287,7 +287,12 @@ export default function Universe({ data }: { data: UniverseData }) {
     const t = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(t); };
   }, []);
-  const peerInfo = useMemo(() => ({ ...info, peers: [...online, ...(fakes ? DEMO_PEERS : [])] }), [info, online, fakes]);
+  const peerInfo = useMemo(() => {
+    // étudiants fictifs : la moitié travaille sur un astre du premier cycle, les autres déambulent
+    const firsts = U.nodes.filter((n) => n.k === 1);
+    const demo = DEMO_PEERS.map((p, i) => (i % 2 === 0 && firsts.length ? { ...p, item: firsts[(i * 7) % firsts.length].id } : p));
+    return { ...info, peers: [...online, ...(fakes ? demo : [])] };
+  }, [info, online, fakes, U]);
   const peers = useMemo(() => <Peers U={U} info={peerInfo} front={front} />, [U, peerInfo, front]);
 
   const gate = frontRing && !frontRing.empty ? { x: 0, y: -frontRing.r1 } : null;
@@ -596,31 +601,50 @@ const DEMO_PEERS: UniInfo['peers'] = [
 ];
 
 const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; front: number }) {
-  const by: Record<number, UniInfo['peers']> = {};
-  for (const p of info.peers ?? []) if (p.ring <= front) (by[p.ring] ??= []).push(p);
+  const list = (info.peers ?? []).filter((p) => p.ring <= front);
+  // qui travaille sur quel astre (seulement les astres qu'on voit)
+  const onNode: Record<string, string[]> = {};
+  for (const p of list) { const n = p.item ? U.byId[p.item] : null; if (n && n.k <= front) (onNode[n.id] ??= []).push(p.pseudo); }
   const out: React.ReactNode[] = [];
-  for (const [ks, list] of Object.entries(by)) {
-    const k = Number(ks);
-    const r = rd(orbitR(U, k));
-    const per = Math.round(480 + r * 0.25);          // un tour en 8 à 18 minutes
-    const total = info.counts?.[ks] ?? list.length;
-    const shown = list.slice(0, 14);
-    shown.forEach((p, i) => {
-      const deg = hash(p.pseudo) % 360;
-      const col = PEER_COLORS[hash(p.pseudo + '#') % PEER_COLORS.length];
+  for (const p of list) {
+    const col = PEER_COLORS[hash(p.pseudo + '#') % PEER_COLORS.length];
+    const n = p.item ? U.byId[p.item] : null;
+    const at = n && n.k <= front ? n : null;
+    const where = at ? `travaille sur ${at.title}` : p.ring > U.rings.length ? 'univers traversé' : U.rings[p.ring - 1].name;
+    const avatar = (
+      <a className="uv-peer" href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
+        aria-label={`Voir le profil de ${p.pseudo} (${where})`}>
+        <i>{p.pseudo.slice(0, 2).toUpperCase()}</i>
+        <span>{p.pseudo}</span>
+        <small>{at ? `Sur « ${at.title} » · ` : ''}Voir le profil →</small>
+      </a>
+    );
+    if (at) {
+      // en orbite autour de l'astre sur lequel il travaille, réparti avec les autres
+      const mates = onNode[at.id];
+      const idx = mates.indexOf(p.pseudo);
+      const r = rd((at.center ? 96 : 46 * (TIER_SCALE[at.tier] ?? 1)) + 26);
+      const per = 40;
+      const deg = (idx * 360) / mates.length + (hash(at.id) % 360);
       out.push(
-        <span key={p.pseudo} className="uv-orbit" style={{ ['--per' as string]: `${per}s`, ['--del' as string]: `${rd(-(deg / 360) * per)}s` }}>
-          <span className="uv-peerpos" style={{ left: r }}>
-            <a className="uv-peer" href={`/profil/${encodeURIComponent(p.pseudo)}`} style={{ ['--pc' as string]: col }}
-              aria-label={`Voir le profil de ${p.pseudo} (${k > U.rings.length ? 'univers traversé' : U.rings[k - 1].name})`}>
-              <i>{p.pseudo.slice(0, 2).toUpperCase()}</i>
-              <span>{p.pseudo}{i === shown.length - 1 && total > shown.length + 1 ? <em> +{total - shown.length - 1}</em> : null}</span>
-              <small>Voir le profil →</small>
-            </a>
-          </span>
+        <span key={p.pseudo} className="uv-orbit on" style={{ left: at.x, top: at.y, ['--per' as string]: `${per}s`, ['--del' as string]: `${rd(-(deg / 360) * per)}s` }}>
+          <span className="uv-peerpos" style={{ left: r }}>{avatar}</span>
         </span>,
       );
-    });
+    } else {
+      // connecté mais posé nulle part : il déambule lentement dans son anneau
+      const ring = p.ring <= U.rings.length ? U.rings[p.ring - 1] : null;
+      const lo = ring ? ring.r0 + 70 : U.R + 60, hi = ring ? Math.max(lo + 40, ring.r1 - 70) : U.R + 220;
+      const h = hash(p.pseudo);
+      const ra = rd(lo + (h % 1000) / 1000 * (hi - lo)), rb = rd(lo + ((h >> 10) % 1000) / 1000 * (hi - lo));
+      const per = 700 + (h % 500);                       // un tour en 12 à 20 minutes
+      const deg = h % 360;
+      out.push(
+        <span key={p.pseudo} className="uv-orbit" style={{ ['--per' as string]: `${per}s`, ['--del' as string]: `${rd(-(deg / 360) * per)}s`, ['--dir' as string]: h % 2 ? 'reverse' : 'normal' }}>
+          <span className="uv-peerpos wander" style={{ left: ra, ['--dx' as string]: `${rd(rb - ra)}px`, ['--wp' as string]: `${45 + (h % 50)}s` }}>{avatar}</span>
+        </span>,
+      );
+    }
   }
   return <>{out}</>;
 });
@@ -883,9 +907,12 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-phare b{position:absolute;left:0;top:0;transform:translate(-50%,16px);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#CFE3F7;white-space:nowrap;padding:3px 8px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px rgba(133,183,235,.45)}
 @keyframes uvtw{50%{transform:scale(1.35);opacity:.8}}
 /* les autres étudiants : une orbite très lente */
-.uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
+.uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
-.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-15px) rotate(0) scale(var(--inv));transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-delay:var(--del)}
+.uv-peerpos.wander{animation:uvwander var(--wp,60s) ease-in-out infinite alternate}
+@keyframes uvwander{to{transform:translateX(var(--dx,0px))}}
+.uv-orbit.on{z-index:5}
+.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-15px) rotate(0) scale(var(--inv));transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del)}
 .uv-peer i{position:relative;isolation:isolate;flex:none;width:34px;height:30px;display:flex;align-items:center;justify-content:center;font:800 10.5px Inter,sans-serif;font-style:normal;color:#0B2540;background:#E6F1FB;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer i::before{content:"";position:absolute;inset:2px;z-index:-1;background:var(--pc,#85B7EB);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer{pointer-events:auto;cursor:pointer;text-decoration:none}
