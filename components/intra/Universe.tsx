@@ -26,7 +26,7 @@ type Panel = { kind: 'gate' } | { kind: 'lv'; k: number } | null;
 /** Repère de la fac : une année, un semestre ou une UE. Les projets concernés restent allumés, les autres s'éteignent. */
 type Lens = { kind: 'year'; v: string } | { kind: 'sem'; v: number } | { kind: 'ue'; v: string } | null;
 
-const NAMES_AT = 0.56;     // en dessous, les noms dans les astres deviennent illisibles : on les cache
+const NAMES_AT = 0.42;     // en dessous, les noms dans les astres deviennent illisibles : on les cache
 const MAX_S = 2.2;
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -278,25 +278,15 @@ export default function Universe({ data }: { data: UniverseData }) {
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
           {U.rings.map((r) => (
             <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
-              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'}`}
-                onClick={() => { frameRing(r.k); if (r.k > front && !r.empty) { setSel(null); setPanel({ kind: 'lv', k: r.k }); } }}>
+              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${info.boss?.ready && (info.boss.gold || !info.boss.direct_wait) ? 'awake' : ''}` : ''}`}
+                onClick={() => { setSel(null); if (gate && r.k === front) setPanel({ kind: 'gate' }); else { frameRing(r.k); if (r.k > front && !r.empty) setPanel({ kind: 'lv', k: r.k }); } }}
+                aria-label={gate && r.k === front ? `${r.name} : valider le cycle (${bossName(front)})` : undefined}>
                 <b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}
+                {gate && r.k === front && <i>⚔ Valider le cycle</i>}
+                {r.k < front && <i>✦ Cycle validé</i>}
               </button>
             </span>
           ))}
-          {view.s >= 0.3 && U.branches.filter((b) => (U.nodes.find((n) => n.branch === b.key && !n.center)?.k ?? 99) <= front).map((b) => (
-            <span key={b.key} className="uv-pin" style={{ left: b.x, top: b.y }} aria-hidden="true">
-              <span className="uv-bl" style={{ ['--c' as string]: b.color }}>{b.name}</span>
-            </span>
-          ))}
-          {gate && (
-            <span className="uv-pin" style={{ left: gate.x, top: gate.y }}>
-              <button type="button" className={`uv-gate ${info.boss?.ready && (info.boss.gold || !info.boss.direct_wait) ? 'awake' : ''}`}
-                onClick={() => { setSel(null); setPanel({ kind: 'gate' }); }} aria-label={`Porte de l’anneau ${ringTitle(frontRing ?? undefined)} : ${bossName(front)}`}>
-                <i aria-hidden="true">⚔</i>
-              </button>
-            </span>
-          )}
           {peers}
           <span className="uv-pin uv-final" style={{ left: finalPos.x, top: finalPos.y }} aria-hidden="true">
             <i />
@@ -342,7 +332,7 @@ export default function Universe({ data }: { data: UniverseData }) {
         {panel?.kind === 'gate' && frontRing && (
           <aside className="uv-card wide" aria-live="polite">
             <button type="button" className="x" onClick={() => setPanel(null)} aria-label="Fermer">×</button>
-            <span className="uv-k">PORTE · {frontRing.name.toUpperCase()}</span>
+            <span className="uv-k">PROJET DE CYCLE · {frontRing.name.toUpperCase()}</span>
             <h2>{bossName(front)}</h2>
             <GateBody ring={frontRing} next={U.rings.find((r) => r.k > front && !r.empty)} nodes={frontNodes} stOf={stOf} info={info} onPick={pick} />
           </aside>
@@ -683,7 +673,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-world.anim{transition:transform .9s cubic-bezier(.65,0,.25,1)}
 .uv-svg{position:absolute;overflow:visible;pointer-events:none}
 .uv-ring{stroke:#1E3A5C}
-.uv-ring.done{stroke:rgba(239,159,39,.7)}
+.uv-ring.done{stroke:#EF9F27;filter:drop-shadow(0 0 8px rgba(239,159,39,.75))}
 .uv-ring.cur{stroke:#378ADD;filter:drop-shadow(0 0 6px rgba(55,138,221,.6))}
 .uv-ring.fog{stroke:rgba(133,183,235,.4)}
 .uv-ring.far{stroke:rgba(60,93,128,.55)}
@@ -748,6 +738,11 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-rlab:hover{box-shadow:inset 0 0 0 1px #85B7EB;color:#FFFFFF}
 .uv-rlab b{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
 .uv-rlab em{font-style:normal;font-size:10.5px;opacity:.85}
+.uv-rlab i{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;margin-top:3px;padding:2px 7px;border-radius:4px;background:rgba(239,159,39,.16);color:#F5C77E}
+.uv-rlab.boss{box-shadow:inset 0 0 0 1.5px #EF9F27}
+.uv-rlab.boss:hover{box-shadow:inset 0 0 0 2px #FFFFFF,0 0 24px rgba(239,159,39,.7)}
+.uv-rlab.boss.awake{animation:uvbossl 2.2s ease-in-out infinite}.uv-rlab.boss.awake i{background:#EF9F27;color:#3A2405}
+.uv-rlab.done i{background:transparent;padding:0}
 .uv-rlab.done{color:#F5C77E;box-shadow:inset 0 0 0 1px rgba(239,159,39,.6)}.uv-rlab.cur{color:#FFFFFF;background:#185FA5;box-shadow:none}.uv-rlab.fog{color:#9DBDDC}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
@@ -758,18 +753,24 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.app .orb{background:radial-gradient(circle at 35% 30%,#85B7EB,#378ADD 50%,#0C447C);box-shadow:0 0 14px rgba(55,138,221,.55)}
 .uv-nd.cor .orb{background:radial-gradient(circle at 35% 30%,#FFFFFF,#85B7EB 55%,#378ADD);box-shadow:0 0 22px rgba(133,183,235,.8)}
 .uv-nd.ref .orb{background:radial-gradient(circle at 35% 30%,#FFF3C4,#EF9F27 55%,#8A5A0B);box-shadow:0 0 24px rgba(239,159,39,.8)}
-.uv-nd .nm{width:68px;text-align:center;font:600 9.5px/1.18 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
-.uv-nd .nm.sm{font-size:8.6px}
-.uv-nd.none .nm{color:#9DBDDC}.uv-nd.cor .nm{color:#0B2540;font-weight:700}.uv-nd.ref .nm{color:#3A2405;font-weight:700}
+.uv-nd .nm{width:74px;text-align:center;font:700 13px/1.12 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
+.uv-nd .nm.sm{font-size:11px}
+.uv-nd.center .nm.sm{font-size:15px}
+.uv-nd.none .nm{color:#E6F1FB}.uv-nd.cor .nm{color:#0B2540;font-weight:700}.uv-nd.ref .nm{color:#3A2405;font-weight:700}
 .uv-nd.acc .orb::before{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#85B7EB),0 0 16px color-mix(in srgb,var(--c,#85B7EB) 70%,transparent);opacity:.85;pointer-events:none;transition:opacity .3s}
 .uv-nd.acc.hot .orb::before{opacity:1;box-shadow:0 0 0 2.5px var(--c,#85B7EB),0 0 26px var(--c,#85B7EB)}
 .uv-nd.locked{cursor:default}
-.uv-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E}
-.uv-nd.locked .nm{color:#6F8FB0}
+.uv-nd.locked .orb{filter:grayscale(1) brightness(.78);box-shadow:inset 0 0 0 1px #24486E}
+.uv-nd.locked .orb::before{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px #C4CFDB;pointer-events:none}
+.uv-nd.locked .nm{color:#FFFFFF}
 .uv-nd.locked .tip{display:none}
 .uv-nd.pale .orb{filter:saturate(.45) brightness(.7)}
 .uv-nd .pr{position:absolute;width:90px;height:90px;border-radius:50%;background:conic-gradient(#85B7EB calc(var(--p) * 1%),rgba(133,183,235,.14) 0);-webkit-mask:radial-gradient(circle,transparent 42px,#000 43px);mask:radial-gradient(circle,transparent 42px,#000 43px)}
 .uv-nd.hot{z-index:4}
+.uv-nd.acc::after{content:"";position:absolute;left:50%;top:50%;width:78px;height:78px;margin:-39px 0 0 -39px;border-radius:50%;border:2px solid var(--c,#85B7EB);opacity:0;pointer-events:none}
+.uv-nd.acc.center::after{width:160px;height:160px;margin:-80px 0 0 -80px;border-color:#F5C77E}
+.uv-nd.acc.hot::after{animation:uvripple 1.6s ease-out infinite}
+@keyframes uvripple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.4)}}
 .uv-nd.hot .orb{transform:scale(1.14)}
 .uv-nd.hot.none .nm,.uv-nd.hot.app .nm{color:#FFFFFF}
 .uv-nd .tip{position:absolute;bottom:96px;left:50%;transform:translate(-50%,6px) scale(var(--inv));transform-origin:50% 100%;display:flex;flex-direction:column;gap:2px;align-items:center;width:max-content;max-width:240px;text-align:center;line-height:1.3;padding:5px 9px;border-radius:4px;background:#FFFFFF;color:#0B2540;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
@@ -783,12 +784,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .far .uv-nd .pr{display:none}
 .far .uv-nd .tip{bottom:70px}
 /* la porte */
-.uv-pin:has(.uv-gate){z-index:5}
-.uv-gate{position:absolute;left:0;top:0;width:40px;height:40px;margin:-20px 0 0 -20px;padding:0;border:2px solid #EF9F27;background:#0B2540;transform:rotate(45deg);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5;box-shadow:0 0 16px rgba(239,159,39,.45)}
-.uv-gate i{transform:rotate(-45deg);font-style:normal;font-size:17px;color:#F5C77E}
-.uv-gate.awake{background:#EF9F27;animation:uvgate 2.2s ease-in-out infinite}.uv-gate.awake i{color:#3A2405}
-.uv-gate:hover{box-shadow:0 0 0 3px #FFFFFF,0 0 30px rgba(239,159,39,.9)}
-@keyframes uvgate{50%{box-shadow:0 0 34px rgba(239,159,39,1)}}
+@keyframes uvbossl{50%{box-shadow:inset 0 0 0 1.5px #EF9F27,0 0 30px rgba(239,159,39,.9)}}
 /* la brume */
 .uv-fog{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(150,175,210,.2) 0%,rgba(120,150,190,.09) 45%,transparent 70%)}
 .uv-fog.thin{background:radial-gradient(circle,rgba(120,150,190,.07) 0%,transparent 70%)}
