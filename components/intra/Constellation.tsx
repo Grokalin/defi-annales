@@ -47,7 +47,7 @@ const ST_DATA: Record<Status, string> = { none: 'Éteint', app: 'Lueur', cor: '�
 const FROM_STATE: Record<string, Status> = { none: 'none', app: 'app', bri: 'cor', gold: 'ref' };
 export type ItemProgress = { pct: number; state: 'none' | 'app' | 'bri' | 'gold'; pale?: boolean; bright?: number; master?: number };
 
-type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; color?: string };
+type Link = { id: string; x1: number; y1: number; x2: number; y2: number; kind: 'hub' | 'mod' | 'chain'; on: boolean; d: number; color?: string; acc?: boolean };
 const byId = Object.fromEntries(COURSES.map((c) => [c.id, c]));
 const chainParent = Object.fromEntries(CHAINS.map(([a, b]) => [b, a]));
 
@@ -101,7 +101,9 @@ function graphModel(d: ConstellationData): Model {
   const started = new Set(nodes.filter((n) => n.st !== 'none').map((n) => n.id));
   const links: Link[] = g.links.map((l, i) => {
     const target = l.id.slice(2);
-    return { ...l, on: l.kind === 'hub' || started.has(target), d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 };
+    // chemin disponible : il mène à au moins un astre ouvert
+    const acc = l.kind === 'hub' ? nodes.some((n) => n.mod === target && !n.locked) : !nodes.find((n) => n.id === target)?.locked;
+    return { ...l, acc, on: l.kind === 'hub' || started.has(target), d: l.kind === 'hub' ? 0.12 + i * 0.02 : l.kind === 'mod' ? 0.3 + i * 0.012 : 0.6 + i * 0.01 };
   });
   const pct = nodes.length ? Math.round(nodes.reduce((a, n) => a + n.pct, 0) / nodes.length) : 0;
   return {
@@ -162,7 +164,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
             </svg>
             <svg className="hg-links" viewBox={`${BX.x} ${BX.y} ${BX.w} ${BX.h}`} aria-hidden="true">
               {links.map((l) => (
-                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
+                <g key={l.id} className={`lk ${l.kind} ${l.on ? 'on' : ''} ${l.acc === false ? 'dead' : l.acc ? 'acc' : ''} ${lit.has(l.id) ? 'lit' : ''}`} style={{ ['--d' as string]: `${l.d}s`, ...(l.color ? { ['--c' as string]: l.color } : {}) }}>
                   <line className="base" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} pathLength={1} />
                   <line className="flow" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />
                 </g>
@@ -187,8 +189,8 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
                 : data ? (c.st !== 'none' ? `${ST_DATA[c.st]} · ${c.pct} %` : 'Éteint') : ST_LABEL[c.st] + (c.st !== 'none' ? ` · ${c.pct} %` : '');
               return (
                 <button key={c.id} type="button"
-                  className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${c.locked ? 'locked' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
-                  style={{ left: LX(c.x), top: LY(c.y), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
+                  className={`hg-nd ${c.st} t-${c.type} ${c.pale ? 'pale' : ''} ${c.locked ? 'locked' : data ? 'acc' : ''} ${focus === c.id ? 'hot' : ''} ${sel === c.id ? 'sel' : ''}`}
+                  style={{ left: LX(c.x), top: LY(c.y), ...(c.color ? { ['--c' as string]: c.color } : {}), ['--d' as string]: `${0.3 + dist / 1800}s`, ['--p' as string]: c.pct, ['--fl' as string]: `${-(dist % 7)}s` }}
                   onMouseEnter={c.locked ? undefined : () => setHover(c.id)} onMouseLeave={c.locked ? undefined : () => setHover(null)}
                   onFocus={c.locked ? undefined : () => setHover(c.id)} onBlur={c.locked ? undefined : () => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); if (!c.locked) pick(c.id); }}
@@ -240,6 +242,14 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
 
 const CSS = `
 .hg-nd.locked{cursor:default}
+/* astres ouverts : un anneau et un léger halo dans la couleur de la matière */
+.hg-nd.acc .orb::before{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#85B7EB),0 0 16px color-mix(in srgb,var(--c,#85B7EB) 70%,transparent);opacity:.85;pointer-events:none;transition:opacity .3s}
+.hg-nd.acc.hot .orb::before{opacity:1;box-shadow:0 0 0 2.5px var(--c,#85B7EB),0 0 26px var(--c,#85B7EB)}
+.has-focus .hg-nd.acc:not(.hot) .orb::before{opacity:.35}
+/* chemins : disponibles (teintés de la matière) ou menant à un astre verrouillé (éteints) */
+.lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);stroke-width:1.8;opacity:.9}
+.hg-links .lk.dead .base{stroke:#11294A;stroke-width:1.2;opacity:.7}
+.hg-links .lk.dead .flow{opacity:0!important;animation:none}
 .hg-nd.locked .tip{display:none}
 .hg-nd.locked .orb{filter:grayscale(1) brightness(.72);box-shadow:inset 0 0 0 1px #24486E!important}
 .hg-nd.locked .nm,.named .hg-nd.locked .orb .nm{color:#6F8FB0}
