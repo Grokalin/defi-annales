@@ -121,6 +121,7 @@ const DUST = Array.from({ length: 26 }, (_, i) => ({ x: (i * 397) % 100, y: (i *
 export default function Constellation({ data }: { data?: ConstellationData }) {
   const view = useRef<HTMLDivElement>(null);
   useMouseVars(view, 0.05);
+  // plus jamais la démo : sans holy graph publié, rien ne s'affiche
   const model = useMemo(() => (data ? graphModel(data) : demoModel()), [data]);
   const { links, byId, hub: HUBP, box: BX } = model;
   const LX = (x: number) => `${((x - BX.x) / BX.w) * 100}%`, LY = (y: number) => `${((y - BX.y) / BX.h) * 100}%`;
@@ -159,6 +160,7 @@ export default function Constellation({ data }: { data?: ConstellationData }) {
     ? { transform: `translate(${50 - S * ((cur.x - BX.x) / BX.w) * 100}%, ${50 - S * ((cur.y - BX.y) / BX.h) * 100}%) scale(${S})` }
     : undefined;
 
+  if (!data) return null;
   return (
     <div className="hg-scroll">
       <style>{CSS}</style>
