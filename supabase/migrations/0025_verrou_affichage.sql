@@ -1,6 +1,8 @@
 -- =====================================================================
 -- 0025 · Holy graph : les projets verrouillés restent grisés pour tout le monde,
 -- y compris le bocal (qui garde quand même l'accès aux pages et aux séances).
+-- Un projet qui fait suite à un autre est verrouillé tant que le précédent n'est pas en Nova,
+-- même si le précédent n'a encore aucun QCM (il faudra le remplir pour ouvrir la suite).
 -- À lancer une fois dans Supabase › SQL Editor (après 0024). Sans danger si relancé.
 -- =====================================================================
 
@@ -16,7 +18,6 @@ begin
      and exists (select 1 from jsonb_array_elements(u.snapshot -> 'items') pi where pi ->> 'id' = i ->> 'parent_id')
    limit 1;
   if v_parent is null then return null; end if;
-  if not exists (select 1 from public.cours_playable(v_parent)) then return null; end if;
   if public.cours_mastery(p_user, v_parent) ->> 'state' = 'gold' then return null; end if;
   select title into v_title from public.ue_items where id = v_parent;
   return jsonb_build_object('parent_id', v_parent, 'parent_title', v_title);
