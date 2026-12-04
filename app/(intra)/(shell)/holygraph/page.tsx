@@ -36,7 +36,21 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
   const progress = (!prog.error && prog.data ? prog.data : {}) as Record<string, ItemProgress>;
   const counts = (!cnt.error && cnt.data ? cnt.data : {}) as Record<string, number>;
   const list = (!error && Array.isArray(data) ? (data as UniUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
-  if (!list.length) return <Constellation />;
+  // aucun holy graph publié : un univers vide, plus jamais la démo
+  if (!list.length) {
+    const user = await getIntraUser();
+    return (
+      <>
+        <style>{CSS}</style>
+        <section className="hgp-empty">
+          <span className="hgp-sun" aria-hidden="true" />
+          <h1>L’univers se prépare</h1>
+          <p>{user.isAdmin ? 'Aucun projet n’est encore publié. Construis l’univers, publie tes UE, et les étudiants le verront ici.' : 'Le bocal construit ton holy graph. Reviens bientôt : ton premier projet t’attendra au centre de l’univers.'}</p>
+          {user.isAdmin && <a href="/bocal/univers">Ouvrir le constructeur de l’univers →</a>}
+        </section>
+      </>
+    );
+  }
 
   // l'univers (migration 0027) ; sans elle, on reste sur un holy graph par UE
   const info = !uni.error && uni.data ? (uni.data as UniInfo) : null;
@@ -62,6 +76,12 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
 }
 
 const CSS = `
+.hgp-empty{min-height:calc(100dvh / var(--z,1) - 160px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#FFFFFF;font-family:Inter,sans-serif}
+.hgp-empty h1{margin:0;font-size:26px}
+.hgp-empty p{margin:0;max-width:460px;color:#9DBDDC;line-height:1.5}
+.hgp-empty a{margin-top:6px;padding:12px 18px;border-radius:6px;background:#FFFFFF;color:#0B2540;font-weight:700;text-decoration:none}
+.hgp-sun{width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFBEA,#FFD27A 40%,#EF9F27 80%);box-shadow:0 0 40px rgba(239,159,39,.6),0 0 120px rgba(239,159,39,.25);animation:hgpsun 4s ease-in-out infinite}
+@keyframes hgpsun{50%{transform:scale(1.06);box-shadow:0 0 60px rgba(239,159,39,.9),0 0 160px rgba(239,159,39,.35)}}
 .hgp-back{align-self:flex-start;font:600 13px Inter,sans-serif;color:#85B7EB;text-decoration:none}
 .hgp-back:hover{color:#FFFFFF}
 .hgp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-radius:10px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.4);font:500 13px Inter,sans-serif;color:#F5C77E}
