@@ -13,6 +13,7 @@ type Course = { id: string; name: string; ue: string };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; id: string; patch: Record<string, unknown> };
 const TYPES: ItemType[] = ['cm', 'tp', 'ed', 'el'];
 const ITEM_COLS = 'id,ue_id,subject_id,type,title,star_name,teacher,description,parent_id,position,visible,course_id';
+const ITEM_COLS_B = `${ITEM_COLS},beacon`;
 const ITEM_COLS_OLD = 'id,ue_id,subject_id,type,title,teacher,description,parent_id,position,visible,course_id';
 
 
@@ -32,6 +33,7 @@ export default function UEEditor({ id }: { id: string }) {
   const [publishing, setPublishing] = useState(false);
   const [flash, setFlash] = useState('');
   const [noStar, setNoStar] = useState(false);
+  const [noBeacon, setNoBeacon] = useState(false);
   // plein écran du graphe seul (et non de toute la page de l'intra)
   const stageRef = useRef<HTMLElement>(null);
   const [fs, setFs] = useState(false);
@@ -75,7 +77,8 @@ export default function UEEditor({ id }: { id: string }) {
       const [u, s, i, c] = await Promise.all([
         supabase.from('ues').select('*').eq('id', id).maybeSingle(),
         supabase.from('ue_subjects').select('id,ue_id,name,color,position').eq('ue_id', id).order('position'),
-        supabase.from('ue_items').select(ITEM_COLS).eq('ue_id', id).order('position')
+        supabase.from('ue_items').select(ITEM_COLS_B).eq('ue_id', id).order('position')
+          .then(async (r) => (r.error && /beacon/.test(r.error.message) ? (setNoBeacon(true), await supabase.from('ue_items').select(ITEM_COLS).eq('ue_id', id).order('position')) : r))
           .then(async (r) => (r.error && /star_name/.test(r.error.message) ? (setNoStar(true), await supabase.from('ue_items').select(ITEM_COLS_OLD).eq('ue_id', id).order('position')) : r)),
         supabase.from('courses').select('id,name,ue').order('ue').order('sort'),
       ]);
@@ -163,7 +166,7 @@ export default function UEEditor({ id }: { id: string }) {
       await Promise.all(after.map((i) => supabase.from('ue_items').update({ position: i.position + 1 }).eq('id', i.id)));
     }
     const row = { ue_id: id, subject_id: subjectId, type: parent?.type ?? 'cm', title: parent ? `${parent.title} (suite)` : 'Nouveau cours', position, parent_id: parent?.id ?? null, teacher: parent?.teacher ?? null };
-    const { data: raw, error } = await supabase.from('ue_items').insert(row).select((noStar ? ITEM_COLS_OLD : ITEM_COLS) as string).single();
+    const { data: raw, error } = await supabase.from('ue_items').insert(row).select((noStar ? ITEM_COLS_OLD : noBeacon ? ITEM_COLS : ITEM_COLS_B) as string).single();
     if (error) return fail(error.message);
     const data = raw as unknown as ItemRow;
     setItems((l) => [...l.map((i) => (shifted.has(i.id) ? { ...i, position: i.position + 1 } : i)), data]);
@@ -492,7 +495,7 @@ export default function UEEditor({ id }: { id: string }) {
         {/* ---- inspecteur ---- */}
         <aside className="n-card ued-insp" aria-label="Inspecteur">
           {selItem ? (
-            <ItemInspector key={selItem.id} it={selItem} noStar={noStar} items={items} subjects={subjects} courses={courses} res={res.filter((r) => r.item_id === selItem.id).sort((a, b) => a.position - b.position)}
+            <ItemInspector key={selItem.id} it={selItem} noStar={noStar} noBeacon={noBeacon} items={items} subjects={subjects} courses={courses} res={res.filter((r) => r.item_id === selItem.id).sort((a, b) => a.position - b.position)}
               patch={(p, d) => patchItem(selItem.id, p, d)}
               move={(sid) => moveItem(selItem.id, sid, null)}
               shift={(d) => shiftItem(selItem, d)}
@@ -565,8 +568,8 @@ function SubjectInspector({ s, count, patch, add, remove }: { s: SubjectRow; cou
   );
 }
 
-function ItemInspector({ it, noStar, items, subjects, courses, res, patch, move, shift, addSuite, remove, addLink, addPdf, removeRes, openRes, renameRes }: {
-  it: ItemRow; noStar: boolean; items: ItemRow[]; subjects: SubjectRow[]; courses: Course[]; res: ResourceRow[];
+function ItemInspector({ it, noStar, noBeacon, items, subjects, courses, res, patch, move, shift, addSuite, remove, addLink, addPdf, removeRes, openRes, renameRes }: {
+  it: ItemRow; noStar: boolean; noBeacon: boolean; items: ItemRow[]; subjects: SubjectRow[]; courses: Course[]; res: ResourceRow[];
   patch: (p: Partial<ItemRow>, d?: number) => void; move: (sid: string) => void; shift: (d: -1 | 1) => void; addSuite: () => void; remove: () => void;
   addLink: (k: 'link' | 'video', title: string, url: string) => void; addPdf: (f: File) => void; removeRes: (r: ResourceRow) => void; openRes: (r: ResourceRow) => void; renameRes: (r: ResourceRow, t: string) => void;
 }) {
@@ -627,6 +630,12 @@ function ItemInspector({ it, noStar, items, subjects, courses, res, patch, move,
         <span className="sw" aria-hidden="true" />
         <span>{it.visible ? 'Visible par les étudiants' : 'Masqué aux étudiants'}</span>
       </label>
+      <label className="ued-toggle" style={noBeacon ? { opacity: 0.5, cursor: 'default' } : undefined}>
+        <input type="checkbox" checked={!!it.beacon} disabled={noBeacon} onChange={(e) => patch({ beacon: e.target.checked }, 0)} />
+        <span className="sw" aria-hidden="true" />
+        <span>Phare : visible à travers la brume</span>
+      </label>
+      <span className="ued-hint" style={{ marginTop: -6 }}>{noBeacon ? 'Lance la migration 0026_univers.sql dans Supabase pour activer les phares.' : 'Dans l’univers, les étudiants qui n’ont pas encore atteint ce semestre voient ce projet briller au loin, avec son nom.'}</span>
 
       <div className="ued-h" style={{ marginTop: 8 }}><span>RESSOURCES</span><span className="bc-dim">{res.length || ''}</span></div>
       {res.length === 0 && <p className="bc-dim">Dépose le diaporama du cours en PDF, ou ajoute un lien (Moodle, vidéo…).</p>}

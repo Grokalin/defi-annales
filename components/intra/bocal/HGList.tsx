@@ -1,8 +1,9 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { layoutGraph, SUBJECT_COLORS } from '@/lib/hg-layout';
+import { CYCLE } from '@/lib/universe';
 import { MIGRATION_UE, type ItemRow, type SubjectRow, type UERow } from '@/lib/ue';
 import { ErrBox } from '../Bocal';
 import HGPreview from './HGPreview';
@@ -84,11 +85,107 @@ export default function HGList() {
           <span className="bc-dim">Graphe vide, à construire matière par matière</span>
         </button>
       </div>
+      <Cursus ues={ues} items={items} onUe={(id, semester) => setUes((l) => l?.map((u) => (u.id === id ? { ...u, semester } : u)) ?? l)} />
     </>
   );
 }
 
+type SemSet = { semester: number; boss_name: string | null; questions: number; pass_pct: number; direct_pct: number; xp: number };
+
+/** L'univers : le semestre de chaque UE (un anneau par semestre) et le boss qui garde chaque anneau. */
+function Cursus({ ues, items, onUe }: { ues: UERow[]; items: ItemRow[]; onUe: (id: string, semester: number) => void }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [sets, setSets] = useState<SemSet[] | null>(null);
+  const [err, setErr] = useState('');
+  const [saved, setSaved] = useState('');
+  const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const missing = ues.length > 0 && ues.every((u) => u.semester === undefined);
+  useEffect(() => {
+    supabase.from('sem_settings').select('*').order('semester').then(({ data, error }) => { if (error) setErr(error.message); else setSets(data as SemSet[]); });
+  }, [supabase]);
+
+  const moveUe = async (u: UERow, k: number) => {
+    onUe(u.id, k);
+    const { error } = await supabase.from('ues').update({ semester: k }).eq('id', u.id);
+    if (error) setErr(error.message); else { setErr(''); setSaved(`${u.code} placée au S${k}`); }
+  };
+  const patch = (k: number, p: Partial<SemSet>) => {
+    setSets((l) => l?.map((x) => (x.semester === k ? { ...x, ...p } : x)) ?? l);
+    clearTimeout(timers.current[k]);
+    timers.current[k] = setTimeout(async () => {
+      const { error } = await supabase.from('sem_settings').update({ ...p, updated_at: new Date().toISOString() }).eq('semester', k);
+      if (error) setErr(error.message); else { setErr(''); setSaved(`Boss du S${k} enregistré`); }
+    }, 500);
+  };
+  const used = [...new Set(ues.map((u) => u.semester ?? 0))].filter(Boolean).sort((a, b) => a - b);
+  const num = (v: string, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
+
+  return (
+    <section className="n-card bc-panel cur-panel">
+      <div className="bc-row">
+        <div>
+          <h2 className="n-ct" style={{ margin: 0 }}>L’univers · un anneau par semestre</h2>
+          <p className="bc-dim" style={{ margin: '4px 0 0', maxWidth: 720 }}>Range chaque UE dans son semestre : les étudiants commencent au premier semestre qui a des projets publiés, et voient le suivant dans la brume. Pour franchir un anneau, il faut tous ses projets en Nova puis vaincre son boss, ou réussir le défi direct (plus exigeant, un essai par jour). Le changement de semestre s’applique tout de suite, sans republier.</p>
+        </div>
+        {saved && <span className="cur-saved">✓ {saved}</span>}
+      </div>
+      {(missing || /sem_settings|semester|schema cache|does not exist/i.test(err)) ? (
+        <p className="bc-dim">Lance la migration <b>0026_univers.sql</b> dans Supabase pour ranger les UE dans les semestres et régler les boss.</p>
+      ) : (
+        <>
+          {err && <p className="cur-err">{err}</p>}
+          <div className="cur-ues">
+            {ues.map((u) => (
+              <label key={u.id}>
+                <span className="hgl-code">{u.code}</span><span className="t">{u.title}</span>
+                <span className="bc-dim">{items.filter((i) => i.ue_id === u.id && i.visible).length} projets{u.status !== 'published' ? ' · brouillon' : ''}</span>
+                <select className="bc-input" value={u.semester ?? 5} onChange={(e) => moveUe(u, Number(e.target.value))} aria-label={`Semestre de ${u.code}`}>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((k) => <option key={k} value={k}>S{k} · {CYCLE[k]}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          {sets && used.length > 0 && (
+            <div className="cur-boss">
+              <div className="h"><span>Anneau</span><span>Nom du boss</span><span>QCM</span><span>Seuil</span><span>Défi direct</span><span>XP</span></div>
+              {used.map((k) => {
+                const st = sets.find((x) => x.semester === k);
+                if (!st) return null;
+                return (
+                  <div key={k} className="r">
+                    <b>S{k}</b>
+                    <input className="bc-input" value={st.boss_name ?? ''} maxLength={60} placeholder={`Gardien du S${k}`} onChange={(e) => patch(k, { boss_name: e.target.value || null })} aria-label={`Nom du boss du S${k}`} />
+                    <input className="bc-input" type="number" min={5} max={60} value={st.questions} onChange={(e) => patch(k, { questions: num(e.target.value, 5, 60, 20) })} aria-label="Nombre de QCM" />
+                    <span className="pc"><input className="bc-input" type="number" min={40} max={100} value={st.pass_pct} onChange={(e) => patch(k, { pass_pct: num(e.target.value, 40, 100, 70) })} aria-label="Seuil en %" />%</span>
+                    <span className="pc"><input className="bc-input" type="number" min={40} max={100} value={st.direct_pct} onChange={(e) => patch(k, { direct_pct: num(e.target.value, 40, 100, 80) })} aria-label="Seuil du défi direct en %" />%</span>
+                    <input className="bc-input" type="number" min={0} max={5000} step={50} value={st.xp} onChange={(e) => patch(k, { xp: num(e.target.value, 0, 5000, 300) })} aria-label="XP gagnée" />
+                  </div>
+                );
+              })}
+              <p className="bc-dim" style={{ margin: 0 }}>Le boss pioche ses QCM dans tous les projets publiés du semestre (il lui en faut au moins 5). Pour faire briller un projet à travers la brume, coche « Phare » dans le constructeur de son UE.</p>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 const CSS = `
+.cur-panel{margin-top:20px}
+.cur-saved{font:600 12px Inter,sans-serif;color:#7FD3A8}
+.cur-err{margin:0;color:#F09595;font-size:13px}
+.cur-ues{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
+.cur-ues label{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:10px 12px;border-radius:8px;background:#10304F}
+.cur-ues .t{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cur-ues .bc-dim{grid-column:1 / 3;font-size:12px}
+.cur-ues select{grid-row:1 / 3;grid-column:3;width:150px}
+.cur-boss{display:flex;flex-direction:column;gap:8px}
+.cur-boss .h,.cur-boss .r{display:grid;grid-template-columns:50px minmax(180px,1fr) 80px 90px 100px 90px;gap:8px;align-items:center}
+.cur-boss .h span{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#6F8FB0}
+.cur-boss .r b{font:700 13px 'JetBrains Mono',monospace;color:#85B7EB}
+.cur-boss .pc{display:flex;align-items:center;gap:4px;color:#9DBDDC;font-size:12px}
+.cur-boss input[type=number]{min-width:0;width:100%}
 .hgl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 .hgl-card{padding:0!important;gap:0!important;overflow:hidden;text-decoration:none;color:#FFFFFF;transition:transform .2s,box-shadow .2s}
 .hgl-card:hover{transform:translateY(-2px);box-shadow:0 0 0 1px #378ADD}

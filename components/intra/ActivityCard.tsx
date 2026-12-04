@@ -15,6 +15,7 @@ const KINDS: Record<string, { text: (v: number, c?: string | null) => string; co
   join: { text: () => "rejoint l'intra", color: '#85B7EB', icon: 'M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z' },
   online: { text: () => 'se met au travail', color: '#3FCF8E', icon: 'M5 12h14M13 6l6 6-6 6' },
   hours: { text: (v) => `a travaillé ${v} h aujourd'hui`, color: '#378ADD', icon: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z' },
+  boss_sem: { text: (v) => `a vaincu le boss du S${v} : le brouillard se lève sur l’anneau suivant`, color: '#FFD08A', icon: 'M12 2l3 7 7 .5-5.5 4.5 2 7.5L12 17l-6.5 4.5 2-7.5L2 9.5 9 9z' },
   streak: { text: (v) => `est là depuis ${v} jours d'affilée`, color: '#EF9F27', icon: 'M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z' },
 };
 

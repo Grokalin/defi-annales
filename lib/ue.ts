@@ -1,9 +1,9 @@
 import { layoutGraph, type Graph, type Item, type ItemType, type Layout, type Subject } from './hg-layout';
 
 /* Lignes des tables du constructeur d'UE (migration 0011). */
-export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null; layout: Layout | null };
+export type UERow = { id: string; code: string; title: string; subtitle: string | null; status: 'draft' | 'published'; position: number; pending: number; published_at: string | null; layout: Layout | null; semester?: number };
 export type SubjectRow = { id: string; ue_id: string; name: string; color: string; position: number };
-export type ItemRow = { id: string; ue_id: string; subject_id: string; type: ItemType; title: string; star_name?: string | null; teacher: string | null; description: string | null; parent_id: string | null; position: number; visible: boolean; course_id: string | null };
+export type ItemRow = { id: string; ue_id: string; subject_id: string; type: ItemType; title: string; star_name?: string | null; beacon?: boolean; teacher: string | null; description: string | null; parent_id: string | null; position: number; visible: boolean; course_id: string | null };
 export type DocCategory = 'cm' | 'referentiel' | 'roneo' | 'video' | 'article' | 'audio' | 'autre';
 export type ResourceRow = { id: string; item_id: string; kind: 'pdf' | 'video' | 'link' | 'audio' | 'file'; title: string; url: string | null; storage_path: string | null; size_bytes: number | null; position: number; category?: DocCategory };
 

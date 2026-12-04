@@ -37,7 +37,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [joining, setJoining] = useState(false);
   const [steps, setSteps] = useState<Steps | null>(null);
   const [io, setIo] = useState<IoOverview | null>(null);
-  const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id: string; parent_title: string | null } } | null>(null);
+  const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id?: string; parent_title?: string | null; fog?: boolean; semester?: number; front?: number } } | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('cours_page', { p_item: itemId });
@@ -105,6 +105,18 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <style>{CSS}</style>
         <p className="cp-warn">{migr ? 'Les projets arrivent : le bocal doit encore lancer les migrations 0013_cours.sql et 0014_projets.sql.' : /indisponible/i.test(err) ? "Ce projet n'est pas encore publié." : 'Impossible de charger ce projet. Recharge la page.'}</p>
         <a className="cp-btn" href="/holygraph">← Retour au holy graph</a>
+      </section>
+    );
+  }
+  if (lock?.locked.fog) {
+    return (
+      <section className="n-card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640 }}>
+        <span style={{ font: "700 10px 'JetBrains Mono', monospace", letterSpacing: '.14em', color: '#9DBDDC' }}>DANS LA BRUME · S{lock.locked.semester}</span>
+        <h1 style={{ margin: 0, fontSize: 26 }}>{lock.item?.title ?? 'Ce projet'}</h1>
+        <p style={{ margin: 0, color: '#CFE3F7', lineHeight: 1.5 }}>Ce projet appartient au S{lock.locked.semester}, encore dans la brume. Franchis d&apos;abord l&apos;anneau du S{lock.locked.front} : tous ses projets en Nova, puis son boss (ou le défi direct).</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <a className="cp-btn" href="/holygraph">← Retour à l’univers</a>
+        </div>
       </section>
     );
   }

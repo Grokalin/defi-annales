@@ -1,13 +1,16 @@
 import Constellation, { type ItemProgress } from '@/components/intra/Constellation';
+import Universe from '@/components/intra/Universe';
 import { getIntraUser } from '@/lib/intra';
 import { createClient } from '@/lib/supabase/server';
 import { snapshotGraph, type PublishedUE } from '@/lib/ue';
+import type { UniInfo, UniUE } from '@/lib/universe';
 
 export const dynamic = 'force-dynamic';
 
-/** Holy graph des étudiants : les UE publiées par le bocal ; l'aperçu d'un brouillon pour le bocal ; sinon la démo. */
-export default async function HolyGraphPage({ searchParams }: { searchParams: Promise<{ ue?: string; apercu?: string }> }) {
-  const { ue, apercu } = await searchParams;
+/** Holy graph des étudiants : l'univers du cursus (un anneau par semestre) ; le holy graph d'une UE avec ?ue= ;
+    l'aperçu d'un brouillon pour le bocal ; sinon la démo. */
+export default async function HolyGraphPage({ searchParams }: { searchParams: Promise<{ ue?: string; apercu?: string; leve?: string }> }) {
+  const { ue, apercu, leve } = await searchParams;
   const supabase = await createClient();
 
   if (ue && apercu) {
@@ -27,16 +30,27 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
     }
   }
 
-  const [{ data, error }, prog, cnt, lk] = await Promise.all([supabase.rpc('published_ues'), supabase.rpc('my_items_progress'), supabase.rpc('project_counts'), supabase.rpc('my_locked_items')]);
+  const [{ data, error }, prog, cnt, lk, uni] = await Promise.all([supabase.rpc('published_ues'), supabase.rpc('my_items_progress'), supabase.rpc('project_counts'),
+    supabase.rpc('my_locked_items'), ue ? Promise.resolve({ data: null, error: null }) : supabase.rpc('my_universe')]);
   const locked = !lk.error && Array.isArray(lk.data) ? (lk.data as string[]) : null;
   const progress = (!prog.error && prog.data ? prog.data : {}) as Record<string, ItemProgress>;
   const counts = (!cnt.error && cnt.data ? cnt.data : {}) as Record<string, number>;
-  const list = (!error && Array.isArray(data) ? (data as PublishedUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
+  const list = (!error && Array.isArray(data) ? (data as UniUE[]) : []).filter((u) => u.snapshot && u.snapshot.items?.length);
   if (!list.length) return <Constellation />;
+
+  // l'univers (migration 0026) ; sans elle, on reste sur un holy graph par UE
+  const info = !uni.error && uni.data ? (uni.data as UniInfo) : null;
+  if (!ue && info && list.every((u) => typeof u.semester === 'number')) {
+    const user = await getIntraUser();
+    const lift = leve && /^\d{1,2}$/.test(leve) ? Number(leve) : null;
+    return <Universe data={{ ues: list, info, progress, counts, locked, isAdmin: user.isAdmin, lift }} />;
+  }
+
   const cur = list.find((u) => u.id === ue) ?? list[0];
   return (
     <>
       <style>{CSS}</style>
+      {info !== null || ue ? <a className="hgp-back" href="/holygraph">← L’univers</a> : null}
       {list.length > 1 && (
         <nav className="hgp-ues" aria-label="Unités d'enseignement">
           {list.map((u) => <a key={u.id} href={`/holygraph?ue=${u.id}`} aria-current={u.id === cur.id ? 'page' : undefined} title={u.title}>{u.code}</a>)}
@@ -48,6 +62,8 @@ export default async function HolyGraphPage({ searchParams }: { searchParams: Pr
 }
 
 const CSS = `
+.hgp-back{align-self:flex-start;font:600 13px Inter,sans-serif;color:#85B7EB;text-decoration:none}
+.hgp-back:hover{color:#FFFFFF}
 .hgp-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-radius:10px;background:rgba(239,159,39,.1);border:1px solid rgba(239,159,39,.4);font:500 13px Inter,sans-serif;color:#F5C77E}
 .hgp-bar a{margin-left:auto;color:#FFFFFF;font-weight:600;text-decoration:none}
 .hgp-bar a:hover{text-decoration:underline}
