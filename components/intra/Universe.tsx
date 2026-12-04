@@ -315,6 +315,7 @@ export default function Universe({ data }: { data: UniverseData }) {
           {U.rings.map((r) => (
             <span key={r.k} className="uv-pin" style={r.k === nR ? { left: rd(r.r1 * Math.cos(0.56)), top: rd(r.r1 * Math.sin(0.56)) } : { left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
               <button type="button" className={`${r.k === nR ? 'uv-thesis' : 'uv-rlab'} ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
+                disabled={r.k === front && !frontReady}
                 onClick={() => { setSel(null); if (gate && r.k === front) setPanel({ kind: 'gate' }); else { frameRing(r.k); if (r.k > front && !r.empty) setPanel({ kind: 'lv', k: r.k }); } }}
                 aria-label={gate && r.k === front ? `${r.name} : valider le cycle (${bossName(front)})` : undefined}>
                 {r.k === nR ? <><span className="sun" aria-hidden="true" /><b>Thèse d’exercice</b><em>{r.name}{r.subtitle ? ` · ${r.subtitle}` : ''}</em></>
@@ -468,12 +469,12 @@ const WorldSvg = memo(function WorldSvg({ U, front, ready, fogK, lift, sw, lit, 
       {front <= U.rings.length && front > 1 && !U.rings[front - 1].empty && (() => { const r = U.rings[front - 1]; return <circle cx="0" cy="0" r={(r.r0 + r.r1) / 2} fill="none" stroke="rgba(55,138,221,.06)" strokeWidth={r.r1 - r.r0} />; })()}
       {U.rings.map((r) => {
         const cls = r.k < front ? 'done' : r.k === front ? (ready ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far';
-        const dash = cls === 'fog' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
+        const dash = cls === 'fog' || cls === 'dim' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
         const w = (cls === 'cur' ? 2.6 : cls === 'dim' ? 2 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw;
         // halo : un second trait large et pâle (pas de filtre : un filtre sur un si grand cercle fait sauter l'affichage)
         return (
           <g key={r.k}>
-            {cls !== 'far' && <circle className={`uv-halo ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeWidth={w * 5} />}
+            {cls !== 'far' && cls !== 'fog' && cls !== 'dim' && <circle className={`uv-halo ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeWidth={w * 5} />}
             <circle className={`uv-ring ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash} strokeWidth={w} />
           </g>
         );
@@ -793,7 +794,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-rlab.done i{background:transparent;padding:0}
 .uv-rlab.done{color:#F5C77E;--bc:rgba(239,159,39,.7)}.uv-rlab.cur{color:#FFFFFF;--bg:#185FA5;--bc:#378ADD}.uv-rlab.fog{color:#C9D6E3;--bc:#5B6F86}.uv-rlab.far{color:#A9B7C6;--bc:#46586D}
 .uv-rlab.dim{color:#C9D6E3;--bg:rgba(5,18,31,.9);--bc:#5B6F86}
-.uv-rlab.dim:hover{--bc:#85B7EB}
+.uv-rlab.dim{cursor:default;pointer-events:none}
 .uv-rlab.dim i{background:rgba(133,160,190,.12);color:#8EA2B8}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
