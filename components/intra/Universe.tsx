@@ -229,6 +229,8 @@ export default function Universe({ data }: { data: UniverseData }) {
   const frontRing = front <= nR ? ringOf(front) : null;
   const frontNodes = useMemo(() => U.nodes.filter((n) => n.k === front), [U, front]);
   const goldFront = frontNodes.filter((n) => stOf(n.id) === 'ref').length;
+  // l'anneau en cours reste grisé tant que tous ses projets ne sont pas en Nova
+  const frontReady = frontNodes.length > 0 && goldFront === frontNodes.length;
   const coreNodes = useMemo(() => U.nodes.filter((n) => n.k === 1), [U]);
   const coreGold = coreNodes.filter((n) => stOf(n.id) === 'ref' && !progress[n.id]?.pale).length;
   const corePale = coreNodes.filter((n) => stOf(n.id) === 'ref' && progress[n.id]?.pale).length;
@@ -244,7 +246,7 @@ export default function Universe({ data }: { data: UniverseData }) {
   const swq = Math.round(sw * 4) / 4;
 
   /* ---------- couches du monde (mémorisées : la caméra bouge sans tout redessiner) ---------- */
-  const svg = useMemo(() => <WorldSvg U={U} front={front} fogK={fogK} lift={lift} sw={swq} lit={lit} isLocked={isLocked} stOf={stOf} lens={inLens} />, [U, front, fogK, lift, swq, lit, isLocked, stOf, inLens]);
+  const svg = useMemo(() => <WorldSvg U={U} front={front} ready={frontReady} fogK={fogK} lift={lift} sw={swq} lit={lit} isLocked={isLocked} stOf={stOf} lens={inLens} />, [U, front, frontReady, fogK, lift, swq, lit, isLocked, stOf, inLens]);
   const orbs = useMemo(() => (
     <Orbs U={U} front={front} lift={lift} hover={focus} sel={sel} progress={progress} counts={data.counts} isLocked={isLocked} stOf={stOf} lens={inLens}
       onHover={setHover} onPick={(n) => { if (!dragging) pick(n); }} />
@@ -289,7 +291,7 @@ export default function Universe({ data }: { data: UniverseData }) {
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
           {U.rings.map((r) => (
             <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
-              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${info.boss?.ready && (info.boss.gold || !info.boss.direct_wait) ? 'awake' : ''}` : ''}`}
+              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
                 onClick={() => { setSel(null); if (gate && r.k === front) setPanel({ kind: 'gate' }); else { frameRing(r.k); if (r.k > front && !r.empty) setPanel({ kind: 'lv', k: r.k }); } }}
                 aria-label={gate && r.k === front ? `${r.name} : valider le cycle (${bossName(front)})` : undefined}>
                 <b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}
@@ -437,18 +439,18 @@ function peerScreen(U: U, info: UniInfo, n: UniInfo['recent'][number], v: View) 
 }
 
 /* ---------- anneaux et chemins (SVG, coordonnées du monde) ---------- */
-const WorldSvg = memo(function WorldSvg({ U, front, fogK, lift, sw, lit, isLocked, stOf, lens }: {
-  U: U; front: number; fogK: number | null; lift: number | null; sw: number; lit: Set<string>; isLocked: (n: UNode) => boolean; stOf: (id: string) => St; lens: Set<string> | null;
+const WorldSvg = memo(function WorldSvg({ U, front, ready, fogK, lift, sw, lit, isLocked, stOf, lens }: {
+  U: U; front: number; ready: boolean; fogK: number | null; lift: number | null; sw: number; lit: Set<string>; isLocked: (n: UNode) => boolean; stOf: (id: string) => St; lens: Set<string> | null;
 }) {
   const R = U.R + 340;
   return (
     <svg className="uv-svg" viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} style={{ left: -R, top: -R, width: 2 * R, height: 2 * R }} aria-hidden="true">
       {front <= U.rings.length && front > 1 && !U.rings[front - 1].empty && (() => { const r = U.rings[front - 1]; return <circle cx="0" cy="0" r={(r.r0 + r.r1) / 2} fill="none" stroke="rgba(55,138,221,.06)" strokeWidth={r.r1 - r.r0} />; })()}
       {U.rings.map((r) => {
-        const cls = r.k < front ? 'done' : r.k === front ? 'cur' : r.k === fogK ? 'fog' : 'far';
+        const cls = r.k < front ? 'done' : r.k === front ? (ready ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far';
         const dash = cls === 'fog' ? `${6 * sw} ${8 * sw}` : cls === 'far' ? `${1.5 * sw} ${9 * sw}` : undefined;
         return <circle key={r.k} className={`uv-ring ${cls}`} cx="0" cy="0" r={r.r1} fill="none" strokeDasharray={dash}
-          strokeWidth={(cls === 'cur' ? 2.6 : cls === 'done' ? 2.2 : cls === 'fog' ? 1.6 : 1.1) * sw} />;
+          strokeWidth={(cls === 'cur' || cls === 'dim' ? 2.6 : cls === 'done' ? 2.4 : cls === 'fog' ? 2 : 1.6) * sw} />;
       })}
       {U.links.filter((l) => U.byId[l.to].k <= front && U.byId[l.from].k <= front).map((l) => {
         const n = U.byId[l.to];
@@ -692,8 +694,12 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-ring{stroke:#1E3A5C}
 .uv-ring.done{stroke:#EF9F27;filter:drop-shadow(0 0 8px rgba(239,159,39,.75))}
 .uv-ring.cur{stroke:#378ADD;filter:drop-shadow(0 0 6px rgba(55,138,221,.6))}
-.uv-ring.fog{stroke:rgba(133,183,235,.4)}
-.uv-ring.far{stroke:rgba(60,93,128,.55)}
+.uv-ring.cur{animation:uvready 2.4s ease-in-out infinite}
+@keyframes uvready{50%{filter:drop-shadow(0 0 14px rgba(133,183,235,.95))}}
+.uv-ring.dim{stroke:#9AAABB;filter:drop-shadow(0 0 7px rgba(170,188,208,.45));animation:uvdim 4s ease-in-out infinite}
+@keyframes uvdim{50%{stroke:#BAC6D3;filter:drop-shadow(0 0 12px rgba(190,205,222,.6))}}
+.uv-ring.fog{stroke:rgba(176,194,214,.75);filter:drop-shadow(0 0 5px rgba(170,188,208,.35))}
+.uv-ring.far{stroke:rgba(150,168,190,.65)}
 .uv-lk .base{stroke:#24609A;transition:stroke .3s,opacity .3s}
 .uv-lk.acc .base{stroke:color-mix(in srgb,var(--c,#378ADD) 60%,#1B3E63);opacity:.95}
 .uv-lk.dead .base{stroke:#6E737B;opacity:.9}
@@ -762,7 +768,11 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-pin:has(.uv-rlab.boss){filter:drop-shadow(0 0 8px rgba(239,159,39,.45))}
 .uv-pin:has(.uv-rlab.boss.awake){animation:uvbossl 2.2s ease-in-out infinite}.uv-rlab.boss.awake i{background:#EF9F27;color:#3A2405}
 .uv-rlab.done i{background:transparent;padding:0}
-.uv-rlab.done{color:#F5C77E;--bc:rgba(239,159,39,.7)}.uv-rlab.cur{color:#FFFFFF;--bg:#185FA5;--bc:#378ADD}.uv-rlab.fog{color:#9DBDDC}
+.uv-rlab.done{color:#F5C77E;--bc:rgba(239,159,39,.7)}.uv-rlab.cur{color:#FFFFFF;--bg:#185FA5;--bc:#378ADD}.uv-rlab.fog{color:#C9D6E3;--bc:#5B6F86}.uv-rlab.far{color:#A9B7C6;--bc:#46586D}
+.uv-rlab.dim{color:#D3DBE4;--bg:rgba(26,36,48,.95);--bc:#8C9BAD}
+.uv-rlab.dim:hover{--bc:#D3DBE4}
+.uv-rlab.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
+.uv-pin:has(.uv-rlab.boss.dim){filter:drop-shadow(0 0 6px rgba(170,188,208,.3))}
 .uv-uel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#9DBDDC!important;white-space:nowrap;padding:3px 9px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px #24486E;text-decoration:none}
 .uv-uel:hover{color:#FFFFFF!important;box-shadow:inset 0 0 0 1px #85B7EB}
 /* les astres */
