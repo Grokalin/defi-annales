@@ -315,6 +315,7 @@ export default function Universe({ data }: { data: UniverseData }) {
           {fog}
           {orbs}
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
+          {peers}
           {U.rings.map((r) => (
             <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
               <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
@@ -328,7 +329,6 @@ export default function Universe({ data }: { data: UniverseData }) {
               </button>
             </span>
           ))}
-          {peers}
         </div>
 
         {news && news2 && (
@@ -601,7 +601,7 @@ const Peers = memo(function Peers({ U, info, front }: { U: U; info: UniInfo; fro
         <span key={p.pseudo} className="uv-orbit" style={{ ['--per' as string]: `${per}s`, ['--del' as string]: `${rd(-(deg / 360) * per)}s` }}>
           <span className="uv-peerpos" style={{ left: r }}>
             <span className="uv-peer" title={`${p.pseudo} · ${k > U.rings.length ? 'univers traversé' : U.rings[k - 1].name}`}>
-              <i style={{ background: col }}>{p.pseudo.slice(0, 2).toUpperCase()}</i>
+              <i style={{ ['--pc' as string]: col }}>{p.pseudo.slice(0, 2).toUpperCase()}</i>
               <span>{p.pseudo}{i === shown.length - 1 && total > shown.length + 1 ? <em> +{total - shown.length - 1}</em> : null}</span>
             </span>
           </span>
@@ -872,12 +872,13 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 /* les autres étudiants : une orbite très lente */
 .uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
-.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-14px) rotate(0) scale(var(--inv));transform-origin:50% 14px;animation:uvcounter var(--per) linear infinite;animation-delay:var(--del)}
-.uv-peer i{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 10px Inter,sans-serif;font-style:normal;color:#0B2540;box-shadow:0 0 0 2px #07192D,0 0 12px rgba(255,255,255,.25)}
+.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-15px) rotate(0) scale(var(--inv));transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-delay:var(--del)}
+.uv-peer i{position:relative;isolation:isolate;width:34px;height:30px;display:flex;align-items:center;justify-content:center;font:800 10.5px Inter,sans-serif;font-style:normal;color:#0B2540;background:#E6F1FB;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.uv-peer i::before{content:"";position:absolute;inset:2px;z-index:-1;background:var(--pc,#85B7EB);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer span{font:600 10.5px Inter,sans-serif;color:#CFE3F7;white-space:nowrap;text-shadow:0 0 6px #07192D,0 0 10px #07192D}
 .uv-peer em{font-style:normal;color:#85B7EB;font:700 9.5px 'JetBrains Mono',monospace}
 @keyframes uvspin{to{transform:rotate(360deg)}}
-@keyframes uvcounter{from{transform:translate(-50%,-14px) rotate(0) scale(var(--inv))}to{transform:translate(-50%,-14px) rotate(-360deg) scale(var(--inv))}}
+@keyframes uvcounter{from{transform:translate(-50%,-15px) rotate(0) scale(var(--inv))}to{transform:translate(-50%,-15px) rotate(-360deg) scale(var(--inv))}}
 /* étoile filante et nouvelles */
 .uv-shoot{position:absolute;width:200px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95));transform-origin:100% 50%;transform:rotate(38deg);box-shadow:0 0 10px #FFFFFF;pointer-events:none;animation:uvshoot 1.4s cubic-bezier(.3,.6,.4,1) both}
 .uv-shoot::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 14px #FFFFFF,0 0 30px #85B7EB}
