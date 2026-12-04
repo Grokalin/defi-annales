@@ -313,12 +313,12 @@ export default function Universe({ data }: { data: UniverseData }) {
           {orbs}
           {lift && lastRing && <span className="uv-wave" style={{ width: 2 * lastRing.r1, height: 2 * lastRing.r1, marginLeft: -lastRing.r1, marginTop: -lastRing.r1 }} aria-hidden="true" />}
           {U.rings.map((r) => (
-            <span key={r.k} className="uv-pin" style={r.k === nR ? { left: rd(r.r1 * Math.cos(0.56)), top: rd(r.r1 * Math.sin(0.56)) } : { left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
-              <button type="button" className={`${r.k === nR ? 'uv-thesis' : 'uv-rlab'} ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
+            <span key={r.k} className="uv-pin" style={{ left: rd(-r.r1 * Math.cos(0.5)), top: rd(-r.r1 * Math.sin(0.5)) }}>
+              <button type="button" className={`uv-rlab ${r.k < front ? 'done' : r.k === front ? (frontReady ? 'cur' : 'dim') : r.k === fogK ? 'fog' : 'far'} ${gate && r.k === front ? `boss ${frontReady && info.boss?.ready ? 'awake' : ''}` : ''}`}
                 disabled={r.k === front && !frontReady}
                 onClick={() => { setSel(null); if (gate && r.k === front) setPanel({ kind: 'gate' }); else { frameRing(r.k); if (r.k > front && !r.empty) setPanel({ kind: 'lv', k: r.k }); } }}
                 aria-label={gate && r.k === front ? `${r.name} : valider le cycle (${bossName(front)})` : undefined}>
-                {r.k === nR ? <><span className="sun" aria-hidden="true" /><b>Thèse d’exercice</b><em>{r.name}{r.subtitle ? ` · ${r.subtitle}` : ''}</em></>
+                {r.k === nR ? <><b>Thèse d’exercice</b><em>{r.name}</em></>
                   : <><b>{r.name}</b>{r.subtitle ? <em>{r.subtitle}</em> : null}</>}
                 {gate && r.k === front && <i>⚔ {r.k === nR ? 'Soutenir la thèse' : 'Valider le cycle'}</i>}
                 {r.k < front && <i>✦ {r.k === nR ? 'Docteur' : 'Cycle validé'}</i>}
@@ -859,21 +859,6 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-phare b.up{transform:translate(-50%,-38px)}
 .uv-phare b{position:absolute;left:0;top:0;transform:translate(-50%,16px);font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#CFE3F7;white-space:nowrap;padding:3px 8px;border-radius:999px;background:rgba(7,25,45,.85);box-shadow:inset 0 0 0 1px rgba(133,183,235,.45)}
 @keyframes uvtw{50%{transform:scale(1.35);opacity:.8}}
-/* la thèse d'exercice : le projet qui clôt le dernier cycle, sur son anneau */
-.uv-thesis{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;border:none;background:none;font-family:inherit;cursor:pointer;white-space:nowrap;color:#FFD08A}
-.uv-thesis .sun{width:56px;height:56px;margin-bottom:6px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#FFFFFF,#FFE7A8 35%,#EF9F27 70%,#8A5A0B);box-shadow:0 0 40px rgba(255,215,140,.9),0 0 110px rgba(239,159,39,.55);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
-.uv-thesis:hover .sun{transform:scale(1.12)}
-.uv-thesis b{font:700 11.5px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 0 12px rgba(239,159,39,.6)}
-.uv-thesis em{font:normal 11px Inter,sans-serif;font-style:normal;color:#CFE3F7}
-.uv-thesis i{font:700 10px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;margin-top:4px;padding:2px 8px;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);background:rgba(239,159,39,.16);color:#F5C77E}
-.uv-thesis.far,.uv-thesis.fog,.uv-thesis.dim{color:#C9D3DE}
-.uv-thesis.far .sun,.uv-thesis.fog .sun,.uv-thesis.dim .sun{background:radial-gradient(circle at 40% 35%,#F4F6F8,#B9C4CF 40%,#6E7C8B 75%,#3A4552);box-shadow:0 0 24px rgba(200,214,228,.55),0 0 70px rgba(239,159,39,.22);animation:uvthesis 4s ease-in-out infinite}
-.uv-thesis.far b,.uv-thesis.fog b,.uv-thesis.dim b{text-shadow:0 0 10px rgba(200,214,228,.5)}
-.uv-thesis.far em,.uv-thesis.fog em,.uv-thesis.dim em{color:#A9B7C6}
-.uv-thesis.dim i{background:rgba(170,184,200,.16);color:#B8C4D1}
-.uv-thesis.awake i{background:#EF9F27;color:#3A2405}.uv-thesis.awake .sun{animation:uvsunp 2.2s ease-in-out infinite}
-@keyframes uvsunp{50%{transform:scale(1.1)}}
-@keyframes uvthesis{50%{transform:scale(1.06)}}
 /* les autres étudiants : une orbite très lente */
 .uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
