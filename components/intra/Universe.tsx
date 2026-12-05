@@ -4,7 +4,7 @@ import Starfield from './Starfield';
 import { createClient } from '@/lib/supabase/client';
 import { levelOf } from '@/lib/cours';
 import type { ItemProgress } from './Constellation';
-import { PEER_COLORS, TIER_SCALE, YEAR_OF, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
+import { DEMO_PEERS, PEER_COLORS, TIER_SCALE, YEAR_OF, hash, layoutUniverse, needsOf, pathTo, rd, type UNode, type UniInfo, type UniUE, type URing, type Universe as U } from '@/lib/universe';
 
 /* Holy graph unique : au centre, le noyau du premier cycle, qui brûle tant que ses projets restent en Nova.
    Autour, un anneau par cycle (externat, 6e année…). L'anneau suivant est dans la brume (silhouettes, longue-vue) ;
@@ -595,11 +595,6 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
 });
 
 /* ---------- les autres étudiants, en orbite lente sur l'anneau où ils se trouvent (la brume cache les autres) ---------- */
-const DEMO_PEERS: UniInfo['peers'] = [
-  { pseudo: 'lmartin', ring: 1, xp: 340 }, { pseudo: 'ckone', ring: 1, xp: 90 }, { pseudo: 'sbenali', ring: 1, xp: 620 }, { pseudo: 'ttran', ring: 1, xp: 1250 },
-  { pseudo: 'jdupont', ring: 1, xp: 210 }, { pseudo: 'nrossi', ring: 1, xp: 40 }, { pseudo: 'agarcia', ring: 1, xp: 480 },
-  { pseudo: 'mfaure', ring: 2, xp: 2300 }, { pseudo: 'ylambert', ring: 2, xp: 1800 }, { pseudo: 'hnguyen', ring: 3, xp: 4100 },
-];
 
 const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo; front: number; sel: string | null }) {
   const list = (info.peers ?? []).filter((p) => p.ring <= front);

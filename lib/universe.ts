@@ -244,3 +244,10 @@ export type UniInfo = {
 /** Petit hachage stable (angle de départ d'un avatar, couleur). */
 export function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 export const PEER_COLORS = ['#8B85F0', '#3FCF8E', '#F09595', '#5DCAE5', '#E8C547', '#85B7EB', '#C792EA', '#EF9F27'];
+
+/** Étudiants fictifs (bouton du bocal sur le holy graph, et leurs pages profil d'aperçu). Rien n'est en base. */
+export const DEMO_PEERS: UniInfo['peers'] = [
+  { pseudo: 'lmartin', ring: 1, xp: 340 }, { pseudo: 'ckone', ring: 1, xp: 90 }, { pseudo: 'sbenali', ring: 1, xp: 620 }, { pseudo: 'ttran', ring: 1, xp: 1250 },
+  { pseudo: 'jdupont', ring: 1, xp: 210 }, { pseudo: 'nrossi', ring: 1, xp: 40 }, { pseudo: 'agarcia', ring: 1, xp: 480 },
+  { pseudo: 'mfaure', ring: 2, xp: 2300 }, { pseudo: 'ylambert', ring: 2, xp: 1800 }, { pseudo: 'hnguyen', ring: 3, xp: 4100 },
+];

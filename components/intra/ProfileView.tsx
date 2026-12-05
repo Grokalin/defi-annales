@@ -26,7 +26,7 @@ function seenLabel(iso?: string | null) {
 const hm = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
 
 /** Profil public d'un étudiant : identité, niveau, temps de connexion, cycle, projets, avis. */
-export default function ProfileView({ pseudo, profile, off }: { pseudo: string; profile: PublicProfile | null; off: boolean }) {
+export default function ProfileView({ pseudo, profile, off, demo }: { pseudo: string; profile: PublicProfile | null; off: boolean; demo?: boolean }) {
   if (!profile || profile.private) {
     return (
       <section className="n-card pf-empty">
@@ -51,6 +51,7 @@ export default function ProfileView({ pseudo, profile, off }: { pseudo: string; 
       <style>{STAR_CSS}</style>
       <style>{CSS}</style>
       <a href="/holygraph" className="pf-back">← Holy graph</a>
+      {demo && <p className="pf-demo"><b>APERÇU</b>Étudiant fictif : ces données sont inventées, rien n’est en base. Seul le bocal voit cette page.</p>}
 
       <section className="n-banner-n pf-head" style={{ ['--pc' as string]: col }}>
         <div className="pf-hex"><span>{initials}</span>{online && <i className="pf-dot" aria-hidden="true" />}</div>
@@ -106,6 +107,7 @@ export default function ProfileView({ pseudo, profile, off }: { pseudo: string; 
 
 const CSS = `
 .pf{display:flex;flex-direction:column;gap:20px}
+.pf-demo{margin:0;display:flex;align-items:center;gap:10px;font-size:13px;color:#F5C77E}.pf-demo b{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;padding:3px 8px;background:#EF9F27;color:#3A2405}
 .pf-back{align-self:flex-start;font:700 12px 'JetBrains Mono',monospace;letter-spacing:.06em}
 .pf-head{position:relative;display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:28px;padding:28px 36px}
 @media (max-width:1000px){.pf-head{grid-template-columns:auto 1fr}.pf-cycle,.pf-lvl{grid-column:1 / -1}}
