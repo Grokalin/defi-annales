@@ -51,30 +51,40 @@ const E = 'cubic-bezier(.4,0,.2,1)';
 const CSS = `
 .bx.gone .n-banner-n{display:none}
 .bx .n-banner-n{position:relative;z-index:3;transition:transform .38s ${E}}
-.bx .n-bt{transition:padding .38s ${E},gap .38s ${E}}
-.bx .n-hexwrap{transition:width .38s ${E},height .38s ${E}}
-.bx .n-hex{transition:width .38s ${E},height .38s ${E},font-size .38s ${E}}
-.bx .n-hexdot{transition:all .38s ${E}}
-.bx .n-bpseudo{transition:font-size .38s ${E}}
-.bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{max-height:160px;overflow:hidden;transition:max-height .38s ${E},opacity .2s ease,margin .38s ${E}}
-.bx .n-lvlx{transition:padding .38s ${E},gap .38s ${E}}
-.bx .n-lvlbadge{transition:width .38s ${E},height .38s ${E}}
-.bx .n-lvlnum{transition:font-size .38s ${E}}
-.bx .n-blvt,.bx .n-blvp{transition:font-size .38s ${E}}
-.bx .n-lvltrack,.bx .n-lvlfill{transition:height .38s ${E}}
-.bx.compact .n-bt{padding:14px 22px 0!important;gap:16px!important}
-.bx.compact .n-hexwrap{width:56px;height:56px}
+/* une seule ligne : avatar (niveau en médaillon) · pseudo · barre de niveau · décompte */
+.bx .n-bt{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:20px 36px;padding:24px 34px;transition:padding .38s ${E},gap .38s ${E}}
+.bx .n-hexwrap{position:relative;width:118px;height:118px;flex:none;transition:width .38s ${E},height .38s ${E}}
+.bx .n-hex{width:92px;height:92px;font-size:32px;transition:width .38s ${E},height .38s ${E},font-size .38s ${E}}
+.bx .n-lvlbadge{position:absolute;right:-6px;bottom:-2px;width:50px;height:50px;transition:width .38s ${E},height .38s ${E}}
+.bx .n-lvlhex::after{inset:4px}
+.bx .n-lvlnum{font-size:22px;transition:font-size .38s ${E}}
+.bx .n-bn{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px;transition:gap .38s ${E}}
+.bx .n-bpseudo{font:700 30px 'JetBrains Mono',monospace;color:#FFFFFF;overflow-wrap:anywhere;transition:font-size .38s ${E}}
+.bx .n-bsub{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:15px;color:#CFE3F7;max-height:60px;overflow:hidden;transition:max-height .38s ${E},opacity .2s ease}
+.bx .n-online{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#9FE1CB}
+.bx .n-online span{width:8px;height:8px;border-radius:4px;background:#3FCF8E}
+.bx .n-lvlx{flex:1 1 320px;min-width:240px;display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:0!important;transition:gap .38s ${E}}
+.bx .n-lvlh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.bx .n-lvll{display:flex;align-items:baseline;gap:12px}
+.bx .n-blvt{font-size:20px;font-weight:700;letter-spacing:-.01em;transition:font-size .38s ${E}}
+.bx .n-blvp{font:700 20px 'JetBrains Mono',monospace;color:#85B7EB;transition:font-size .38s ${E}}
+.bx .n-lvln{font:700 12px 'JetBrains Mono',monospace;color:#9DBDDC}
+.bx .n-lvltrack,.bx .n-lvlfill{height:14px;transition:height .38s ${E}}
+.bx .n-lvlmark{width:20px;height:20px}
+@media (max-width:760px){.bx .n-bt{gap:16px 20px;padding:20px}.bx .n-hexwrap{width:84px;height:84px}.bx .n-hex{width:66px;height:66px;font-size:24px}.bx .n-lvlbadge{width:38px;height:38px}.bx .n-lvlnum{font-size:17px}.bx .n-bpseudo{font-size:22px}.bx .n-lvlx{flex-basis:100%}}
+/* replié (holy graph, bocal, projets) */
+.bx.compact .n-bt{padding:12px 24px;gap:12px 22px}
+.bx.compact .n-hexwrap{width:54px;height:54px}
 .bx.compact .n-hex{width:44px;height:44px;font-size:16px}
-.bx.compact .n-hexdot{width:12px;height:12px;right:4px;bottom:6px;border-width:2px}
-.bx.compact .n-bpseudo{font-size:20px!important}
-.bx.compact .n-bsub,.bx.compact .n-bbadges,.bx.compact .n-bstats{max-height:0;opacity:0;margin:0!important}
-.bx.compact .n-bn{gap:0!important}
-.bx.compact .n-lvlx{padding:8px 22px 16px;gap:14px}
-.bx.compact .n-lvlbadge{width:40px;height:40px}
-.bx.compact .n-lvlnum{font-size:18px}
-.bx.compact .n-blvt,.bx.compact .n-blvp{font-size:15px!important}
-.bx.compact .n-lvltrack,.bx.compact .n-lvlfill{height:10px}
-.bx .n-bsub,.bx .n-bbadges,.bx .n-bstats{transition-delay:0s}
-.bx.open .n-bsub,.bx.open .n-bbadges,.bx.open .n-bstats{transition:max-height .38s cubic-bezier(.65,0,.25,1),opacity .25s ease .15s,margin .38s cubic-bezier(.65,0,.25,1)}
+.bx.compact .n-lvlbadge{width:26px;height:26px;right:-6px;bottom:-4px}
+.bx.compact .n-lvlhex::after{inset:3px}
+.bx.compact .n-lvlnum{font-size:12px}
+.bx.compact .n-bpseudo{font-size:20px}
+.bx.compact .n-bsub{max-height:0;opacity:0}
+.bx.compact .n-bn{gap:0}
+.bx.compact .n-lvlx{gap:6px}
+.bx.compact .n-blvt,.bx.compact .n-blvp{font-size:14px}
+.bx.compact .n-lvltrack,.bx.compact .n-lvlfill{height:8px}
+.bx.open .n-bsub{transition:max-height .38s cubic-bezier(.65,0,.25,1),opacity .25s ease .15s}
 @media (prefers-reduced-motion: reduce){.bx *{transition:none!important}}
 `;
