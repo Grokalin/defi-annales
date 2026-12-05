@@ -1,8 +1,25 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
-/** Une page précise d'un PDF, dessinée dans le navigateur (la diapo de référence d'un QCM). */
-export default function PdfPage({ url, page }: { url: string; page: number }) {
+type Doc = { numPages: number; getPage: (n: number) => Promise<{ getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: object) => { promise: Promise<void> } }> };
+const docs = new Map<string, Promise<Doc>>();
+/** Le PDF n'est ouvert qu'une fois par séance, puis gardé : les diapos suivantes s'affichent tout de suite. */
+export function loadPdf(url: string): Promise<Doc> {
+  let d = docs.get(url);
+  if (!d) {
+    d = (async () => {
+      const pdfjs = await import('pdfjs-dist');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+      return (await pdfjs.getDocument({ url }).promise) as unknown as Doc;
+    })();
+    d.catch(() => docs.delete(url));
+    docs.set(url, d);
+  }
+  return d;
+}
+
+/** Une page précise d'un PDF, dessinée dans le navigateur (la diapo de référence d'un QCM ou d'une flashcard). */
+export default function PdfPage({ url, page, width = 880 }: { url: string; page: number; width?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'load' | 'ok' | 'fail'>('load');
   const [total, setTotal] = useState<number | null>(null);
@@ -13,25 +30,22 @@ export default function PdfPage({ url, page }: { url: string; page: number }) {
     setState('load');
     (async () => {
       try {
-        const pdfjs = await import('pdfjs-dist');
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-        const doc = await pdfjs.getDocument({ url }).promise;
+        const doc = await loadPdf(url);
         const n = Math.min(Math.max(1, page), doc.numPages);
         const p = await doc.getPage(n);
         const base = p.getViewport({ scale: 1 });
-        const vp = p.getViewport({ scale: Math.min(2.5, 880 / base.width) });
+        const vp = p.getViewport({ scale: Math.min(3, width / base.width) });
         const c = ref.current;
-        if (!alive || !c) { doc.destroy(); return; }
+        if (!alive || !c) return;
         c.width = vp.width; c.height = vp.height;
         await p.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
         if (alive) { setTotal(doc.numPages); setShown(n); setState('ok'); }
-        doc.destroy();
       } catch {
         if (alive) setState('fail');
       }
     })();
     return () => { alive = false; };
-  }, [url, page]);
+  }, [url, page, width]);
 
   return (
     <div className={`pp ${state}`}>

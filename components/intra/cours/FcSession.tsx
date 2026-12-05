@@ -1,8 +1,10 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createClient } from '@/lib/supabase/client';
 import { SR_CSS } from './CoursSession';
 import { fileUrl, fileUrls } from '@/lib/upload';
+import PdfPage, { loadPdf } from './PdfPage';
 import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
 
 type Card = {
@@ -15,6 +17,12 @@ type Log = { label: string; ok: boolean; interval: number | null };
 
 const IVL = [1, 1, 3, 7, 14, 30];
 const LABEL: Record<string, string> = { jour: 'Révision du jour', tout: 'Toutes les cartes', partiel: 'Veille de partiel' };
+/** Numéro de diapo : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
+const slideOf = (c: Card) => {
+  if (c.slide) return c.slide;
+  const m = `${c.source ?? ''} ${plain(c.extra ?? '')}`.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
+  return m ? Number(m[1]) : null;
+};
 const days = (d: number | null) => (d == null ? 'hors planning' : d <= 0 ? 'dans la séance' : d === 1 ? 'demain' : `dans ${d} j`);
 
 /** Salle d'étude « flashcards » : on lit la question, on répond de tête, on retourne la carte, puis « Bon » ou « Encore ». */
@@ -34,6 +42,8 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [big, setBig] = useState<number | null>(null);   // diapo affichée en grand
   const started = useRef(false);
   const acts = useRef<HTMLDivElement>(null);
 
@@ -47,6 +57,11 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
       if (paths.length) setUrls(await fileUrls(supabase, paths));
       setQueue(d.cards.map((c) => ({ ...c, retry: 0 })));
       setS(d);
+      // le cours est ouvert dès le début : la diapo s'affiche sans attendre quand on retourne la carte
+      if (d.pdf && d.cards.some(slideOf)) {
+        const { url } = await fileUrl(supabase, d.pdf);
+        if (url) { setPdfUrl(url); loadPdf(url).catch(() => {}); }
+      }
     });
   }, [supabase, itemId, mode]);
 
@@ -58,6 +73,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
   const cur = queue[pos];
   const partiel = mode === 'partiel';
   const nextIvl = cur ? (partiel ? null : IVL[Math.min(cur.box + 1, 5)]) : null;
+  const slide = cur ? slideOf(cur) : null;
 
   const reveal = useCallback(() => { if (cur && !open) setOpen(true); }, [cur, open]);
   // les boutons de réponse restent visibles, même sur un petit écran
@@ -82,7 +98,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (zoom) { if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); setZoom(null); } return; }
+      if (zoom || big) { if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); setZoom(null); setBig(null); } return; }
       if (done || !cur || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === ' ' || e.key === 'Enter') { if (!open) { e.preventDefault(); reveal(); } }
       else if (open && e.key === '1') { e.preventDefault(); answer(false); }
@@ -90,7 +106,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [done, cur, open, reveal, answer, zoom]);
+  }, [done, cur, open, reveal, answer, zoom, big]);
 
   const back = `/cours/${itemId}`;
   if (err) {
@@ -149,7 +165,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
   return (
     <div className="sr"><style>{SR_CSS}</style><style>{CSS}</style>
       {hud}
-      <div className="sr-arena">
+      <div className={`sr-arena ${pdfUrl && slide ? 'fc-wide' : ''}`}>
         <main className="sr-center">
           <div className="sr-frame fc-frame" key={`${cur.id}-${pos}`}>
             <span className="br tl" /><span className="br tr" /><span className="br bl" /><span className="br bri" />
@@ -172,13 +188,10 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
                   {imgs(cur.back_imgs, 'a')}
                   {cur.trap && <div className="fc-trap"><span className="lab">⚠ PIÈGE</span><div dangerouslySetInnerHTML={html(cur.trap, true)} /></div>}
                   {cur.extra && <div className="fc-extra" dangerouslySetInnerHTML={html(cur.extra, true)} />}
-                  {(cur.source || (s.pdf && cur.slide)) && (
+                  {(cur.source || (pdfUrl && slide)) && (
                     <div className="fc-foot">
                       {cur.source && <span className="srcl">{cur.source}</span>}
-                      {s.pdf && cur.slide ? <button type="button" className="src" onClick={async () => {
-                        const { url } = await fileUrl(supabase, s.pdf!);
-                        if (url) window.open(`${url}#page=${cur.slide}`, '_blank', 'noopener');
-                      }}><i>CM</i>Diapo {cur.slide}</button> : null}
+                      {pdfUrl && slide ? <button type="button" className="src" onClick={() => setBig(slide)}><i>CM</i>Voir la diapo {slide}</button> : null}
                     </div>
                   )}
                 </div>
@@ -196,8 +209,31 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
             )}
           </div>
         </main>
-        {zoom && <button type="button" className="fc-zoom" onClick={() => setZoom(null)} aria-label="Fermer l'image"><img src={zoom} alt="" /></button>}
+        {zoom && createPortal(<button type="button" className="fc-zoom" onClick={() => setZoom(null)} aria-label="Fermer l'image"><style>{CSS}</style><img src={zoom} alt="" /></button>, document.body)}
+        {big && pdfUrl && createPortal(
+          <div className="fc-zoom fc-bigslide" role="dialog" aria-label={`Diapo ${big} du cours`} onClick={() => setBig(null)}>
+            <style>{CSS}</style><style>{SR_CSS}</style>
+            <div className="in" onClick={(e) => e.stopPropagation()}>
+              <div className="hd"><span className="k">COURS · DIAPO {big}</span>
+                <a href={`${pdfUrl}#page=${big}`} target="_blank" rel="noreferrer">Ouvrir le PDF entier ↗</a>
+                <button type="button" onClick={() => setBig(null)} aria-label="Fermer">✕</button></div>
+              <PdfPage url={pdfUrl} page={big} width={1500} />
+            </div>
+          </div>, document.body,
+        )}
         <aside className="sr-side">
+          {pdfUrl && slide ? (
+            // rendue dès l'affichage de la question (cachée), montrée quand on retourne la carte
+            <section className={`sr-panel sr-box fc-slide ${open ? '' : 'wait'}`} aria-hidden={!open}>
+              <span className="k">DANS LE COURS · DIAPO {slide}</span>
+              <button type="button" className="sl" onClick={() => setBig(slide)} aria-label={`Agrandir la diapo ${slide}`} tabIndex={open ? 0 : -1}>
+                <PdfPage url={pdfUrl} page={slide} width={900} />
+                <span className="zm">Agrandir</span>
+              </button>
+              {cur.source && <span className="srcl">{cur.source}</span>}
+              <a className="op" href={`${pdfUrl}#page=${slide}`} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>Ouvrir le PDF à cette page ↗</a>
+            </section>
+          ) : null}
           <section className="sr-panel sr-box">
             <span className="k">DERNIÈRES CARTES</span>
             {!log.length ? <p className="sr-dim small">Tes réponses s&apos;afficheront ici.</p> : (
@@ -240,6 +276,22 @@ const CSS = `
 .fc-back .fh,.fc-trap .fh,.fc-extra .fh{font-weight:700;color:#85B7EB;margin:12px 0 2px;font-size:.95em}.fc-back>.fh:first-child{margin-top:0}
 .fc-back b,.fc-back strong{color:#FFFFFF}
 .fc-trap ul,.fc-extra ul,.fc-trap ol,.fc-extra ol{margin:4px 0;padding-left:22px}
+.sr-arena.fc-wide{grid-template-columns:minmax(0,1fr) minmax(300px,430px)}
+.fc-slide{gap:10px!important;animation:srenter .35s both}
+.fc-slide.wait{display:none}
+.fc-slide .sl{all:unset;position:relative;cursor:zoom-in;display:block}
+.fc-slide .sl:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+.fc-slide .pp{min-height:150px;box-shadow:0 0 0 1px rgba(133,183,235,.5),0 0 28px rgba(55,138,221,.35)}
+.fc-slide .zm{position:absolute;left:8px;bottom:8px;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:4px 8px;background:rgba(11,37,64,.85);color:#FFFFFF;opacity:0;transition:opacity .2s}
+.fc-slide .sl:hover .zm,.fc-slide .sl:focus-visible .zm{opacity:1}
+.fc-slide .srcl{font:500 11.5px 'JetBrains Mono',monospace;color:#7F9DBD;line-height:1.5}
+.fc-slide .op{font:600 12.5px Inter,sans-serif;color:#85B7EB;text-decoration:none}.fc-slide .op:hover{color:#FFFFFF;text-decoration:underline}
+.fc-bigslide{cursor:default}
+.fc-bigslide .in{width:min(1200px,100%,calc((100vh - 110px) * 16 / 9));max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;cursor:default}
+.fc-bigslide .hd{display:flex;align-items:center;gap:14px}.fc-bigslide .hd .k{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#85B7EB}
+.fc-bigslide .hd a{margin-left:auto;font:600 13px Inter,sans-serif;color:#85B7EB}
+.fc-bigslide .hd button{all:unset;cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid #24486E;color:#CFE3F7}
+.fc-bigslide .hd button:hover{border-color:#85B7EB;color:#FFFFFF}
 .fc-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
 .fc-foot .srcl{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.03em;color:#7F9DBD}
 .fc-zoom{all:unset;position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(3,12,24,.88);cursor:zoom-out;padding:24px;box-sizing:border-box;animation:srenter .25s both}

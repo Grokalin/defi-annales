@@ -329,7 +329,7 @@ export async function readFcApkg(file: File): Promise<AnkiFcResult> {
     if (fields.some((f) => /image-occlusion:/i.test(f))) { skipped.io++; continue; }
     if (noteToQuestion(names, fields, tags, deck, '')) { skipped.qcm++; continue; }
 
-    const idx = (rx: RegExp) => names.findIndex((x) => rx.test((x || '').trim()));
+    const idx = (rx: RegExp) => names.findIndex((x) => rx.test((x || '').normalize('NFC').trim()));
     const iTheme = idx(/^(th[eè]me|chapitre|partie|section)/i), iSlide = idx(/^(diapo|slide|page)/i);
     // champs du type « Internat · Restitution » : ImageRecto, Schema, Piege, Source (et Annale)
     const iImgQ = idx(/^(image ?recto|image ?(de la )?question|illustration ?recto|img ?recto)$/i);
@@ -341,10 +341,13 @@ export async function readFcApkg(file: File): Promise<AnkiFcResult> {
     const ann = iAnn >= 0 ? htmlText(fields[iAnn]) : '';
     const srcTxt = iSrc >= 0 ? htmlText(fields[iSrc]) : '';
     const source = [ann && `Annale ${ann}`, srcTxt].filter(Boolean).join(' · ') || null;
+    // « … · diapo 12 » dans la source : sert de numéro de diapo s'il n'y a pas de champ dédié
+    const srcSlide = srcTxt.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
     const special = [iTheme, iSlide, iImgQ, iImgA, iTrap, iSrc, iAnn].filter((i) => i >= 0);
     const theme = iTheme >= 0 ? htmlText(fields[iTheme]) || null : null;
     const slideN = iSlide >= 0 ? parseInt(htmlText(fields[iSlide]), 10) : NaN;
-    const slide = Number.isFinite(slideN) && slideN > 0 ? slideN : null;
+    let slide = Number.isFinite(slideN) && slideN > 0 ? slideN : null;
+    if (!slide && srcSlide) slide = Number(srcSlide[1]);
     const extraOf = (used: number[]) => {
       const parts = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !used.includes(i) && !special.includes(i) && filled(f));
       if (!parts.length) return null;

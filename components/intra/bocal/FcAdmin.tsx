@@ -112,17 +112,13 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
   };
 
   /* ---------- import Anki ---------- */
-  const importDeck = async (r: AnkiFcResult, list: AnkiFc[], live: boolean) => {
+  const importDeck = async (r: AnkiFcResult, list: AnkiFc[], live: boolean, refresh: boolean) => {
     const tag = itemId.slice(0, 8);
-    const refs = list.map((c) => `${c.ref}:${tag}`);
-    const known = new Set<string>();
-    for (let i = 0; i < refs.length; i += 200) {
-      const { data } = await supabase.from('fc_notes').select('external_ref').in('external_ref', refs.slice(i, i + 200));
-      (data ?? []).forEach((d) => known.add(d.external_ref as string));
-    }
-    const todo = list.filter((_, k) => !known.has(refs[k]));
+    const byRef = new Map((notes ?? []).filter((n) => n.external_ref).map((n) => [n.external_ref as string, n]));
+    const fresh = list.filter((c) => !byRef.has(`${c.ref}:${tag}`));
+    const again = refresh ? list.filter((c) => byRef.has(`${c.ref}:${tag}`)) : [];
     // images : envoyées une seule fois, même si plusieurs cartes les utilisent
-    const names = Array.from(new Set(todo.flatMap((c) => c.media))).filter((n) => r.media[n]);
+    const names = Array.from(new Set([...fresh, ...again].flatMap((c) => c.media))).filter((n) => r.media[n]);
     const map: Record<string, string> = {};
     let fail = 0;
     for (const [k, name] of names.entries()) {
@@ -131,22 +127,38 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
       if (up.error) { fail++; onError(up.error); } else map[name] = up.path;
     }
     const fix = (h: string) => cleanHtml(h, (el) => map[el.getAttribute('src') ?? ''] ?? null);
-    let pos = Math.max(-1, ...(notes ?? []).map((n) => n.position)) + 1;
-    const rows = todo.map((c) => ({
-      item_id: itemId, front: fix(c.front), back: fix(c.back), extra: c.extra ? fix(c.extra) || null : null,
+    const fields = (c: AnkiFc) => ({
+      front: fix(c.front), back: fix(c.back), extra: c.extra ? fix(c.extra) || null : null,
       theme: c.theme, slide: c.slide, trap: c.trap ? fix(c.trap) || null : null, source: c.source,
-      front_imgs: c.frontImgs.map((x) => map[x]).filter(Boolean), back_imgs: c.backImgs.map((x) => map[x]).filter(Boolean), status: live ? 'validee' : 'brouillon', external_ref: `${c.ref}:${tag}`, position: pos++,
-    }));
-    let n = 0;
+      front_imgs: c.frontImgs.map((x) => map[x]).filter(Boolean), back_imgs: c.backImgs.map((x) => map[x]).filter(Boolean),
+    });
+    let pos = Math.max(-1, ...(notes ?? []).map((n) => n.position)) + 1;
+    const rows = fresh.map((c) => ({ item_id: itemId, ...fields(c), status: live ? 'validee' : 'brouillon', external_ref: `${c.ref}:${tag}`, position: pos++ }));
+    let n = 0, upd = 0;
     for (let i = 0; i < rows.length; i += 200) {
       setBusy(`Import : cartes ${i + 1} à ${Math.min(i + 200, rows.length)} sur ${rows.length}…`);
       const { error } = await supabase.from('fc_notes').insert(rows.slice(i, i + 200));
       if (error) { onError(error.message); fail += Math.min(200, rows.length - i); } else n += Math.min(200, rows.length - i);
     }
+    // cartes déjà là : texte, images, piège, source remis à jour (statut et progression des étudiants gardés)
+    const oldPaths: string[] = [];
+    for (const [k, c] of again.entries()) {
+      setBusy(`Mise à jour : carte ${k + 1} sur ${again.length}…`);
+      const prev = byRef.get(`${c.ref}:${tag}`)!;
+      oldPaths.push(...pathsOf(prev));
+      const { error } = await supabase.from('fc_notes').update({ ...fields(c), updated_at: new Date().toISOString() }).eq('id', prev.id);
+      if (error) { onError(error.message); fail++; } else upd++;
+    }
     setBusy('');
     await load();
-    setGroup(live ? 'live' : 'review'); setSel(null);
-    return { n, skip: list.length - todo.length, fail };
+    if (oldPaths.length) {
+      const { data } = await supabase.from('fc_notes').select(COLS).eq('item_id', itemId);
+      const still = new Set(((data ?? []) as FcNote[]).flatMap(pathsOf));
+      const gone = Array.from(new Set(oldPaths)).filter((p) => !still.has(p));
+      if (gone.length) removeFiles(supabase, gone);
+    }
+    setGroup(live || (!n && upd) ? 'live' : 'review'); setSel(null);
+    return { n, upd, skip: list.length - fresh.length - again.length, fail };
   };
 
   if (!notes) return <p className="bc-dim">Chargement des flashcards…</p>;
@@ -175,7 +187,7 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
       </div>
 
       {file ? (
-        <section className="n-card fca-panel"><ImportPanel file={file} title={title} onCancel={() => setFile(null)} onImport={importDeck} busy={busy} /></section>
+        <section className="n-card fca-panel"><ImportPanel file={file} title={title} known={new Set((notes ?? []).map((n) => n.external_ref ?? ''))} tag={itemId.slice(0, 8)} onCancel={() => setFile(null)} onImport={importDeck} busy={busy} /></section>
       ) : !notes.length ? (
         <section className="n-card fca-empty">
           <span className="k">FLASHCARDS</span>
@@ -368,15 +380,16 @@ function DeleteBtn({ onYes }: { onYes: () => void }) {
   );
 }
 
-function ImportPanel({ file, title, onCancel, onImport, busy }: {
-  file: File; title: string; onCancel: () => void; busy: string;
-  onImport: (r: AnkiFcResult, l: AnkiFc[], live: boolean) => Promise<{ n: number; skip: number; fail: number }>;
+function ImportPanel({ file, title, known, tag, onCancel, onImport, busy }: {
+  file: File; title: string; known: Set<string>; tag: string; onCancel: () => void; busy: string;
+  onImport: (r: AnkiFcResult, l: AnkiFc[], live: boolean, refresh: boolean) => Promise<{ n: number; upd: number; skip: number; fail: number }>;
 }) {
   const [r, setR] = useState<AnkiFcResult | null>(null);
   const [err, setErr] = useState('');
   const [on, setOn] = useState<Record<string, boolean>>({});
   const [live, setLive] = useState(false);
-  const [done, setDone] = useState<{ n: number; skip: number; fail: number } | null>(null);
+  const [refresh, setRefresh] = useState(true);
+  const [done, setDone] = useState<{ n: number; upd: number; skip: number; fail: number } | null>(null);
   useEffect(() => {
     readFcApkg(file).then((x) => {
       setR(x);
@@ -396,6 +409,8 @@ function ImportPanel({ file, title, onCancel, onImport, busy }: {
   );
   const list = r.cards.filter((c) => on[c.deck]);
   const nImg = new Set(list.flatMap((c) => c.media)).size;
+  const nKnown = list.filter((c) => known.has(`${c.ref}:${tag}`)).length;
+  const nNew = list.length - nKnown;
   return (
     <div className="fca-imp">
       <div className="hd"><span className="k">IMPORT · {file.name.toUpperCase()}</span>
@@ -412,13 +427,14 @@ function ImportPanel({ file, title, onCancel, onImport, busy }: {
           <div><em>Verso</em><p>{plain(list[0].back).slice(0, 220)}</p></div>
         </div>
       )}
-      <label className="fca-live"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Mettre en ligne tout de suite <span className="bc-dim small">(sinon, elles arrivent dans « À relire »)</span></label>
-      <p className="bc-dim small">Un texte à trous donne une carte par trou (c1, c2…). Une carte déjà importée dans ce projet n&apos;est pas dupliquée.</p>
+      {nNew > 0 && <label className="fca-live"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Mettre en ligne tout de suite <span className="bc-dim small">(sinon, les nouvelles cartes arrivent dans « À relire »)</span></label>}
+      {nKnown > 0 && <label className="fca-live"><input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} /> Mettre à jour les {nKnown} carte{nKnown > 1 ? 's' : ''} déjà importée{nKnown > 1 ? 's' : ''} <span className="bc-dim small">(texte, images, piège, source, diapo · leur statut et la progression des étudiants sont gardés)</span></label>}
+      <p className="bc-dim small">Un texte à trous donne une carte par trou (c1, c2…). Une carte déjà importée dans ce projet n&apos;est jamais dupliquée.</p>
       {done ? (
-        <div className="bc-filters"><span className="ok">{done.n} carte{done.n > 1 ? 's' : ''} importée{done.n > 1 ? 's' : ''}{done.skip ? ` · ${done.skip} déjà là` : ''}{done.fail ? ` · ${done.fail} en échec` : ''}</span><button type="button" className="bc-mini" onClick={onCancel}>Fermer</button></div>
+        <div className="bc-filters"><span className="ok">{done.n} carte{done.n > 1 ? 's' : ''} importée{done.n > 1 ? 's' : ''}{done.upd ? ` · ${done.upd} mise${done.upd > 1 ? 's' : ''} à jour` : ''}{done.skip ? ` · ${done.skip} déjà là` : ''}{done.fail ? ` · ${done.fail} en échec` : ''}</span><button type="button" className="bc-mini" onClick={onCancel}>Fermer</button></div>
       ) : (
         <div className="bc-filters">
-          <button type="button" className="bc-btn" disabled={!list.length || !!busy} onClick={async () => setDone(await onImport(r, list, live))}>{busy || `Importer ${list.length} carte${list.length > 1 ? 's' : ''}${nImg ? ` · ${nImg} image${nImg > 1 ? 's' : ''}` : ''}`}</button>
+          <button type="button" className="bc-btn" disabled={!(nNew || (nKnown && refresh)) || !!busy} onClick={async () => setDone(await onImport(r, list, live, refresh))}>{busy || [nNew && `Importer ${nNew} carte${nNew > 1 ? 's' : ''}`, nKnown && refresh && `mettre à jour ${nKnown}`].filter(Boolean).join(' · ').replace(/^m/, 'M') || 'Rien de nouveau'}{!busy && nImg ? ` · ${nImg} image${nImg > 1 ? 's' : ''}` : ''}</button>
           <button type="button" className="bc-mini" onClick={onCancel} disabled={!!busy}>Annuler</button>
         </div>
       )}
