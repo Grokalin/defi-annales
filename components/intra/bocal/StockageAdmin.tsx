@@ -116,7 +116,7 @@ export default function StockageAdmin() {
         <p className="bc-dim">Les fichiers de l’Holodex (PDF, vidéos, audio, images des cartes à trous) sont stockés sur Cloudflare R2 : jusqu’à 2 Go par fichier, lecture gratuite. Les étudiants reçoivent des liens temporaires, seulement s’ils sont connectés.</p>
       </div>
 
-      <div className="stA-st">
+      <div className={`stA-st ${files !== null && onSb.length === 0 ? 'one' : ''}`}>
         <div className={`stA-box ${r2 ? 'ok' : r2 === false ? 'ko' : ''}`}>
           <span className="k">CLOUDFLARE R2</span>
           <b>{r2 === null ? '…' : r2 ? 'Branché' : 'Pas encore branché'}</b>
@@ -124,12 +124,12 @@ export default function StockageAdmin() {
           {r2 && <button type="button" className="bc-mini" disabled={busy || running} onClick={runTest}>Tester l’envoi et la lecture</button>}
           {test && <p className={test.ok ? 'stA-ok' : 'bc-warn'}>{test.ok ? '✓ ' : ''}{test.text}</p>}
         </div>
-        <div className="stA-box">
+        {(files === null || onSb.length > 0) && <div className="stA-box">
           <span className="k">ANCIEN STOCKAGE SUPABASE</span>
           <b>{files === null ? '…' : `${onSb.length} fichiers à transférer`}</b>
           <em>{files === null ? '' : onSb.length ? `${fmt(sum(onSb))} (taille des images non comptée)` : 'Tout est sur R2.'}</em>
           {r2 && onSb.length > 0 && <button type="button" className="bc-btn" disabled={busy || running} onClick={transfer}>Transférer vers R2</button>}
-        </div>
+        </div>}
       </div>
 
       {run && (
@@ -161,7 +161,7 @@ const CSS = `
 .stA{display:flex;flex-direction:column;gap:16px}
 .stA-h{display:flex;flex-direction:column;gap:6px}
 .stA-k,.stA-box .k{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#FAC775}
-.stA-st{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stA-st{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stA-st.one{grid-template-columns:1fr}
 @media (max-width:800px){.stA-st{grid-template-columns:1fr}}
 .stA-box{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;background:#10304F;box-shadow:inset 0 0 0 1px #24486E}
 .stA-box.ok{box-shadow:inset 0 0 0 1px #1D9E75}.stA-box.ko{box-shadow:inset 0 0 0 1px #BA7517}
