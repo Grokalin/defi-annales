@@ -56,5 +56,5 @@ const ZOOM_CSS = `
 @media (min-width:1100px) and (max-height:900px){.n-zoom{--z:.9}}
 @media (min-width:1280px) and (min-height:901px){.n-zoom{--z:1.06}}
 @media (min-width:1600px) and (min-height:1060px){.n-zoom{--z:1.2}}
-@media (max-height:900px) and (min-width:900px){.n-grid{gap:16px!important}.n-shell>main{gap:16px!important;padding-top:18px!important}.n-grid .n-card{max-height:310px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#24486E transparent}}
+@media (max-height:900px) and (min-width:900px){.n-grid{gap:16px!important}.n-shell>main{gap:16px!important;padding-top:18px!important}}
 `;

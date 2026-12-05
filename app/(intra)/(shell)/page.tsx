@@ -21,7 +21,8 @@ export default async function Home() {
   }
   // cartes dans l'ordre choisi par le bocal
   return (
-    <div className="n-grid">
+    <div className="n-grid n-home">
+      <style>{HOME_CSS}</style>
       {keys.map((k) => {
         if (k === 'activite') return <ActivityCard key={k} />;
         if (k === 'logtime') return <LogtimeCard key={k} />;
@@ -31,3 +32,14 @@ export default async function Home() {
     </div>
   );
 }
+
+/* Cartes carrées, même vides ; ce qui dépasse défile dans la carte. 4 par rangée sur un portable 13 pouces :
+   on voit d'un coup le bandeau, la 1re rangée et le haut de la 2e. */
+const HOME_CSS = `
+.n-scope .n-grid.n-home{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:start}
+@media (max-width:1250px){.n-scope .n-grid.n-home{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:920px){.n-scope .n-grid.n-home{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.n-scope .n-grid.n-home{grid-template-columns:1fr}}
+.n-grid.n-home .n-card{aspect-ratio:1/1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#24486E transparent}
+@media (max-width:560px){.n-grid.n-home .n-card{aspect-ratio:auto}}
+`;
