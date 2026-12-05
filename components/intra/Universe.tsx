@@ -381,7 +381,7 @@ export default function Universe({ data }: { data: UniverseData }) {
             <span className="mat">{cur.center ? 'Projet de départ' : curMat?.name ?? ''}</span>
             <NodeBody n={cur} st={stOf(cur.id)} p={progress[cur.id]} count={data.counts[cur.id] ?? 0} locked={isLocked(cur)}
               blockers={[...needsOf(cur), ...(gateOn && cur.k === 1 && !cur.center && !needsOf(cur).length ? [U.center!.id] : [])].filter((p) => U.byId[p] && stOf(p) !== 'ref').map((p) => U.byId[p])}
-              core={cur.k === 1 && realFront > 1} start={cur.center} />
+              core={cur.k === 1 && realFront > 1} start={cur.center} here={peerInfo.peers.filter((x) => x.item === cur.id && x.ring <= front)} />
           </div></aside>
         )}
 
@@ -652,18 +652,32 @@ const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo
 });
 
 /* ---------- contenus des panneaux ---------- */
-function NodeBody({ n, st, p, count, locked, blockers, core, start }: { n: UNode; st: St; p?: ItemProgress; count: number; locked: boolean; blockers: UNode[]; core: boolean; start: boolean }) {
+function NodeBody({ n, st, p, count, locked, blockers, core, start, here }: { n: UNode; st: St; p?: ItemProgress; count: number; locked: boolean; blockers: UNode[]; core: boolean; start: boolean; here: UniInfo['peers'] }) {
   const pct = p?.pct ?? 0;
+  const [all, setAll] = useState(false);
+  const hx = (x: UniInfo['peers'][number]) => (
+    <a key={x.pseudo} href={`/profil/${encodeURIComponent(x.pseudo)}`} className="hx" title={`${x.pseudo} · niveau ${levelOf(x.xp ?? 0).level}`}
+      style={{ ['--pc' as string]: PEER_COLORS[hash(x.pseudo + '#') % PEER_COLORS.length] }}>{x.pseudo.slice(0, 2).toUpperCase()}</a>
+  );
   return (
     <>
       <div className="nrow">
         <span className="ring" style={{ ['--p' as string]: pct }}><b>{pct}<small>%</small></b></span>
         <div className="meta">
           <span className={`chip ${st}`}>{ST_LABEL[st]}</span>
-          {count > 0 && <span>{count} inscrit{count > 1 ? 's' : ''}</span>}
           {n.teacher && <span className="dim">{n.teacher}</span>}
           <span className="hint">{st === 'none' ? '' : p?.pale ? 'Il pâlit : reviens le réviser' : st === 'app' ? `Éclat à ${p?.bright ?? 60} %` : st === 'cor' ? `Nova à ${p?.master ?? 85} %` : 'Validé'}</span>
         </div>
+      </div>
+      <div className="who">
+        <span className="wl"><b>{count}</b> inscrit{count > 1 ? 's' : ''}</span>
+        <span className="wl now">{here.length > 0 && <i className="live" aria-hidden="true" />}<b>{here.length}</b> en ce moment</span>
+        {here.length > 0 && (
+          <span className="hxs">
+            {(all ? here : here.slice(0, 5)).map(hx)}
+            {!all && here.length > 5 && <button type="button" className="hx more" onClick={() => setAll(true)} aria-label={`Voir les ${here.length} étudiants`}>+{here.length - 5}</button>}
+          </span>
+        )}
       </div>
       {start && <p className="msg core">Le projet de départ : toutes les branches de l’odontologie partent d’ici. Allume-le en Nova pour les ouvrir.</p>}
       {core && !start && <p className="msg core">Un astre du noyau : la base de ta pratique. Garde-le en Nova en le révisant de temps en temps.</p>}
@@ -1038,6 +1052,14 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-card .kv b{font-size:17px}.uv-card .kv span{font-size:11px;color:#9DBDDC}
 .uv-card .chips{display:flex;flex-wrap:wrap;gap:6px}
 .uv-card .chips span{font:600 11.5px Inter,sans-serif;padding:4px 9px;border-radius:999px;background:#10304F;color:#CFE3F7}
+.uv-card .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 0;border-top:1px solid rgba(36,72,110,.7);border-bottom:1px solid rgba(36,72,110,.7)}
+.uv-card .wl{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#9DBDDC}.uv-card .wl b{font:700 13px 'JetBrains Mono',monospace;color:#FFFFFF}
+.uv-card .wl .live{width:7px;height:7px;border-radius:50%;background:#3FCF8E;box-shadow:0 0 8px #3FCF8E}
+.uv-card .hxs{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-left:-4px}
+.uv-card .hx{position:relative;isolation:isolate;width:30px;height:26px;display:flex;align-items:center;justify-content:center;font:800 9.5px Inter,sans-serif;color:#0B2540!important;text-decoration:none;background:#E6F1FB;border:none;padding:0;cursor:pointer;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);transition:transform .2s}
+.uv-card .hx::before{content:"";position:absolute;inset:1.5px;z-index:-1;background:var(--pc,#85B7EB);clip-path:inherit}
+.uv-card .hx:hover{transform:scale(1.15)}
+.uv-card .hx.more{--pc:#17375A;color:#CFE3F7!important;font:700 10px 'JetBrains Mono',monospace;background:#24486E}
 .uv-card .peers2{display:flex;align-items:center}
 .uv-card .peers2 i{width:26px;height:26px;border-radius:50%;margin-right:-6px;display:flex;align-items:center;justify-content:center;font:700 9.5px Inter,sans-serif;font-style:normal;color:#0B2540;box-shadow:0 0 0 2px #0B2540}
 .uv-card .peers2 span{margin-left:14px;font-size:12px;color:#9DBDDC}
