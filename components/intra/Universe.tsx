@@ -122,12 +122,9 @@ export default function Universe({ data }: { data: UniverseData }) {
     if (placed.current || size.W < 50) return;
     placed.current = true;
     if (lift) { frameRing(Math.min(nR, lift), false); return; }
-    // à l'arrivée : les astres à taille lisible (×0,7), centrés sur les projets de son anneau
-    const mine = U.nodes.filter((n) => n.k === Math.min(nR, realFront));
-    const cx = mine.length ? mine.reduce((a, n) => a + n.x, 0) / mine.length : 0;
-    const cy = mine.length ? mine.reduce((a, n) => a + n.y, 0) / mine.length : 0;
-    centerOn(cx, cy, 0.7, false);
-  }, [size, frameRing, centerOn, realFront, lift, nR, U]);
+    // à l'arrivée : centré sur le cœur de l'univers, les astres à taille lisible (×0,7)
+    centerOn(0, 0, 0.7, false);
+  }, [size, frameRing, centerOn, lift, nR]);
 
   /* ---------- calque GPU seulement pendant un mouvement (sinon fonds flous ou en morceaux) ---------- */
   const [moving, setMoving] = useState(false);
