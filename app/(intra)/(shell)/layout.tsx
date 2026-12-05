@@ -5,12 +5,27 @@ import { getFeatures } from '@/lib/features';
 import Rail from '@/components/intra/Rail';
 import WarpStage from '@/components/intra/WarpStage';
 import { fillUser, getIntraUser } from '@/lib/intra';
+import { createClient } from '@/lib/supabase/server';
+import type { CountdownItem } from '@/components/intra/Countdown';
+
+/** Emplacements du compte à rebours dans le bandeau : à droite de la barre de niveau, et en bas. */
+const withCountdownSlots = (html: string) => html.replace(/<\/div>\n<\/div>\n<\/section>$/, '</div>\n<div class="n-cdside"></div>\n</div>\n<div class="n-cdbar"></div>\n</section>');
+
+/** Échéances programmées par le bocal (partiels…), encore à venir ou du jour. */
+async function getCountdowns(): Promise<CountdownItem[]> {
+  try {
+    const supabase = await createClient();
+    const since = new Date(Date.now() - 36 * 3_600_000).toISOString();
+    const { data, error } = await supabase.from('countdowns').select('id,title,at,show_days').gte('at', since).order('at');
+    return error ? [] : ((data as CountdownItem[]) ?? []);
+  } catch { return []; }
+}
 
 export const dynamic = 'force-dynamic';
 
 /** Cadre commun (barre du haut, menu, bandeau du profil) : il reste en place, seul le contenu change. */
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
-  const [user, features] = await Promise.all([getIntraUser(), getFeatures()]);
+  const [user, features, countdowns] = await Promise.all([getIntraUser(), getFeatures(), getCountdowns()]);
   return (
     <>
       <style>{SHELL_CSS}</style>
@@ -21,7 +36,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           <div className="n-shell">
             <Rail items={RAIL.filter((r) => r.label !== 'Ma banque')} isAdmin={user.isAdmin} />
             <main style={{ flex: '999 1 560px', minWidth: 0, maxWidth: 1360, margin: '0 auto', padding: 24, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <BannerBox html={fillUser(BANNER, user)} />
+              <BannerBox html={withCountdownSlots(fillUser(BANNER, user))} countdowns={countdowns} />
               <WarpStage>{children}</WarpStage>
               <LogtimeBeacon enabled={features.logtime} />
             </main>

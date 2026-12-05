@@ -5,8 +5,9 @@ import { FEATURES } from '@/lib/features-meta';
 import { fmt } from './LogtimeCard';
 import HGList from './bocal/HGList';
 import ProjetsList from './bocal/ProjetsList';
+import CountdownsAdmin from './bocal/CountdownsAdmin';
 
-type Tab = 'vue' | 'hg' | 'projets' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
+type Tab = 'vue' | 'hg' | 'projets' | 'rebours' | 'fonctions' | 'etudiants' | 'signalements' | 'questions' | 'acces';
 type Overview = { inscrits: number; actifs_24h: number; actifs_7j: number; nouveaux_7j: number; bocal: number; cours: number; signalements_ouverts: number; questions: Record<string, number> };
 type Student = { id: string; pseudo: string; email: string; created_at: string; last_sign_in_at: string | null; is_admin: boolean };
 type Report = { id: number; message: string; status: string; created_at: string; question_id: string; questions: { stem: string; source: string | null } | null };
@@ -16,6 +17,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'vue', label: "Vue d'ensemble" },
   { id: 'hg', label: 'Univers' },
   { id: 'projets', label: 'Projets' },
+  { id: 'rebours', label: 'Comptes à rebours' },
   { id: 'fonctions', label: 'Fonctionnalités' },
   { id: 'etudiants', label: 'Étudiants' },
   { id: 'signalements', label: 'Signalements' },
@@ -80,6 +82,7 @@ export default function Bocal({ initialTab }: { initialTab?: string }) {
       {tab === 'vue' && <Vue ov={ov} err={ovErr} go={setTab} />}
       {tab === 'hg' && <HGList />}
       {tab === 'projets' && <ProjetsList />}
+      {tab === 'rebours' && <CountdownsAdmin />}
       {tab === 'fonctions' && <Fonctions />}
       {tab === 'etudiants' && <Etudiants onChange={loadOverview} />}
       {tab === 'signalements' && <Signalements onChange={loadOverview} />}
