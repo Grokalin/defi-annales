@@ -573,10 +573,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
         const st = stOf(n.id), p = progress[n.id], locked = isLocked(n);
         const blocker = needsOf(n).map((x) => U.byId[x]).find((x) => x && stOf(x.id) !== 'ref');
         const tip = locked ? `Verrouillé · valide d’abord « ${blocker?.name ?? 'le projet précédent'} »` : st !== 'none' ? `${ST_LABEL[st]} · ${p?.pct ?? 0} %${p?.pale ? ' · il pâlit' : ''}` : 'Éteint';
-        const wmax = Math.max(...n.name.split(/\s+/).map((w) => w.length));
-        const long = wmax >= 12;
-        // le nom le plus grand possible : selon le mot le plus long (l'astre fait 78 px)
-        const fs = wmax <= 4 ? 20 : wmax <= 6 ? 18 : wmax <= 8 ? 16 : 14.5;   // au-delà, le mot se coupe (césure)
+        const long = false;   // même taille de nom dans tous les astres : un mot trop long se coupe (césure)
         const c = counts[n.id] ?? 0;
         const mat = U.branches.find((b) => b.key === n.branch);
         return (
@@ -589,7 +586,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
             onClick={(e) => { e.stopPropagation(); if (!locked) onPick(n); }}
             aria-disabled={locked || undefined} tabIndex={locked ? -1 : undefined} aria-label={`${n.title}, ${tip}${c ? `, ${c} inscrits` : ''}`}>
             {st === 'app' && !locked && <span className="pr" />}
-            <span className="orb"><span className={`nm ${long ? 'sm' : ''}`} lang="fr" style={n.center ? undefined : { fontSize: fs }}>{n.name}</span></span>
+            <span className="orb"><span className={`nm ${long ? 'sm' : ''}`} lang="fr">{n.name}</span></span>
             <span className="tip" style={{ ['--mc' as string]: mat?.color ?? n.color }}><span className="tc">
               <b>{n.title}</b>
               {mat && !n.center ? <span className="mat">{mat.name}</span> : <span className="mat">Projet de départ</span>}
@@ -814,7 +811,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd .tip{scale:calc(1 / var(--t,1))}
 .uv-nd.center{width:180px;height:180px;margin:-90px 0 0 -90px;z-index:2}
 .uv-nd.center .orb{width:160px;height:160px}
-.uv-nd.center .nm{width:130px;font-size:17px;-webkit-line-clamp:4}
+.uv-nd.center .nm{width:130px;-webkit-line-clamp:4}
 .uv-nd.center .pr{width:184px;height:184px;-webkit-mask:radial-gradient(circle,transparent 88px,#000 89px);mask:radial-gradient(circle,transparent 88px,#000 89px)}
 .far .uv-nd.center .nm{opacity:1}
 .uv-nd.center .tip{bottom:190px}
@@ -871,9 +868,8 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.app .orb{background:radial-gradient(circle at 35% 30%,#85B7EB,#378ADD 50%,#0C447C);box-shadow:0 0 14px rgba(55,138,221,.55)}
 .uv-nd.cor .orb{background:radial-gradient(circle at 35% 30%,#FFFFFF,#85B7EB 55%,#378ADD);box-shadow:0 0 22px rgba(133,183,235,.8)}
 .uv-nd.ref .orb{background:radial-gradient(circle at 35% 30%,#FFF3C4,#EF9F27 55%,#8A5A0B);box-shadow:0 0 24px rgba(239,159,39,.8)}
-.uv-nd .nm{width:76px;text-align:center;font:700 13px/1.12 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
-.uv-nd .nm.sm{font-size:11px}
-.uv-nd.center .nm.sm{font-size:15px}
+.uv-nd .nm{width:76px;text-align:center;font:700 15px/1.12 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
+.uv-nd .nm{font-size:calc(17px / var(--t,1))}
 .uv-nd.none .nm{color:#E6F1FB}.uv-nd.cor .nm{color:#0B2540;font-weight:700}.uv-nd.ref .nm{color:#3A2405;font-weight:700}
 .uv-nd.acc .orb::before{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#85B7EB),0 0 16px color-mix(in srgb,var(--c,#85B7EB) 70%,transparent);opacity:.85;pointer-events:none;transition:opacity .3s}
 .uv-nd.acc.hot .orb::before{opacity:1;box-shadow:0 0 0 2.5px var(--c,#85B7EB),0 0 26px var(--c,#85B7EB)}
