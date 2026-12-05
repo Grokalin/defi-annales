@@ -7,6 +7,7 @@ import { DOC_CATS, docCat, fileSize, type DocCategory } from '@/lib/ue';
 import { STAR_CSS } from './stars';
 import PdfThumb from './PdfThumb';
 import { fileUrl } from '@/lib/upload';
+import { CG_CSS, Duo, Obj, Step, STEP_TITLE, STEP_XP, Team, Trophies, Veille, type Camp, type StepKey } from './Campagne';
 
 type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
 type Ranking = { top: Rank[]; me: Rank | null; count: number };
@@ -40,6 +41,12 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [steps, setSteps] = useState<Steps | null>(null);
   const [io, setIo] = useState<IoOverview | null>(null);
   const [fc, setFc] = useState<FcOverview | null>(null);
+  const [camp, setCamp] = useState<Camp | null>(null);
+  const [campOff, setCampOff] = useState(false);
+  const [veille, setVeille] = useState(false);
+  const [partyBusy, setPartyBusy] = useState(false);
+  const [partyNote, setPartyNote] = useState('');
+  const [gained, setGained] = useState<Camp['new_xp']>([]);
   const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id?: string; parent_title?: string | null; fog?: boolean; center?: boolean; ring_name?: string; front_name?: string } } | null>(null);
 
   const load = useCallback(async () => {
@@ -56,6 +63,33 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (!error) setSteps(data as Steps);
   }, [supabase, itemId]);
   useEffect(() => { if (p?.enrolled) loadSteps(); }, [p?.enrolled, loadSteps]);
+  // la campagne : étapes, session du jour, à plusieurs (se met à jour toutes les 30 s pour voir qui est là)
+  const loadCamp = useCallback(async () => {
+    const { data, error } = await supabase.rpc('proj_campaign', { p_item: itemId });
+    if (error) { setCampOff(true); return; }
+    const c = data as Camp;
+    if (c.new_xp?.length) setGained(c.new_xp);
+    setCamp(c); setCampOff(false);
+  }, [supabase, itemId]);
+  useEffect(() => {
+    if (!p || p.enrolled === false) return;
+    loadCamp();
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') loadCamp(); }, 30000);
+    return () => window.clearInterval(t);
+  }, [p, loadCamp]);
+  useEffect(() => { try { setVeille(localStorage.getItem(`veille:${itemId}`) === '1'); } catch { /* stockage indisponible */ } }, [itemId]);
+  const setVeilleSaved = (v: boolean) => { setVeille(v); try { localStorage.setItem(`veille:${itemId}`, v ? '1' : '0'); } catch { /* stockage indisponible */ } };
+  const createParty = async (mode: string | null, invite: string[]) => {
+    setPartyBusy(true);
+    const { data, error } = await supabase.rpc('party_create', { p_item: itemId, p_mode: mode, p_invite: invite.length ? invite : null });
+    setPartyBusy(false);
+    if (error) { setPartyNote(error.message); return; }
+    window.location.href = `/partie/${data}`;
+  };
+  const setDnd = async (on: boolean) => {
+    const { error } = await supabase.rpc('me_dnd', { p_on: on });
+    if (!error) setCamp((c) => (c && c.me ? { ...c, me: { ...c.me, dnd: on } } : c));
+  };
   useEffect(() => {
     if (!p) return;
     supabase.rpc('cours_ranking', { p_item: itemId, p_scope: scope }).then(({ data, error }) => { if (!error) setRanking(data as Ranking); });
@@ -63,7 +97,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
 
   const openRes = async (r: Page['resources'][number]) => {
     // étape 1 du parcours : on retient que la ressource a été ouverte
-    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
+    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) { loadSteps(); loadCamp(); } });
     if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
     if (!r.storage_path) return;
     const { url, error } = await fileUrl(supabase, r.storage_path);
@@ -78,7 +112,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   }, [supabase]);
   const download = async (r: Page['resources'][number]) => {
     if (!r.storage_path) return;
-    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
+    supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) { loadSteps(); loadCamp(); } });
     const ext = r.storage_path.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '';
     const { url, error } = await fileUrl(supabase, r.storage_path, { download: `${r.title}${ext}`, ttl: 600 });
     if (!url) { setErr(error ?? 'Fichier introuvable'); return; }
@@ -87,7 +121,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
 
   const openCm = async (page: number) => {
     if (!p?.cm) return;
-    supabase.rpc('project_view_resource', { p_resource: p.cm.id }).then(({ error }) => { if (!error) loadSteps(); });
+    supabase.rpc('project_view_resource', { p_resource: p.cm.id }).then(({ error }) => { if (!error) { loadSteps(); loadCamp(); } });
     const { url, error } = await fileUrl(supabase, p.cm.storage_path);
     if (!url) { setErr(error ?? 'Fichier introuvable'); return; }
     setReader({ title: p.cm.title, url: `${url}#page=${page}`, kind: 'pdf' });
@@ -177,48 +211,45 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   };
   const stepClass = (k: BlockKey) => (current?.key === k ? 'cp-cur' : '');
 
-  const blockView = (k: BlockKey) => {
-    if (k === 'annales') return (
-      <section key={k} id="etape-annales" className={`n-card cp-card cp-ann ${stepClass(k)}`}>
-        <div className="cp-ch">{stepHead(k, 'Annales')}{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
+  // contenu des annales (aussi dans l'étape « Annales » de la campagne)
+  const annInner = () => (
+    <>
         {!hasAnn ? <p className="cp-dim">Les annales de ce projet arrivent bientôt.</p> : (
-          <>
-            <div className="cp-modes">
-              <a href={go('mode=express')} className="cp-mode pri"><b>Session express</b><span>{p.settings.session_size} questions tirées des annales</span></a>
-              <a href={p.annales[0] ? go(`mode=annale&annale=${p.annales[0].id}`) : '#'} className="cp-mode"><b>Annale complète</b><span>Toute une année, dans l&apos;ordre du sujet</span></a>
-              <a href={p.errors ? go('mode=erreurs') : undefined} aria-disabled={!p.errors} className={`cp-mode ${p.errors ? '' : 'off'}`}><b>Mes erreurs{p.errors ? ` · ${p.errors}` : ''}</b><span>{p.errors ? 'Les annales que tu as ratées' : 'Aucune pour l’instant'}</span></a>
-            </div>
-            <ul className="cp-al">
-              {p.annales.filter((a) => a.total > 0).map((a) => {
-                const pct = a.total ? Math.round((a.seen / a.total) * 100) : 0;
-                const done = a.seen >= a.total;
-                return (
-                  <li key={a.id} className={done ? 'done' : ''}>
-                    <span className="yr"><b>{a.year}</b><span>{a.label} · {a.total} questions</span></span>
-                    <span className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Avancement ${a.year}`}><span style={{ width: `${pct}%` }} /></span>
-                    <span className="cnt">{a.seen}/{a.total}</span>
-                    <span className={`best ${a.best != null && done ? 'gold' : ''}`}>{a.best != null ? `${done ? '★ ' : ''}${a.best} %` : <i>Jamais jouée</i>}</span>
-                    <a href={go(`mode=annale&annale=${a.id}`)} className={`cp-btn sm ${a.seen && !done ? 'pri' : ''}`}>{done ? 'Rejouer' : a.seen ? 'Continuer' : 'Jouer'}</a>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-      </section>
-    );
-    if (k === 'qcm') {
-      const t = p.train;
-      const ioOn = !!io && io.total > 0;
-      const fcOn = !!fc && fc.total > 0;
-      const fresh = t ? Math.min(10, t.unseen) : 0;
-      const today = t ? t.due + fresh : 0;
-      const tot = t ? t.unseen + t.learning + t.acquired : p.counts.qcm;
-      const nextDue = t?.next_due ? new Date(`${t.next_due}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
-      return (
-        <section key={k} id="etape-qcm" className={`n-card cp-card cp-train ${stepClass(k)}`}>
-          <div className="cp-ch">{stepHead(k, 'Entraînement')}</div>
-          {!hasQcm ? (ioOn || fcOn ? null : <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p>) : !t ? (
+        <>
+          <div className="cp-modes">
+            <a href={go('mode=express')} className="cp-mode pri"><b>Session express</b><span>{p.settings.session_size} questions tirées des annales</span></a>
+            <a href={p.annales[0] ? go(`mode=annale&annale=${p.annales[0].id}`) : '#'} className="cp-mode"><b>Annale complète</b><span>Toute une année, dans l&apos;ordre du sujet</span></a>
+            <a href={p.errors ? go('mode=erreurs') : undefined} aria-disabled={!p.errors} className={`cp-mode ${p.errors ? '' : 'off'}`}><b>Mes erreurs{p.errors ? ` · ${p.errors}` : ''}</b><span>{p.errors ? 'Les annales que tu as ratées' : 'Aucune pour l’instant'}</span></a>
+          </div>
+          <ul className="cp-al">
+            {p.annales.filter((a) => a.total > 0).map((a) => {
+              const pct = a.total ? Math.round((a.seen / a.total) * 100) : 0;
+              const done = a.seen >= a.total;
+              return (
+                <li key={a.id} className={done ? 'done' : ''}>
+                  <span className="yr"><b>{a.year}</b><span>{a.label} · {a.total} questions</span></span>
+                  <span className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Avancement ${a.year}`}><span style={{ width: `${pct}%` }} /></span>
+                  <span className="cnt">{a.seen}/{a.total}</span>
+                  <span className={`best ${a.best != null && done ? 'gold' : ''}`}>{a.best != null ? `${done ? '★ ' : ''}${a.best} %` : <i>Jamais jouée</i>}</span>
+                  <a href={go(`mode=annale&annale=${a.id}`)} className={`cp-btn sm ${a.seen && !done ? 'pri' : ''}`}>{done ? 'Rejouer' : a.seen ? 'Continuer' : 'Jouer'}</a>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </>
+  );
+  // contenu de l'entraînement aux QCM (aussi dans l'étape « S'entraîner »)
+  const qcmInner = (empty: boolean) => {
+    const t = p.train;
+    const fresh = t ? Math.min(10, t.unseen) : 0;
+    const today = t ? t.due + fresh : 0;
+    const tot = t ? t.unseen + t.learning + t.acquired : p.counts.qcm;
+    const nextDue = t?.next_due ? new Date(`${t.next_due}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
+    return (
+      <>
+          {!hasQcm ? (!empty ? null : <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p>) : !t ? (
             <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>
           ) : (
             <>
@@ -260,6 +291,24 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               ) : null}
             </>
           )}
+      </>
+    );
+  };
+
+  const blockView = (k: BlockKey) => {
+    if (k === 'annales') return (
+      <section key={k} id="etape-annales" className={`n-card cp-card cp-ann ${stepClass(k)}`}>
+        <div className="cp-ch">{stepHead(k, 'Annales')}{hasAnn && <span className="cp-xp2">{p.settings.xp_annale} XP</span>}</div>
+        {annInner()}
+      </section>
+    );
+    if (k === 'qcm') {
+      const ioOn = !!io && io.total > 0;
+      const fcOn = !!fc && fc.total > 0;
+      return (
+        <section key={k} id="etape-qcm" className={`n-card cp-card cp-train ${stepClass(k)}`}>
+          <div className="cp-ch">{stepHead(k, 'Entraînement')}</div>
+          {qcmInner(!(ioOn || fcOn))}
           {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
           {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
           {(hasQcm || (p.annales ?? []).some((a) => a.total > 0)) && <PartyBlock itemId={itemId} />}
@@ -343,10 +392,111 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     return null;
   };
 
+  // ---------------- la campagne (page projet gamifiée) ----------------
+  const c = camp;
+  const campaignView = () => {
+    if (!c) return null;
+    const visible = c.steps.filter((x) => x.state !== 'skip');
+    const blocking = c.steps.find((x) => x.state === 'cur');
+    const nextTitle = (k: StepKey) => { const i = visible.findIndex((x) => x.key === k); const nx = visible[i + 1]; return nx ? STEP_TITLE[nx.key] : null; };
+    const reward = (k: StepKey) => (STEP_XP[k] && c.steps.find((x) => x.key === k)?.state === 'cur' ? (
+      <div className="cg-rew"><b>+{STEP_XP[k]} XP</b><span>{nextTitle(k) ? `et l’étape « ${nextTitle(k)} » s’ouvre` : 'à la fin de l’étape'}</span></div>
+    ) : null);
+    const cmRes = p.resources.find((r) => r.id === c.docs.cm) ?? null;
+    const fcOn = c.fc.total > 0, ioOn = c.io.total > 0;
+    const multi = (k: StepKey, title: string, sub: string, mode: string, label: string) => {
+      const st = c.steps.find((x) => x.key === k);
+      return (
+        <div className="cg-multi"><span className="t"><b>⚔ {title}</b><span>{sub}</span></span>
+          {st?.open ? <button type="button" className="cg-btn vi" disabled={partyBusy || !!c.hosting} onClick={() => createParty(mode, [])}>{label}</button>
+            : <span className="cg-btn sm" aria-disabled="true">Verrouillée</span>}
+        </div>
+      );
+    };
+    return (
+      <div className="cg-camp">
+        {visible.map((st, i) => {
+          const last = i === visible.length - 1;
+          const lockedBy = blocking ? STEP_TITLE[blocking.key] : undefined;
+          if (st.key === 'decouvrir') return (
+            <Step key={st.key} s={st} last={last} title="Découvrir" sub="le cours dans l’Holodex" lockedBy={lockedBy}
+              aside={st.state === 'done' && cmRes ? <button type="button" className="cg-btn sm" onClick={() => openRes(cmRes)}>Relire le cours</button> : undefined}
+              collapsed={<p className="cg-sum">« {c.docs.cm_title} » ouvert ✓ · {c.docs.seen} / {c.docs.total} document{c.docs.total > 1 ? 's' : ''} de l’Holodex ouvert{c.docs.seen > 1 ? 's' : ''}</p>}>
+              <p className="cg-dim">Ouvre le cours : c’est la base de tout le reste. Tout l’Holodex du projet est dans la colonne de droite.</p>
+              <div className="cg-obj"><Obj ok={c.docs.cm_seen} label={`Ouvrir « ${c.docs.cm_title ?? 'le cours'} »`} sub={`${c.docs.seen} / ${c.docs.total} document${c.docs.total > 1 ? 's' : ''} ouvert${c.docs.seen > 1 ? 's' : ''}`} /></div>
+              {reward('decouvrir')}
+              {cmRes && <div><button type="button" className="cg-go" onClick={() => openRes(cmRes)}>OUVRIR LE COURS</button></div>}
+            </Step>
+          );
+          if (st.key === 'apprendre') return (
+            <Step key={st.key} s={st} last={last} title="Apprendre les notions" sub={`${c.cards.total} carte${c.cards.total > 1 ? 's' : ''}`} lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">{c.cards.seen} carte{c.cards.seen > 1 ? 's' : ''} vue{c.cards.seen > 1 ? 's' : ''} · {c.cards.ok} retrouvée{c.cards.ok > 1 ? 's' : ''} à la dernière révision{c.party_fc ? ' · révisées à plusieurs ⚔' : ''}</p>}>
+              <div className="cg-obj">
+                <Obj ok={c.cards.seen >= c.cards.total} label={`Voir les ${c.cards.total} cartes au moins une fois`}
+                  sub={[fcOn && `${c.fc.total} flashcard${c.fc.total > 1 ? 's' : ''}`, ioOn && `${c.io.total} légende${c.io.total > 1 ? 's' : ''} d’images`].filter(Boolean).join(' · ')} have={c.cards.seen} need={c.cards.total} />
+                <Obj ok={c.cards.ok >= c.cards.need} label={`${c.cards.need} cartes retrouvées à la dernière révision`} sub="« Bon » sur une flashcard, « retrouvé » sur une image" have={c.cards.ok} need={c.cards.need} />
+                {fcOn && <Obj group ok={c.party_fc} label="Bonus : réviser ces cartes à plusieurs une fois" sub="Partie de flashcards : chacun répond de tête, puis on compare" xp={20} />}
+              </div>
+              {reward('apprendre')}
+              {st.open && (
+                <>
+                  {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
+                  {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
+                  {fcOn && multi('apprendre', 'Réviser les flashcards à plusieurs', 'Même carte en même temps, chacun répond de tête, puis Bon ou Encore', 'fc', 'Créer une partie de flashcards')}
+                </>
+              )}
+            </Step>
+          );
+          if (st.key === 'entrainer') return (
+            <Step key={st.key} s={st} last={last} title="S’entraîner" sub={`${c.qcm.total} QCM · 70 % de réussite`} lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">{c.qcm.seen} QCM faits · {c.qcm.ok} réussis sans faute{c.qcm.due ? ` · ${c.qcm.due} à revoir aujourd’hui` : ''}</p>}>
+              <div className="cg-obj">
+                <Obj ok={c.qcm.seen >= c.qcm.total} label={`Faire les ${c.qcm.total} QCM au moins une fois`} have={c.qcm.seen} need={c.qcm.total} />
+                <Obj ok={c.qcm.ok >= c.need_qcm} label={`${c.need_qcm} QCM réussis sans faute`} sub="Ta dernière réponse à chaque QCM compte" have={c.qcm.ok} need={c.need_qcm} />
+              </div>
+              {multi('entrainer', 'À faire à plusieurs', 'Une partie de QCM compte pour l’étape de chaque joueur', 'entrainement', 'Créer une partie de QCM')}
+              {reward('entrainer')}
+              {st.open && <div className="cg-inner">{qcmInner(true)}</div>}
+            </Step>
+          );
+          if (st.key === 'annales') return (
+            <Step key={st.key} s={st} last={last} title="Annales" sub="le meilleur moment pour jouer en groupe" lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">{c.ann.seen} question{c.ann.seen > 1 ? 's' : ''} d’annales jouée{c.ann.seen > 1 ? 's' : ''}{p.errors ? ` · ${p.errors} erreur${p.errors > 1 ? 's' : ''} à retravailler` : ''}</p>}>
+              <div className="cg-obj"><Obj ok={c.ann.seen >= c.ann.total} label={`Jouer les ${c.ann.total} questions des années passées`} have={c.ann.seen} need={c.ann.total} /></div>
+              {multi('annales', 'Les annales à plusieurs', 'Les questions qui divisent le groupe sont celles à retravailler', 'annale', 'Créer une partie d’annales')}
+              {reward('annales')}
+              {st.open && <div className="cg-inner">{annInner()}</div>}
+            </Step>
+          );
+          const m2 = c.mastery;
+          return (
+            <Step key={st.key} s={st} last={last} title="Nova" sub={`${m2.master} % de maîtrise`} lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">Ton astre brille en Nova ✦ · maîtrise {m2.pct} %</p>}>
+              <div className="cg-mast">
+                <div className="bar" role="progressbar" aria-valuenow={m2.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Maîtrise du projet"><span style={{ width: `${m2.pct}%` }} /><i style={{ left: `${m2.master}%` }} /></div>
+                <div className="lg"><span>Maîtrise {m2.pct} %</span><span>Nova à {m2.master} %</span></div>
+              </div>
+              <p className="cg-dim">Ta maîtrise mélange QCM et annales (les annales comptent double), selon ce que tu retiens d’une révision à l’autre. Plus tard : un pair valide ton projet en face à face.</p>
+              {st.open && (
+                <div className="cp-modes two">
+                  <a href={go('mode=revoir')} className={`cp-mode ${p.due ? '' : 'off'}`} aria-disabled={!p.due}><b>À revoir{p.due ? ` · ${p.due}` : ''}</b><span>{p.due ? 'Ce que tu risques d’oublier' : 'Rien aujourd’hui'}</span></a>
+                  <a href={go('mode=express')} className="cp-mode"><b>Session express</b><span>{p.settings.session_size} questions d’annales, sans filet</span></a>
+                </div>
+              )}
+            </Step>
+          );
+        })}
+      </div>
+    );
+  };
+  const hours = (sec: number) => { const h = Math.floor(sec / 3600), mn = Math.round((sec % 3600) / 60); return h ? `${h} h${mn ? ` ${String(mn).padStart(2, '0')}` : ''}` : `${mn} min`; };
+  const nextStar = c ? (c.mastery.state === 'gold' ? null : c.mastery.state === 'bri' ? { label: 'Nova', at: c.mastery.master } : { label: 'Éclat', at: c.mastery.bright }) : null;
+
   return (
     <div className="cp">
       <style>{STAR_CSS}</style>
       <style>{CSS}</style>
+      <style>{CG_CSS}</style>
       <section className="n-card cp-hero">
         <div className="cp-star">
           <span className={`star s-${m.state} ${m.pale ? 'pale' : ''} ${m.state !== 'none' ? 'pulse' : ''} cp-hstar`} style={{ width: 76, height: 76 }} role={enrolled ? 'img' : undefined} aria-label={enrolled ? `${m.pct} % maîtrisé` : undefined}>
@@ -357,16 +507,54 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         <div className="cp-ttl">
           <nav className="cp-crumb" aria-label="Fil d'Ariane"><a href={`/holygraph?ue=${p.item.ue_id}`}>{p.item.ue_code} · {p.item.ue_title}</a><span>›</span><b style={{ color: p.item.color }}>{p.item.subject}</b></nav>
           <h1>{p.item.title}</h1>
-          <p className="meta">Projet{p.enrolled_count ? ` · ${p.enrolled_count} inscrit${p.enrolled_count > 1 ? 's' : ''}` : ''}{enrolled ? ' · tu y es inscrit' : ''}</p>
+          <p className="meta">{c && enrolled
+            ? [c.enrolled_at && `Inscrit depuis le ${new Date(c.enrolled_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`,
+               p.seconds_here > 60 && `${hours(p.seconds_here)} passées sur le projet`,
+               c.live_count > 0 && `${c.live_count} étudiant${c.live_count > 1 ? 's' : ''} dessus en ce moment`].filter(Boolean).join(' · ')
+            : <>Projet{p.enrolled_count ? ` · ${p.enrolled_count} inscrit${p.enrolled_count > 1 ? 's' : ''}` : ''}{enrolled ? ' · tu y es inscrit' : ''}</>}</p>
         </div>
         <div className="cp-cta">{!enrolled
           ? <Launch onClick={enroll} busy={joining} label={joining ? 'Inscription…' : 'S’inscrire au projet'} />
-          : primary ? <Launch href={primary.href} onClick={primary.onClick} label={primary.label} /> : <span className="cp-dim">Les épreuves de ce projet arrivent bientôt.</span>}</div>
+          : c ? (
+            <div className="cg-chips">
+              <div className="row"><span className={m.state !== 'none' ? 'on' : ''}>LUEUR</span><span className={m.state === 'bri' || m.state === 'gold' ? 'on' : ''}>ÉCLAT</span><span className={m.state === 'gold' ? 'on g' : ''}>NOVA</span></div>
+              <p>Maîtrise {m.pct} %{nextStar ? <> · <b>{nextStar.label} à {nextStar.at} %</b>{nextStar.at > m.pct ? ` · encore ${nextStar.at - m.pct} points` : ''}</> : ' · Nova ✦'}</p>
+            </div>
+          )
+          : campOff && primary ? <Launch href={primary.href} onClick={primary.onClick} label={primary.label} />
+          : campOff ? <span className="cp-dim">Les épreuves de ce projet arrivent bientôt.</span> : null}</div>
       </section>
       {!enrolled && <ProjectPulse itemId={itemId} />}
       {enrolled && p.settings.welcome && <div className="cp-welcome"><span aria-hidden="true">💬</span><p>{p.settings.welcome}</p><em>le bocal</em></div>}
 
-      {enrolled && <div className="cp-grid">
+      {enrolled && c && gained.length > 0 && (
+        <div className="cg-toast" role="status">
+          <b>+{gained.reduce((a, g) => a + g.xp, 0)} XP</b>
+          <span>{gained.map((g) => `Étape « ${g.title} » terminée`).join(' · ')}{c.steps.find((x) => x.state === 'cur') ? ` · « ${STEP_TITLE[c.steps.find((x) => x.state === 'cur')!.key]} » s’ouvre` : ''}</span>
+          <span className="cg-sp" /><button type="button" className="cg-link" onClick={() => setGained([])} aria-label="Fermer">✕</button>
+        </div>
+      )}
+      {enrolled && c && (
+        <>
+          <Duo c={c} itemId={itemId} sessionSize={p.settings.session_size} veille={veille} busy={partyBusy}
+            onOpenCm={() => { const r = p.resources.find((x) => x.id === c.docs.cm); if (r) openRes(r); }}
+            onParty={createParty} onDnd={setDnd} />
+          {partyNote && <p className="cp-warn">{partyNote}</p>}
+          <div className="cg-grid">
+            {campaignView()}
+            <aside className="cg-col">
+              {docsOn && blockView('ressources')}
+              <Veille on={veille} onChange={setVeilleSaved} />
+              <Team team={c.team} />
+              <Trophies t={c.trophies} />
+              {side.map((b) => blockView(b.key))}
+            </aside>
+          </div>
+        </>
+      )}
+      {enrolled && !c && !campOff && <section className="n-card" style={{ padding: 24 }}><p style={{ margin: 0, color: '#9DBDDC' }}>Ouverture de ta campagne…</p></section>}
+
+      {enrolled && campOff && <div className="cp-grid">
         <div className="cp-col">{mainCol.map((b) => blockView(b.key))}</div>
         <aside className="cp-col">
           {docsOn && blockView('ressources')}
@@ -521,7 +709,7 @@ const CSS = `
 .cp-grid aside .cp-doc{grid-template-columns:64px minmax(0,1fr);gap:12px}
 .cp-grid aside .cp-doc .cp-btn{display:none}
 .cp-grid aside .thumb{height:46px}
-.cp-sh{gap:12px}.cp-grid aside .cp-sh h2{font-size:18px}
+.cp-sh{gap:12px}.cp-grid aside .cp-sh h2,.cg-col .cp-sh h2{font-size:18px}
 
 .cp-sh{display:flex;align-items:center;gap:14px}
 .cp-sh h2{font-size:21px;letter-spacing:-.01em;margin:0}

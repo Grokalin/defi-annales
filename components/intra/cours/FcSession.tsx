@@ -6,6 +6,7 @@ import { SR_CSS } from './CoursSession';
 import { fileUrl, fileUrls } from '@/lib/upload';
 import PdfPage, { loadPdf } from './PdfPage';
 import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
+import SuiteLink from './SuiteLink';
 
 type Card = {
   id: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null; box: number; fresh: boolean;
@@ -16,7 +17,7 @@ type Step = Card & { retry: number };
 type Log = { label: string; ok: boolean; interval: number | null };
 
 const IVL = [1, 1, 3, 7, 14, 30];
-const LABEL: Record<string, string> = { jour: 'Révision du jour', tout: 'Toutes les cartes', partiel: 'Veille de partiel' };
+const LABEL: Record<string, string> = { jour: 'Révision du jour', revoir: 'À revoir', tout: 'Toutes les cartes', partiel: 'Veille de partiel' };
 /** Numéro de diapo : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
 const slideOf = (c: Card) => {
   if (c.slide) return c.slide;
@@ -114,7 +115,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
       <div className="sr"><style>{SR_CSS}</style><style>{CSS}</style>
         <section className="sr-panel sr-msg">
           <p className="sr-warn">{/verrouillé/i.test(err) ? err.replace(/^.*?(Projet verrouillé)/, '$1') + '.' : /brume/i.test(err) ? err.replace(/^.*?(Projet dans la brume)/, '$1') + '.' : /inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune carte/i.test(err) ? 'Rien à revoir dans ce mode pour le moment ✓' : /PGRST|schema cache|could not find/i.test(err) ? 'Les flashcards arrivent : le bocal doit encore lancer la migration 0037_flashcards.sql.' : `Oups : ${err}`}</p>
-          <a className="sr-go" href={back}>← RETOUR AU PROJET</a>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a className="sr-ghost" href={back}>← RETOUR AU PROJET</a></div>
         </section>
       </div>
     );
@@ -156,7 +157,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
               <ul>{missed.map((c) => <li key={c.id}><b>{plain(c.front)}</b><span>{plain(c.back)}</span></li>)}</ul>
             </div>
           )}
-          <div className="sr-endacts"><a href={`/cours/${itemId}/flash?mode=${mode}`} className="sr-go">ENCORE UNE SÉANCE</a><a href={back} className="sr-ghost">RETOUR AU PROJET</a></div>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a href={`/cours/${itemId}/flash?mode=${mode}`} className="sr-go">ENCORE UNE SÉANCE</a><a href={back} className="sr-ghost">RETOUR AU PROJET</a></div>
         </section>
       </div>
     );

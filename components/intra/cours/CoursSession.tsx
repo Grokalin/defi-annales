@@ -5,6 +5,7 @@ import { STAR_LABEL, levelOf, type Mastery, type Opt } from '@/lib/cours';
 import { CARD_CSS, CARD_FONTS, styleOf } from './cardStyles';
 import PdfPage from './PdfPage';
 import { fileUrl } from '@/lib/upload';
+import SuiteLink from './SuiteLink';
 
 type Q = { id: string; kind: 'annale' | 'entrainement'; theme: string | null; stem: string; options: Opt[]; single: boolean; source: string };
 type Start = {
@@ -143,7 +144,7 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
       <div className="sr"><style>{CSS}</style>
         <section className="sr-panel sr-msg">
           <p className="sr-warn">{/verrouillé/i.test(err) ? err.replace(/^.*?(Projet verrouillé)/, '$1') + '.' : /brume/i.test(err) ? err.replace(/^.*?(Projet dans la brume)/, '$1') + '.' : /inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune question/i.test(err) ? 'Rien à réviser dans ce mode pour le moment.' : /PGRST|schema cache|could not find|mode inconnu|check constraint/i.test(err) ? 'La salle d’étude arrive : le bocal doit encore lancer la migration 0018_entrainement.sql.' : `Oups : ${err}`}</p>
-          <a className="sr-go" href={`/cours/${itemId}`}>← RETOUR AU PROJET</a>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a className="sr-ghost" href={`/cours/${itemId}`}>← RETOUR AU PROJET</a></div>
         </section>
       </div>
     );
@@ -292,7 +293,7 @@ function Bilan({ f, again, itemId }: { f: Finish; again: string; itemId: string 
           <h1>{after > before ? `${f.item.title} s’éclaire` : f.item.title}</h1>
           <p>{after > before ? <>de <b>{before} %</b> à <b>{after} %</b></> : <>maîtrise à <b>{after} %</b></>} · {STAR_LABEL[f.mastery.state]}{nextAt != null && after < nextAt ? <> · encore {nextAt - after} % avant {f.mastery.state === 'bri' ? 'la Nova' : 'l’Éclat'}</> : null}</p>
           <div className="sr-stats"><div><b>{f.answered}</b><span>QCM</span></div><div><b>{f.correct}</b><span>SANS FAUTE</span></div><div><b>+{f.xp}</b><span>XP</span></div></div>
-          <div className="sr-endacts"><a href={again} className="sr-go">ENCORE UNE SÉANCE</a><a href={`/cours/${itemId}`} className="sr-ghost">RETOUR AU PROJET</a></div>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a href={again} className="sr-go">ENCORE UNE SÉANCE</a><a href={`/cours/${itemId}`} className="sr-ghost">RETOUR AU PROJET</a></div>
         </section>
         <div className="sr-eside">
           <section className="sr-panel sr-box">

@@ -10,16 +10,24 @@ declare global { interface Window { __logtimeActive?: boolean } }
 
 /** Le projet affiché (page du projet, ses QCM, ses annales, ses images), ou null. */
 const itemOf = (path: string) => /^\/cours\/([0-9a-f-]{36})/i.exec(path)?.[1] ?? null;
+/** Ce que l'étudiant y fait : la page du projet, des flashcards, des images, des QCM, une partie. */
+const whatOf = (path: string) => /^\/partie\//.test(path) ? 'partie'
+  : /^\/cours\/[0-9a-f-]{36}\/flash/i.test(path) ? 'flash'
+  : /^\/cours\/[0-9a-f-]{36}\/io/i.test(path) ? 'io'
+  : /^\/cours\/[0-9a-f-]{36}\/session/i.test(path) ? 'qcm'
+  : /^\/cours\/[0-9a-f-]{36}/i.test(path) ? 'projet' : null;
 
 /** Envoie le signal d'activité du logtime tant que l'onglet est visible et l'étudiant actif. */
 export default function LogtimeBeacon({ enabled }: { enabled: boolean }) {
   const path = usePathname();
   const item = useRef<string | null>(itemOf(path));
+  const what = useRef<string | null>(whatOf(path));
   // présence : où se trouve l'étudiant (le holy graph le fait orbiter autour du projet sur lequel il travaille)
   useEffect(() => {
     item.current = itemOf(path);
+    what.current = whatOf(path);
     if (!enabled) return;
-    createClient().rpc('presence_ping', { p_item: item.current }).then(() => {}, () => {});
+    createClient().rpc('presence_ping', { p_item: item.current, p_what: what.current }).then(() => {}, () => {});
   }, [path, enabled]);
 
   useEffect(() => {
@@ -34,7 +42,7 @@ export default function LogtimeBeacon({ enabled }: { enabled: boolean }) {
       if (!window.__logtimeActive || Date.now() - lastBeat < 45_000) return;
       lastBeat = Date.now();
       const { error } = await supabase.rpc('log_heartbeat');
-      supabase.rpc('presence_ping', { p_item: item.current }).then(() => {}, () => {});
+      supabase.rpc('presence_ping', { p_item: item.current, p_what: what.current }).then(() => {}, () => {});
       if (!error) window.dispatchEvent(new Event('logtime:beat'));
     };
     const onInput = () => {

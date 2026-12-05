@@ -4,7 +4,7 @@ import { getIntraUser } from '@/lib/intra';
 
 export const dynamic = 'force-dynamic';
 
-const MODES = ['jour', 'tout', 'partiel'];
+const MODES = ['jour', 'revoir', 'tout', 'partiel'];
 
 export default async function IoRoute({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mode?: string }> }) {
   await getIntraUser();

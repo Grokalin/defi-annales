@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { IoShape } from '@/lib/anki';
 import { SR_CSS } from './CoursSession';
 import { fileUrl, fileUrls } from '@/lib/upload';
+import SuiteLink from './SuiteLink';
 
 type Mask = { id: string; ord: number; label: string | null; shapes: IoShape[] };
 type Img = { id: string; title: string; path: string; width: number | null; height: number | null; mode: 'all' | 'one'; theme: string | null; slide: number | null; note: string | null; masks: Mask[] };
@@ -13,7 +14,7 @@ type Step = Card & { retry: number };
 type Log = { label: string; ok: boolean; interval: number | null };
 
 const IVL = [1, 1, 3, 7, 14, 30];
-const LABEL: Record<string, string> = { jour: 'Révision du jour', tout: 'Toutes les images', partiel: 'Veille de partiel' };
+const LABEL: Record<string, string> = { jour: 'Révision du jour', revoir: 'À revoir', tout: 'Toutes les images', partiel: 'Veille de partiel' };
 const days = (d: number | null) => (d == null ? 'hors planning' : d <= 0 ? 'dans la séance' : d === 1 ? 'demain' : `dans ${d} j`);
 
 /** Une forme de masque posée sur l'image (coordonnées en fractions). */
@@ -100,7 +101,7 @@ export default function IoSession({ itemId, mode }: { itemId: string; mode: stri
       <div className="sr"><style>{SR_CSS}</style><style>{CSS}</style>
         <section className="sr-panel sr-msg">
           <p className="sr-warn">{/verrouillé/i.test(err) ? err.replace(/^.*?(Projet verrouillé)/, '$1') + '.' : /brume/i.test(err) ? err.replace(/^.*?(Projet dans la brume)/, '$1') + '.' : /inscris-toi/i.test(err) ? 'Inscris-toi au projet pour jouer : c’est un clic, sur la page du projet.' : /aucune carte/i.test(err) ? 'Rien à revoir dans ce mode pour le moment ✓' : /PGRST|schema cache|could not find/i.test(err) ? 'Les images arrivent : le bocal doit encore lancer la migration 0022_image_occlusion.sql.' : `Oups : ${err}`}</p>
-          <a className="sr-go" href={back}>← RETOUR AU PROJET</a>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a className="sr-ghost" href={back}>← RETOUR AU PROJET</a></div>
         </section>
       </div>
     );
@@ -146,7 +147,7 @@ export default function IoSession({ itemId, mode }: { itemId: string; mode: stri
               </figure>
             ))}
           </div>
-          <div className="sr-endacts"><a href={`/cours/${itemId}/io?mode=${mode}`} className="sr-go">ENCORE UNE SÉANCE</a><a href={back} className="sr-ghost">RETOUR AU PROJET</a></div>
+          <div className="sr-endacts"><SuiteLink itemId={itemId} className="sr-go" /><a href={`/cours/${itemId}/io?mode=${mode}`} className="sr-go">ENCORE UNE SÉANCE</a><a href={back} className="sr-ghost">RETOUR AU PROJET</a></div>
         </section>
       </div>
     );

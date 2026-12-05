@@ -2,25 +2,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { levelOf } from '@/lib/cours';
-import { fileUrl } from '@/lib/upload';
+import { fileUrl, fileUrls } from '@/lib/upload';
 import PdfPage from '../cours/PdfPage';
+import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
 
 type Member = { id: string; pseudo: string; name: string | null; xp: number; host: boolean; ready: boolean; answered: boolean };
 type Opt = { letter: string; text: string };
 type State = {
   gone?: boolean; phase?: string; code?: string; item?: { id: string; title: string };
-  room: { id: string; code: string; phase: 'lobby' | 'question' | 'repart' | 'correct' | 'end'; idx: number; total: number; mode: 'annale' | 'entrainement';
-    qcount: number; reveal: 'auto' | 'host'; pending: string | null; in_ms: number | null; rev: number; available: number; item: { id: string; title: string } };
+  room: { id: string; code: string; phase: 'lobby' | 'question' | 'repart' | 'correct' | 'end'; idx: number; total: number; mode: Mode;
+    qcount: number; reveal: 'auto' | 'host'; pending: string | null; in_ms: number | null; rev: number; available: number; item: { id: string; title: string };
+    counts?: Record<Mode, number> };
   me: { id: string; host: boolean; session: string | null };
   members: Member[]; invited: string[];
-  question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string } | null;
+  question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string; front_imgs?: string[] } | null;
   mine: string[];
   answers: { id: string; pseudo: string; selected: string[]; errors: number | null }[] | null;
-  correction: { correct: string[]; correction: string | null; trap: string | null; slide: number | null } | null;
+  correction: { correct: string[]; correction: string | null; trap: string | null; slide: number | null;
+    back?: string; back_imgs?: string[]; extra?: string | null; source?: string | null } | null;
   pdf: string | null;
   summary: { idx: number; stem: string; answered: number; ok: number }[] | null;
 };
-type Friend = { pseudo: string; name: string | null; xp: number; where: string | null; invited: boolean };
+type Friend = { pseudo: string; name: string | null; xp: number; where: string | null; invited: boolean; dnd?: boolean };
+type Mode = 'annale' | 'entrainement' | 'fc';
+const MODE_LABEL: Record<Mode, string> = { fc: 'Flashcards', entrainement: 'QCM d’entraînement', annale: 'Annales' };
+/** Numéro de diapo d'une flashcard : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
+const slideOfFc = (c: { slide: number | null; source?: string | null; extra?: string | null }) => {
+  if (c.slide) return c.slide;
+  const m = `${c.source ?? ''} ${plain(c.extra ?? '')}`.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
+  return m ? Number(m[1]) : null;
+};
 
 const COLORS = ['', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
 const ini = (m: { name: string | null; pseudo: string }) =>
@@ -41,6 +52,7 @@ export default function PartyRoom({ code }: { code: string }) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [big, setBig] = useState(false);
+  const [urls, setUrls] = useState<Record<string, string>>({});
   const applied = useRef(new Set<string>());
   const lastKey = useRef('');
   const roomId = s?.room?.id;
@@ -112,6 +124,14 @@ export default function PartyRoom({ code }: { code: string }) {
     if (!s?.pdf || pdfUrl) return;
     fileUrl(supabase, s.pdf).then(({ url }) => setPdfUrl(url));
   }, [s?.pdf, pdfUrl, supabase]);
+  // flashcards : les images (r2:…) de la carte en cours
+  useEffect(() => {
+    if (s?.room?.mode !== 'fc') return;
+    const q = s.question, c = s.correction;
+    const paths = [...r2Paths(q?.stem, c?.back, c?.extra, c?.trap), ...(q?.front_imgs ?? []), ...(c?.back_imgs ?? [])].filter((x) => !urls[x]);
+    if (!paths.length) return;
+    fileUrls(supabase, [...new Set(paths)]).then((u) => setUrls((o) => ({ ...o, ...u })));
+  }, [s?.room?.mode, s?.question, s?.correction, supabase, urls]);
   // amis en ligne (salon)
   useEffect(() => {
     if (!roomId || r?.phase === 'end' || !s?.me?.host) return;
@@ -166,11 +186,19 @@ export default function PartyRoom({ code }: { code: string }) {
   const nAns = s.members.filter((m) => m.answered).length;
   const nReady = s.members.filter((m) => m.ready).length;
   const back = `/cours/${r.item.id}`;
+  const fc = r.mode === 'fc';
+  const html = (h: string | null | undefined, lines = false) => ({ __html: withUrls(lines ? fmtLines(cleanHtml(h ?? '')) : cleanHtml(h ?? ''), urls) });
+  const imgs = (l: string[] | undefined) => (l?.length ? <div className="pt-imgs">{l.map((p) => (urls[p] ? <img key={p} src={urls[p]} alt="" /> : null))}</div> : null);
+  const again = async () => {
+    const pseudos = s.members.filter((m) => m.id !== s.me.id).map((m) => m.pseudo);
+    const { data, error } = await supabase.rpc('party_create', { p_item: r.item.id, p_mode: r.mode, p_invite: pseudos });
+    if (error) setNote(error.message); else window.location.href = `/partie/${data}`;
+  };
   const top = (
     <div className="pt-top">
       <button type="button" className="pt-quit" onClick={async () => { await supabase.rpc('party_leave', { p_room: r.id }); window.location.href = back; }} aria-label="Quitter la partie">✕</button>
       <div className="pt-tt"><span className="pt-lab">PARTIE DE RÉVISION · {r.item.title.toUpperCase()}</span>
-        <h1>{r.mode === 'annale' ? 'Annales' : 'QCM d’entraînement'} · {r.total} question{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · question ${r.idx + 1}` : ''}</h1></div>
+        <h1>{MODE_LABEL[r.mode] ?? 'Révision'} · {r.total} {fc ? 'carte' : 'question'}{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · ${fc ? 'carte' : 'question'} ${r.idx + 1}` : ''}</h1></div>
       <span className="pt-sp" />
       <span className="pt-live" title="Mis à jour en direct chez tout le monde"><i />EN DIRECT</span>
     </div>
@@ -204,16 +232,16 @@ export default function PartyRoom({ code }: { code: string }) {
             <div className="pt-pn">
               <span className="pt-lab">{host ? 'RÉGLAGES · TU ES LE MENEUR' : 'RÉGLAGES DU MENEUR'}</span>
               <div className="pt-set">
-                <div><span className="pt-k">QUESTIONS</span><div className="pt-seg">
-                  {(['annale', 'entrainement'] as const).map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{m === 'annale' ? 'Annales' : 'Entraînement'}</button>)}
-                </div><small>{r.available} en ligne dans ce projet. Celles que le groupe a le moins vues passent en premier.</small></div>
+                <div><span className="pt-k">RÉVISER</span><div className="pt-seg">
+                  {(['fc', 'entrainement', 'annale'] as const).filter((m) => !r.counts || r.counts[m] > 0 || r.mode === m).map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{m === 'annale' ? 'Annales' : m === 'fc' ? 'Flashcards' : 'QCM'}</button>)}
+                </div><small>{r.available} {fc ? 'carte' : 'question'}{r.available > 1 ? 's' : ''} en ligne dans ce projet. {fc ? 'Celles' : 'Celles'} que le groupe a le moins vues passent en premier.</small></div>
                 <div><span className="pt-k">NOMBRE</span><div className="pt-seg">
                   {[5, 10, 20].map((k) => <button key={k} type="button" className={r.qcount === k ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: k, p_reveal: null })}>{k}</button>)}
-                </div><small>Compte 3 à 5 minutes par question avec le débrief.</small></div>
+                </div><small>{fc ? 'Compte 1 à 2 minutes par carte avec le débrief.' : 'Compte 3 à 5 minutes par question avec le débrief.'}</small></div>
                 <div><span className="pt-k">RÉVÉLATION</span><div className="pt-seg">
                   <button type="button" className={r.reveal === 'auto' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'auto' })}>Auto · 3 s</button>
                   <button type="button" className={r.reveal === 'host' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'host' })}>Le meneur</button>
-                </div><small>{r.reveal === 'auto' ? 'Quand tout le monde a répondu : la répartition après 3 s, puis la correction 3 s plus tard.' : 'Le meneur affiche la répartition, puis la correction, quand le groupe est prêt.'}</small></div>
+                </div><small>{fc ? (r.reveal === 'auto' ? 'Quand chacun a sa réponse en tête, la carte se retourne après 3 s.' : 'Le meneur retourne la carte quand le groupe est prêt.') : r.reveal === 'auto' ? 'Quand tout le monde a répondu : la répartition après 3 s, puis la correction 3 s plus tard.' : 'Le meneur affiche la répartition, puis la correction, quand le groupe est prêt.'}</small></div>
               </div>
             </div>
             <div className="pt-launch">
@@ -235,9 +263,9 @@ export default function PartyRoom({ code }: { code: string }) {
             <span className="pt-lab">INVITER DES ÉTUDIANTS EN LIGNE · {friends.length}</span>
             {!friends.length && <p className="pt-dim small">Personne d’autre en ligne pour l’instant.</p>}
             <ul>{friends.map((f) => (
-              <li key={f.pseudo}><span className="hx" style={{ ['--s' as string]: '38px' }}>{ini(f)}</span>
-                <div className="who"><b>{f.pseudo}</b><span>{f.where ? <><i>●</i> sur {f.where}</> : <><i>●</i> en ligne</>}</span></div>
-                <button type="button" className={`pt-btn ${f.invited ? 'sent' : 'on'}`} disabled={f.invited} onClick={() => invite(f.pseudo)}>{f.invited ? 'Invité' : 'Inviter'}</button></li>
+              <li key={f.pseudo} className={f.dnd ? 'dnd' : ''}><span className="hx" style={{ ['--s' as string]: '38px' }}>{ini(f)}</span>
+                <div className="who"><b>{f.pseudo}</b><span>{f.dnd ? 'Ne pas déranger' : f.where ? <><i>●</i> sur {f.where}</> : <><i>●</i> en ligne</>}</span></div>
+                {!f.dnd && <button type="button" className={`pt-btn ${f.invited ? 'sent' : 'on'}`} disabled={f.invited} onClick={() => invite(f.pseudo)}>{f.invited ? 'Invité' : 'Inviter'}</button>}</li>
             ))}</ul>
             <form className="pt-inv" onSubmit={(e) => { e.preventDefault(); invite(who); }}>
               <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="Inviter par pseudo" aria-label="Pseudo à inviter" />
@@ -259,14 +287,14 @@ export default function PartyRoom({ code }: { code: string }) {
         {top}
         <section className="pt-pn pt-end">
           <span className="pt-lab">PARTIE TERMINÉE</span>
-          <h2>{sum.length} question{sum.length > 1 ? 's' : ''} révisée{sum.length > 1 ? 's' : ''} ensemble</h2>
-          <p className="pt-dim">Chacun garde ses réponses dans sa révision espacée : les questions ratées reviendront dans ta révision du jour.</p>
+          <h2>{sum.length} {fc ? 'carte' : 'question'}{sum.length > 1 ? 's' : ''} révisée{sum.length > 1 ? 's' : ''} ensemble</h2>
+          <p className="pt-dim">{fc ? 'Chacun garde ses « Bon » et « Encore » dans sa révision espacée : les cartes « Encore » reviendront dans ta révision du jour.' : 'Chacun garde ses réponses dans sa révision espacée : les questions ratées reviendront dans ta révision du jour.'}</p>
           {split.length > 0 && (
-            <div className="pt-split"><span className="pt-lab a">LES QUESTIONS QUI ONT DIVISÉ</span>
-              <ul>{split.map((x) => <li key={x.idx}><b>Q{x.idx + 1}</b><span>{x.stem}</span><em>{x.ok}/{x.answered} juste</em></li>)}</ul></div>
+            <div className="pt-split"><span className="pt-lab a">{fc ? 'LES CARTES QUI ONT DIVISÉ' : 'LES QUESTIONS QUI ONT DIVISÉ'}</span>
+              <ul>{split.map((x) => <li key={x.idx}><b>{fc ? 'C' : 'Q'}{x.idx + 1}</b><span>{fc ? plain(x.stem) : x.stem}</span><em>{x.ok}/{x.answered} {fc ? 'bon' : 'juste'}</em></li>)}</ul></div>
           )}
           <div className="pt-row">
-            <button type="button" className="pt-go" onClick={async () => { const { data, error } = await supabase.rpc('party_create', { p_item: r.item.id }); if (error) setNote(error.message); else window.location.href = `/partie/${data}`; }}>NOUVELLE PARTIE</button>
+            <button type="button" className="pt-go" onClick={again}>REJOUER AVEC LE MÊME GROUPE</button>
             <a className="pt-ghost" href={back}>RETOUR AU PROJET</a>
           </div>
           {note && <p className="pt-warn">{note}</p>}
@@ -278,6 +306,106 @@ export default function PartyRoom({ code }: { code: string }) {
   /* ---------------- question / répartition / correction ---------------- */
   const q = s.question;
   if (!q) return null;
+
+  /* ---------------- flashcards : réponse de tête → carte retournée → chacun dit Bon / Encore ---------------- */
+  if (fc) {
+    const mine = s.mine ?? [];
+    const grade = mine[0] === 'ok' || mine[0] === 'ko' ? mine[0] : null;
+    const ans = s.answers ?? [];
+    const gradeOf = (id: string) => { const g = ans.find((a) => a.id === id)?.selected?.[0]; return g === 'ok' || g === 'ko' ? g : null; };
+    const fcorr = s.correction;
+    const slide = fcorr ? slideOfFc({ slide: fcorr.slide, source: fcorr.source, extra: fcorr.extra }) : null;
+    const ko = s.members.filter((m) => gradeOf(m.id) === 'ko').map((m) => m.pseudo);
+    return (
+      <Shell>
+        {top}
+        <div className="pt-pn pt-party">
+          {s.members.map((m) => {
+            const g = gradeOf(m.id);
+            const st = r.phase === 'question' ? (m.answered ? 'lock' : 'think') : g === 'ok' ? 'lock' : g === 'ko' ? 'ko' : 'think';
+            const lab = r.phase === 'question' ? (m.answered ? '✓ EN TÊTE' : 'RÉFLÉCHIT…') : g === 'ok' ? '✓ BON' : g === 'ko' ? '↺ ENCORE' : 'COMPARE…';
+            return <div key={m.id} className={`p ${st}`}>{hex(m, 44)}<div className="t"><b>{m.pseudo}{m.host ? ' ♛' : ''}</b><span>{lab}</span></div></div>;
+          })}
+          <span className="pt-sp" />
+          {host && <InviteMenu friends={friends} onInvite={invite} />}
+          <div className="cnt"><b>{r.phase === 'correct' ? `${nReady} / ${n}` : `${nAns} / ${n}`}</b><span>{r.phase === 'correct' ? 'ont noté' : 'ont leur réponse'}</span></div>
+        </div>
+        <div className="pt-arena">
+          <main className="pt-main">
+            <section className="pt-sheet">
+              <div className="pt-meta"><span className="chip b">CARTE {r.idx + 1} / {r.total}</span><span className="chip">FLASHCARD</span>{q.theme && <span className="chip">{q.theme.toUpperCase()}</span>}</div>
+              <span className="pt-fk">QUESTION</span>
+              <div className="pt-front" dangerouslySetInnerHTML={html(q.stem)} />
+              {imgs(q.front_imgs)}
+              {r.phase === 'correct' && fcorr ? (
+                <div className="pt-back">
+                  <span className="pt-fk ok">RÉPONSE</span>
+                  <div className="pt-backtx" dangerouslySetInnerHTML={html(fcorr.back, true)} />
+                  {imgs(fcorr.back_imgs)}
+                  {fcorr.trap && <div className="pt-trap"><span>⚠ PIÈGE</span><div dangerouslySetInnerHTML={html(fcorr.trap, true)} /></div>}
+                  {fcorr.extra && <div className="pt-expl" dangerouslySetInnerHTML={html(fcorr.extra, true)} />}
+                  {fcorr.source && <span className="pt-src">{fcorr.source}</span>}
+                </div>
+              ) : <div className="pt-hidden">La réponse s’affichera ici, en même temps pour tout le monde.</div>}
+            </section>
+            {r.phase === 'question' ? (
+              <div className="pt-lockbar">
+                {mine.length ? <><span className="pt-locked">✓ TU AS TA RÉPONSE EN TÊTE</span>
+                  <button type="button" className="pt-link" disabled={busy} onClick={() => act('party_answer', { p_room: r.id, p_selected: [] })}>Je réfléchis encore</button></>
+                  : <button type="button" className="pt-go" disabled={busy} onClick={() => act('party_answer', { p_room: r.id, p_selected: ['x'] })}>J’AI MA RÉPONSE EN TÊTE ›</button>}
+                <span className="pt-note">Réponds de tête, sans rien écrire. La carte se retourne quand tout le monde est prêt.</span>
+              </div>
+            ) : (
+              <div className="pt-fb">
+                <button type="button" className={`g again ${grade === 'ko' ? 'on' : ''}`} disabled={busy} onClick={() => act('party_grade', { p_room: r.id, p_ok: false })}><b>ENCORE ✕</b><span>je ne l’avais pas</span></button>
+                <button type="button" className={`g easy ${grade === 'ok' ? 'on' : ''}`} disabled={busy} onClick={() => act('party_grade', { p_room: r.id, p_ok: true })}><b>BON ✓</b><span>je l’avais</span></button>
+              </div>
+            )}
+          </main>
+          <aside className="pt-side">
+            {r.phase === 'question' && (
+              <>
+                <section className="pt-pn"><span className="pt-lab">{nAns >= n ? 'TOUT LE MONDE EST PRÊT' : `EN ATTENTE DE ${s.members.filter((m) => !m.answered).map((m) => m.pseudo.toUpperCase()).join(', ')}`}</span>
+                  <div className="dial" style={{ ['--p' as string]: `${(nAns / Math.max(1, n)) * 100}%` }}><b>{nAns}/{n}</b><span>ont leur réponse</span></div>
+                  {r.pending === 'repart' && secs != null ? <div className="pt-count"><b>{secs}</b><span>La carte<br />se retourne dans…</span></div>
+                    : <span className="pt-note">{r.reveal === 'auto' ? 'Dès que tout le monde a sa réponse, la carte se retourne après 3 secondes.' : 'Le meneur retourne la carte quand le groupe est prêt.'}</span>}
+                </section>
+                {host && <section className="pt-pn"><span className="pt-lab a">MENEUR</span>
+                  <button type="button" className="pt-btn on big" disabled={busy} onClick={() => act('party_host', { p_room: r.id, p_action: 'repart' })}>{nAns >= n ? 'Retourner la carte' : 'Retourner sans attendre'}</button>
+                  <span className="pt-note">Pour ne pas bloquer le groupe si quelqu’un s’absente.</span></section>}
+              </>
+            )}
+            {r.phase === 'correct' && (
+              <>
+                <section className="pt-pn"><span className="pt-lab">{ko.length ? 'DÉBRIEF' : 'LE GROUPE'}</span>
+                  <span className="pt-note">{ko.length ? `${ko.join(' et ')} ${ko.length > 1 ? 'ont' : 'a'} dit « Encore » : c’est le moment de ${ko.length > 1 ? 'leur' : 'lui'} expliquer.` : 'Chacun dit honnêtement s’il avait la réponse, puis on passe à la suivante.'}</span>
+                  <div className="pt-res">
+                    {s.members.map((m) => { const g = gradeOf(m.id); return <div key={m.id} className={`r ${g === 'ok' ? 'y' : g === 'ko' ? 'n' : 'z'}`}>{hex(m, 30)}<div><b>{m.pseudo}</b></div><em>{g === 'ok' ? '✓ BON' : g === 'ko' ? '↺ ENCORE' : '…'}</em></div>; })}
+                  </div>
+                  {r.pending === 'next' && secs != null ? <div className="pt-count"><b>{secs}</b><span>Carte suivante<br />dans…</span></div>
+                    : <span className="pt-note">{nReady} / {n} ont noté{grade ? ' · tu peux encore changer d’avis' : ''}</span>}
+                  {host && r.pending !== 'next' && <button type="button" className="pt-link" onClick={() => act('party_host', { p_room: r.id, p_action: 'next' })}>{r.idx + 1 >= r.total ? 'Terminer la partie' : 'Passer à la suite sans attendre'}</button>}
+                </section>
+                {pdfUrl && slide ? (
+                  <section className="pt-pn"><span className="pt-lab">DANS LE COURS · DIAPO {slide}</span>
+                    <button type="button" className="pt-slide" onClick={() => setBig(true)} aria-label={`Agrandir la diapo ${slide}`}><PdfPage url={pdfUrl} page={slide} width={900} /></button>
+                    <a className="pt-link" href={`${pdfUrl}#page=${slide}`} target="_blank" rel="noreferrer">Ouvrir le PDF à cette page ↗</a>
+                  </section>
+                ) : null}
+                <span className="pt-note">Ton « Bon » ou « Encore » compte dans ta révision espacée, comme seul.</span>
+              </>
+            )}
+            {note && <p className="pt-warn">{note}</p>}
+          </aside>
+        </div>
+        {big && pdfUrl && slide ? (
+          <div className="pt-zoom" role="dialog" aria-label="Diapo du cours" onClick={() => setBig(false)}>
+            <div onClick={(e) => e.stopPropagation()}><PdfPage url={pdfUrl} page={slide} width={1500} /></div>
+          </div>
+        ) : null}
+      </Shell>
+    );
+  }
   const answers = s.answers ?? [];
   const byLetter = (l: string) => answers.filter((a) => a.selected.includes(l));
   const corr = s.correction;
@@ -580,4 +708,29 @@ const CSS = `
 .pp{position:relative;background:#FFFFFF}.pp canvas{display:block;width:100%;height:auto}.pp.load canvas,.pp.fail canvas{display:none}
 .pp .sk{position:absolute;inset:0;background:#E8EEF5}.pp p{margin:0;padding:20px;color:#1B2B3C;font-size:13px}
 .pp .pg{position:absolute;right:8px;bottom:8px;font:700 10px 'JetBrains Mono',monospace;padding:3px 7px;background:rgba(11,37,64,.85);color:#FFFFFF}
+
+.pt-party .p.ko .t span{color:#F09595}.pt-party .p.ko .hx{filter:drop-shadow(0 0 10px rgba(226,75,74,.5))}
+.pt-friends li.dnd{opacity:.55}
+.pt-fk{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#85B7EB}.pt-fk.ok{color:#7FD3A8}
+.pt-front{font:600 22px/1.45 'Space Grotesk',Inter,sans-serif;color:#FFFFFF;overflow-wrap:anywhere}
+.pt-backtx{font:500 18px/1.55 Inter,sans-serif;color:#EAF3FC;overflow-wrap:anywhere}
+.pt-backtx .fh,.pt-trap .fh,.pt-expl .fh{font-weight:700;color:#85B7EB;margin:12px 0 2px}.pt-backtx>.fh:first-child{margin-top:0}
+.pt-backtx b,.pt-backtx strong{color:#FFFFFF}
+.pt-front img,.pt-backtx img{max-width:100%;max-height:40vh;border-radius:8px;background:#F6F3EC;display:block;margin:8px auto}
+.pt-front ul,.pt-backtx ul,.pt-trap ul,.pt-expl ul{margin:4px 0;padding-left:22px}
+.pt-back{display:flex;flex-direction:column;gap:10px;padding-top:16px;border-top:1px solid #24486E}
+.pt-back .pt-trap,.pt-back .pt-expl{white-space:normal}
+.pt-hidden{margin-top:auto;padding:14px 18px;border:1px dashed #3B6A9A;color:#6F8FB0;font-size:13.5px;text-align:center}
+.pt-src{font:500 12px 'JetBrains Mono',monospace;color:#7F9DBD}
+.pt-imgs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.pt-imgs img{display:block;max-width:100%;max-height:min(40vh,420px);object-fit:contain;border-radius:8px;background:#F6F3EC}
+.pt-fb{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pt-fb .g{min-height:66px;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);transition:transform .15s,filter .15s,opacity .15s}
+.pt-fb .g:hover{transform:translateY(-3px);filter:brightness(1.12)}.pt-fb .g:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+.pt-fb .g:disabled{cursor:default}
+.pt-fb .g b{font:700 14px 'JetBrains Mono',monospace;letter-spacing:.14em}.pt-fb .g span{font:600 11px Inter,sans-serif;opacity:.9}
+.pt-fb .again{background:linear-gradient(180deg,#E24B4A,#A32D2D);color:#FFFFFF}
+.pt-fb .easy{background:linear-gradient(180deg,#3FCF8E,#1F9E68);color:#04261A}
+.pt-fb:has(.on) .g:not(.on){opacity:.45}
+.pt-fb .g.on{box-shadow:inset 0 0 0 3px #FFFFFF}
 `;
