@@ -121,8 +121,13 @@ export default function Universe({ data }: { data: UniverseData }) {
   useEffect(() => {
     if (placed.current || size.W < 50) return;
     placed.current = true;
-    frameRing(Math.min(nR, lift ?? realFront), false);
-  }, [size, frameRing, realFront, lift, nR]);
+    if (lift) { frameRing(Math.min(nR, lift), false); return; }
+    // à l'arrivée : les astres à taille lisible (×0,7), centrés sur les projets de son anneau
+    const mine = U.nodes.filter((n) => n.k === Math.min(nR, realFront));
+    const cx = mine.length ? mine.reduce((a, n) => a + n.x, 0) / mine.length : 0;
+    const cy = mine.length ? mine.reduce((a, n) => a + n.y, 0) / mine.length : 0;
+    centerOn(cx, cy, 0.7, false);
+  }, [size, frameRing, centerOn, realFront, lift, nR, U]);
 
   /* ---------- calque GPU seulement pendant un mouvement (sinon fonds flous ou en morceaux) ---------- */
   const [moving, setMoving] = useState(false);
@@ -568,7 +573,10 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
         const st = stOf(n.id), p = progress[n.id], locked = isLocked(n);
         const blocker = needsOf(n).map((x) => U.byId[x]).find((x) => x && stOf(x.id) !== 'ref');
         const tip = locked ? `Verrouillé · valide d’abord « ${blocker?.name ?? 'le projet précédent'} »` : st !== 'none' ? `${ST_LABEL[st]} · ${p?.pct ?? 0} %${p?.pale ? ' · il pâlit' : ''}` : 'Éteint';
-        const long = Math.max(...n.name.split(/\s+/).map((w) => w.length)) >= 12;
+        const wmax = Math.max(...n.name.split(/\s+/).map((w) => w.length));
+        const long = wmax >= 12;
+        // le nom le plus grand possible : selon le mot le plus long (l'astre fait 78 px)
+        const fs = wmax <= 4 ? 20 : wmax <= 6 ? 18 : wmax <= 8 ? 16 : 14.5;   // au-delà, le mot se coupe (césure)
         const c = counts[n.id] ?? 0;
         const mat = U.branches.find((b) => b.key === n.branch);
         return (
@@ -581,7 +589,7 @@ const Orbs = memo(function Orbs({ U, front, lift, hover, sel, progress, counts, 
             onClick={(e) => { e.stopPropagation(); if (!locked) onPick(n); }}
             aria-disabled={locked || undefined} tabIndex={locked ? -1 : undefined} aria-label={`${n.title}, ${tip}${c ? `, ${c} inscrits` : ''}`}>
             {st === 'app' && !locked && <span className="pr" />}
-            <span className="orb"><span className={`nm ${long ? 'sm' : ''}`} lang="fr">{n.name}</span></span>
+            <span className="orb"><span className={`nm ${long ? 'sm' : ''}`} lang="fr" style={n.center ? undefined : { fontSize: fs }}>{n.name}</span></span>
             <span className="tip" style={{ ['--mc' as string]: mat?.color ?? n.color }}><span className="tc">
               <b>{n.title}</b>
               {mat && !n.center ? <span className="mat">{mat.name}</span> : <span className="mat">Projet de départ</span>}
@@ -620,7 +628,7 @@ const Peers = memo(function Peers({ U, info, front, sel }: { U: U; info: UniInfo
       // en orbite autour de l'astre sur lequel il travaille, réparti avec les autres
       const mates = onNode[at.id];
       const idx = mates.indexOf(p.pseudo);
-      const r = rd((at.center ? 90 : 42 * (TIER_SCALE[at.tier] ?? 1)) + (mini ? 10 : 30));
+      const r = rd((at.center ? 90 : 42 * (TIER_SCALE[at.tier] ?? 1)) + (mini ? 12 : 28));
       const per = 40;
       const deg = (idx * 360) / mates.length + (hash(at.id) % 360);
       out.push(
@@ -863,7 +871,7 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.app .orb{background:radial-gradient(circle at 35% 30%,#85B7EB,#378ADD 50%,#0C447C);box-shadow:0 0 14px rgba(55,138,221,.55)}
 .uv-nd.cor .orb{background:radial-gradient(circle at 35% 30%,#FFFFFF,#85B7EB 55%,#378ADD);box-shadow:0 0 22px rgba(133,183,235,.8)}
 .uv-nd.ref .orb{background:radial-gradient(circle at 35% 30%,#FFF3C4,#EF9F27 55%,#8A5A0B);box-shadow:0 0 24px rgba(239,159,39,.8)}
-.uv-nd .nm{width:74px;text-align:center;font:700 13px/1.12 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
+.uv-nd .nm{width:76px;text-align:center;font:700 13px/1.12 Inter,sans-serif;letter-spacing:-.01em;hyphens:auto;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:#FFFFFF;pointer-events:none;transition:opacity .25s}
 .uv-nd .nm.sm{font-size:11px}
 .uv-nd.center .nm.sm{font-size:15px}
 .uv-nd.none .nm{color:#E6F1FB}.uv-nd.cor .nm{color:#0B2540;font-weight:700}.uv-nd.ref .nm{color:#3A2405;font-weight:700}
@@ -920,24 +928,24 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 /* les autres étudiants : une orbite très lente */
 .uv-orbit{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;animation:uvspin var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del);pointer-events:none}
 .uv-peerpos{position:absolute;top:0;width:0;height:0}
-.uv-peer.mini{translate:-50% -6px;transform-origin:50% 6px}
-.uv-peer.mini i{width:14px;height:12px;font-size:0}
-.uv-peer.mini i::before{inset:1.5px}
+.uv-peer.mini{translate:-50% -8px;transform-origin:50% 8px}
+.uv-peer.mini i{width:18px;height:16px;font-size:0}
+.uv-peer.mini i::before{inset:2px}
 .uv-peer.mini:hover i{transform:scale(1.5)}
 .uv-peerpos.wander{animation:uvwander var(--wp,60s) ease-in-out infinite alternate}
 @keyframes uvwander{to{transform:translateX(var(--dx,0px))}}
 .uv-orbit.on{z-index:5}
-.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;translate:-50% -15px;scale:var(--inv);transform-origin:50% 15px;animation:uvcounter var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del)}
-.uv-peer i{position:relative;isolation:isolate;flex:none;width:34px;height:30px;display:flex;align-items:center;justify-content:center;font:800 10.5px Inter,sans-serif;font-style:normal;color:#0B2540;background:#E6F1FB;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.uv-peer{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;translate:-50% -17px;transform-origin:50% 17px;animation:uvcounter var(--per) linear infinite;animation-direction:var(--dir,normal);animation-delay:var(--del)}
+.uv-peer i{position:relative;isolation:isolate;flex:none;width:40px;height:35px;display:flex;align-items:center;justify-content:center;font:800 13px Inter,sans-serif;font-style:normal;color:#0B2540;background:#E6F1FB;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer i::before{content:"";position:absolute;inset:2px;z-index:-1;background:var(--pc,#85B7EB);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .uv-peer{pointer-events:auto;cursor:pointer;text-decoration:none}
 .uv-peer i{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
 .uv-peer:hover,.uv-peer:focus-visible{z-index:6;animation-play-state:paused;filter:drop-shadow(0 0 8px var(--pc,#85B7EB))}
 .uv-orbit:has(.uv-peer:hover),.uv-orbit:has(.uv-peer:focus-visible){animation-play-state:paused;z-index:6}
 .uv-peer:hover i,.uv-peer:focus-visible i{transform:scale(1.3)}
-.uv-peer:hover .pk,.uv-peer:focus-visible .pk{opacity:1;transform:translateX(-50%)}
+.uv-peer:hover .pk,.uv-peer:focus-visible .pk{opacity:1;transform:translateX(-50%) scale(var(--inv))}
 .uv-peer:focus-visible{outline:none}
-.uv-peer .pk{position:absolute;top:100%;left:50%;margin-top:4px;transform:translate(-50%,-3px);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
+.uv-peer .pk{position:absolute;top:100%;left:50%;margin-top:4px;transform-origin:50% 0;transform:translate(-50%,-3px) scale(var(--inv));opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
   display:flex;flex-direction:column;align-items:center;gap:0;white-space:nowrap;text-align:center;text-shadow:0 0 6px #07192D,0 0 10px #07192D,0 0 14px #07192D}
 .uv-peer .pk b{font:700 11.5px Inter,sans-serif;color:#FFFFFF}
 .uv-peer .pk em{font:700 9.5px 'JetBrains Mono',monospace;font-style:normal;letter-spacing:.06em;color:color-mix(in srgb,var(--pc,#85B7EB) 75%,#FFFFFF)}
