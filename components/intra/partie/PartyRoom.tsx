@@ -1,0 +1,552 @@
+'use client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { levelOf } from '@/lib/cours';
+import { fileUrl } from '@/lib/upload';
+import PdfPage from '../cours/PdfPage';
+
+type Member = { id: string; pseudo: string; name: string | null; xp: number; host: boolean; ready: boolean; answered: boolean };
+type Opt = { letter: string; text: string };
+type State = {
+  gone?: boolean; phase?: string; code?: string; item?: { id: string; title: string };
+  room: { id: string; code: string; phase: 'lobby' | 'question' | 'repart' | 'correct' | 'end'; idx: number; total: number; mode: 'annale' | 'entrainement';
+    qcount: number; reveal: 'auto' | 'host'; pending: string | null; in_ms: number | null; rev: number; available: number; item: { id: string; title: string } };
+  me: { id: string; host: boolean; session: string | null };
+  members: Member[]; invited: string[];
+  question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string } | null;
+  mine: string[];
+  answers: { id: string; pseudo: string; selected: string[]; errors: number | null }[] | null;
+  correction: { correct: string[]; correction: string | null; trap: string | null; slide: number | null } | null;
+  pdf: string | null;
+  summary: { idx: number; stem: string; answered: number; ok: number }[] | null;
+};
+type Friend = { pseudo: string; name: string | null; xp: number; where: string | null; invited: boolean };
+
+const COLORS = ['', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
+const ini = (m: { name: string | null; pseudo: string }) =>
+  (m.name ?? '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || m.pseudo.slice(0, 2).toUpperCase();
+const L = (x: string) => x.toUpperCase();
+
+/** Partie de révision à plusieurs : salon, question, répartition, correction + débrief, fin. */
+export default function PartyRoom({ code }: { code: string }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [s, setS] = useState<State | null>(null);
+  const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const [pick, setPick] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [who, setWho] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  const applied = useRef(new Set<string>());
+  const lastKey = useRef('');
+  const roomId = s?.room?.id;
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('party_state', { p_code: code });
+    if (error) { setErr(error.message); return; }
+    const d = data as State;
+    setErr('');
+    setS(d);
+    if (d.room) setDeadline(d.room.in_ms != null ? Date.now() + d.room.in_ms : null);
+  }, [supabase, code]);
+
+  // entrer dans la partie, puis rester à jour : temps réel + battement toutes les 3 s
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { error } = await supabase.rpc('party_join', { p_code: code });
+      if (!alive) return;
+      if (error && !/introuvable|aucune partie/i.test(error.message)) setNote(error.message);
+      await load();
+    })();
+    const t = window.setInterval(load, 3000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [supabase, code, load]);
+  useEffect(() => {
+    if (!roomId) return;
+    const ch = supabase.channel(`partie-${roomId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'party_rooms', filter: `id=eq.${roomId}` }, () => { load(); })
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [supabase, roomId, load]);
+  // décompte affiché ; à zéro, on redemande l'état (la base fait le passage)
+  useEffect(() => {
+    if (!deadline) return;
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= deadline + 150) { setDeadline(null); load(); }
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [deadline, load]);
+  // quitter proprement en fermant l'onglet
+  useEffect(() => {
+    if (!roomId) return;
+    const bye = () => { supabase.rpc('party_leave', { p_room: roomId }); };
+    window.addEventListener('pagehide', bye);
+    return () => window.removeEventListener('pagehide', bye);
+  }, [supabase, roomId]);
+
+  const r = s?.room;
+  const key = r ? `${r.id}:${r.phase}:${r.idx}` : '';
+  // nouvelle question : on repart de sa réponse enregistrée
+  useEffect(() => {
+    if (!s?.room || key === lastKey.current) return;
+    const prev = lastKey.current;
+    lastKey.current = key;
+    if (s.room.phase === 'question' && !prev.endsWith(`:question:${s.room.idx}`)) setPick(s.mine ?? []);
+  }, [key, s]);
+  // à la correction, ma réponse compte dans ma révision espacée (comme en séance seul)
+  useEffect(() => {
+    if (!s?.room || s.room.phase !== 'correct' || !s.me.session || !s.question || !s.mine?.length) return;
+    const k = `${s.room.id}:${s.room.idx}`;
+    if (applied.current.has(k)) return;
+    applied.current.add(k);
+    supabase.rpc('cours_answer', { p_session: s.me.session, p_question: s.question.id, p_selected: s.mine }).then(() => {});
+  }, [s, supabase]);
+  // le cours (diapo de la correction)
+  useEffect(() => {
+    if (!s?.pdf || pdfUrl) return;
+    fileUrl(supabase, s.pdf).then(({ url }) => setPdfUrl(url));
+  }, [s?.pdf, pdfUrl, supabase]);
+  // amis en ligne (salon)
+  useEffect(() => {
+    if (!roomId || r?.phase === 'end') return;
+    const f = () => supabase.rpc('party_friends', { p_room: roomId }).then(({ data }) => setFriends((data ?? []) as Friend[]));
+    f();
+    const t = window.setInterval(f, 12000);
+    return () => window.clearInterval(t);
+  }, [supabase, roomId, r?.phase]);
+
+  const act = async (fn: string, args: Record<string, unknown>) => {
+    setBusy(true);
+    const { error } = await supabase.rpc(fn, args);
+    setBusy(false);
+    if (error) setNote(error.message.replace(/^.*?: /, ''));
+    else setNote('');
+    await load();
+  };
+  const invite = async (pseudo: string) => {
+    if (!roomId || !pseudo.trim()) return;
+    const { error } = await supabase.rpc('party_invite', { p_room: roomId, p_pseudo: pseudo.trim() });
+    if (error) setNote(error.message); else { setNote(`Invitation envoyée à ${pseudo.trim()}.`); setWho(''); }
+    supabase.rpc('party_friends', { p_room: roomId }).then(({ data }) => setFriends((data ?? []) as Friend[]));
+    load();
+  };
+
+  const secs = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
+
+  if (err && !s) return <Shell><section className="pt-pn pt-msg"><p className="pt-warn">{/fonction|function|schema cache|PGRST/i.test(err) ? 'Les parties arrivent : le bocal doit encore lancer la migration 0039_parties.sql.' : err}</p><a className="pt-ghost" href="/holygraph">← RETOUR</a></section></Shell>;
+  if (!s) return <Shell><section className="pt-pn pt-msg"><p className="pt-dim">Connexion à la partie {code}…</p></section></Shell>;
+  if (s.gone) {
+    const back = s.item ? `/cours/${s.item.id}` : '/holygraph';
+    return (
+      <Shell><section className="pt-pn pt-msg">
+        <span className="pt-lab">PARTIE {s.code}{s.item ? ` · ${s.item.title.toUpperCase()}` : ''}</span>
+        <p>{s.phase === 'end' ? 'Cette partie est terminée.' : 'Tu n’es plus dans cette partie : tu l’as quittée ou ta connexion a été coupée.'}</p>
+        <div className="pt-row">
+          {s.phase !== 'end' && <button type="button" className="pt-go" onClick={async () => { const { error } = await supabase.rpc('party_join', { p_code: code }); if (error) setNote(error.message); load(); }}>REJOINDRE LA PARTIE ›</button>}
+          <a className="pt-ghost" href={back}>RETOUR AU PROJET</a>
+        </div>
+        {note && <p className="pt-warn">{note}</p>}
+      </section></Shell>
+    );
+  }
+  if (!r) return null;
+
+  const color = (id: string) => COLORS[Math.max(0, s.members.findIndex((m) => m.id === id)) % COLORS.length];
+  const hex = (m: Member | { id: string; pseudo: string; name: string | null }, size?: number, cls = '') =>
+    <span className={`hx ${color(m.id)} ${cls}`} style={size ? { ['--s' as string]: `${size}px` } : undefined}>{ini(m)}</span>;
+  const meM = s.members.find((m) => m.id === s.me.id);
+  const host = s.me.host;
+  const n = s.members.length;
+  const nAns = s.members.filter((m) => m.answered).length;
+  const nReady = s.members.filter((m) => m.ready).length;
+  const back = `/cours/${r.item.id}`;
+  const top = (
+    <div className="pt-top">
+      <button type="button" className="pt-quit" onClick={async () => { await supabase.rpc('party_leave', { p_room: r.id }); window.location.href = back; }} aria-label="Quitter la partie">✕</button>
+      <div className="pt-tt"><span className="pt-lab">PARTIE DE RÉVISION · {r.item.title.toUpperCase()}</span>
+        <h1>{r.mode === 'annale' ? 'Annales' : 'QCM d’entraînement'} · {r.total} question{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · question ${r.idx + 1}` : ''}</h1></div>
+      <span className="pt-sp" />
+      <button type="button" className="pt-code" title="Copier le lien de la partie" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/partie/${r.code}`); setNote('Lien de la partie copié.'); }}><span>Code</span><b>{r.code}</b></button>
+    </div>
+  );
+
+  /* ---------------- salon ---------------- */
+  if (r.phase === 'lobby') {
+    const others = s.members.filter((m) => !m.host);
+    const allReady = others.every((m) => m.ready);
+    return (
+      <Shell>
+        {top}
+        <div className="pt-lobby">
+          <div className="pt-col">
+            <div className="pt-slots">
+              {s.members.map((m) => (
+                <div key={m.id} className={`pt-slot ${m.host || m.ready ? 'ready' : 'wait'}`}>
+                  <span className="hxw">{m.host && <span className="crown">♛</span>}{hex(m, 96)}<span className="lv">{levelOf(m.xp).level}</span></span>
+                  <span className="nm">{m.pseudo}{m.id === s.me.id ? ' (toi)' : ''}</span>
+                  <span className="sub">{m.host ? 'Meneur' : `Niveau ${levelOf(m.xp).level}`}</span>
+                  <span className="st">{m.host ? '♛ MENEUR' : m.ready ? '✓ PRÊT' : 'PAS PRÊT'}</span>
+                </div>
+              ))}
+              {s.invited.map((p) => (
+                <div key={p} className="pt-slot inv"><span className="hx dim" style={{ ['--s' as string]: '96px' }}>{p.slice(0, 2).toUpperCase()}</span><span className="nm">{p}</span><span className="sub">Invitation envoyée…</span><span className="st">EN ATTENTE</span></div>
+              ))}
+              {Array.from({ length: n + s.invited.length >= 8 ? 0 : Math.max(1, 5 - n - s.invited.length) }).map((_, i) => (
+                <div key={`e${i}`} className="pt-slot empty"><b>+</b><span>Invite un ami</span></div>
+              ))}
+            </div>
+            <div className="pt-pn">
+              <span className="pt-lab">{host ? 'RÉGLAGES · TU ES LE MENEUR' : 'RÉGLAGES DU MENEUR'}</span>
+              <div className="pt-set">
+                <div><span className="pt-k">QUESTIONS</span><div className="pt-seg">
+                  {(['annale', 'entrainement'] as const).map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{m === 'annale' ? 'Annales' : 'Entraînement'}</button>)}
+                </div><small>{r.available} en ligne dans ce projet. Celles que le groupe a le moins vues passent en premier.</small></div>
+                <div><span className="pt-k">NOMBRE</span><div className="pt-seg">
+                  {[5, 10, 20].map((k) => <button key={k} type="button" className={r.qcount === k ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: k, p_reveal: null })}>{k}</button>)}
+                </div><small>Compte 3 à 5 minutes par question avec le débrief.</small></div>
+                <div><span className="pt-k">RÉVÉLATION</span><div className="pt-seg">
+                  <button type="button" className={r.reveal === 'auto' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'auto' })}>Auto · 3 s</button>
+                  <button type="button" className={r.reveal === 'host' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'host' })}>Le meneur</button>
+                </div><small>{r.reveal === 'auto' ? 'Quand tout le monde a répondu : la répartition après 3 s, puis la correction 3 s plus tard.' : 'Le meneur affiche la répartition, puis la correction, quand le groupe est prêt.'}</small></div>
+              </div>
+            </div>
+            <div className="pt-launch">
+              {note && <span className="pt-note">{note}</span>}
+              {host ? (
+                <>
+                  <span className="pt-note">{n < 2 ? 'Invite au moins un ami (ou donne le code).' : allReady ? 'Tout le monde est prêt.' : `En attente : ${others.filter((m) => !m.ready).map((m) => m.pseudo).join(', ')}.`}</span>
+                  <button type="button" className="pt-go" disabled={busy || !allReady || r.available === 0} onClick={() => act('party_start', { p_room: r.id })}>LANCER LA PARTIE ›</button>
+                </>
+              ) : (
+                <>
+                  <span className="pt-note">Le meneur lance la partie quand tout le monde est prêt.</span>
+                  <button type="button" className={`pt-go ${meM?.ready ? 'green' : ''}`} disabled={busy} onClick={() => act('party_ready', { p_room: r.id, p_ready: !meM?.ready })}>{meM?.ready ? '✓ PRÊT' : 'JE SUIS PRÊT'}</button>
+                </>
+              )}
+            </div>
+          </div>
+          <aside className="pt-pn pt-friends">
+            <span className="pt-lab">ÉTUDIANTS EN LIGNE · {friends.length}</span>
+            {!friends.length && <p className="pt-dim small">Personne d’autre en ligne pour l’instant.</p>}
+            <ul>{friends.map((f) => (
+              <li key={f.pseudo}><span className="hx" style={{ ['--s' as string]: '38px' }}>{ini(f)}</span>
+                <div className="who"><b>{f.pseudo}</b><span>{f.where ? <><i>●</i> sur {f.where}</> : <><i>●</i> en ligne</>}</span></div>
+                <button type="button" className={`pt-btn ${f.invited ? 'sent' : 'on'}`} disabled={f.invited} onClick={() => invite(f.pseudo)}>{f.invited ? 'Invité' : 'Inviter'}</button></li>
+            ))}</ul>
+            <form className="pt-inv" onSubmit={(e) => { e.preventDefault(); invite(who); }}>
+              <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="Inviter par pseudo" aria-label="Pseudo à inviter" />
+              <button type="submit" className="pt-btn on" disabled={!who.trim()}>Inviter</button>
+            </form>
+            <p className="pt-dim small">Ou partage le code <b className="w">{r.code}</b> : le lien <code>/partie/{r.code}</code> fait entrer dans la partie.</p>
+          </aside>
+        </div>
+      </Shell>
+    );
+  }
+
+  /* ---------------- fin ---------------- */
+  if (r.phase === 'end') {
+    const sum = s.summary ?? [];
+    const split = sum.filter((x) => x.ok < x.answered);
+    return (
+      <Shell>
+        {top}
+        <section className="pt-pn pt-end">
+          <span className="pt-lab">PARTIE TERMINÉE</span>
+          <h2>{sum.length} question{sum.length > 1 ? 's' : ''} révisée{sum.length > 1 ? 's' : ''} ensemble</h2>
+          <p className="pt-dim">Chacun garde ses réponses dans sa révision espacée : les questions ratées reviendront dans ta révision du jour.</p>
+          {split.length > 0 && (
+            <div className="pt-split"><span className="pt-lab a">LES QUESTIONS QUI ONT DIVISÉ</span>
+              <ul>{split.map((x) => <li key={x.idx}><b>Q{x.idx + 1}</b><span>{x.stem}</span><em>{x.ok}/{x.answered} juste</em></li>)}</ul></div>
+          )}
+          <div className="pt-row">
+            <button type="button" className="pt-go" onClick={async () => { const { data, error } = await supabase.rpc('party_create', { p_item: r.item.id }); if (error) setNote(error.message); else window.location.href = `/partie/${data}`; }}>NOUVELLE PARTIE</button>
+            <a className="pt-ghost" href={back}>RETOUR AU PROJET</a>
+          </div>
+          {note && <p className="pt-warn">{note}</p>}
+        </section>
+      </Shell>
+    );
+  }
+
+  /* ---------------- question / répartition / correction ---------------- */
+  const q = s.question;
+  if (!q) return null;
+  const answers = s.answers ?? [];
+  const byLetter = (l: string) => answers.filter((a) => a.selected.includes(l));
+  const corr = s.correction;
+  const good = new Set(corr?.correct ?? []);
+  const locked = s.mine ?? [];
+  const same = locked.length === pick.length && locked.every((x) => pick.includes(x));
+  const toggle = (l: string) => {
+    if (r.phase !== 'question') return;
+    setPick((p) => (q.single ? [l] : p.includes(l) ? p.filter((x) => x !== l) : [...p, l].sort()));
+  };
+  const party = (
+    <div className="pt-pn pt-party">
+      {s.members.map((m) => {
+        const st = r.phase === 'question' ? (m.answered ? 'lock' : 'think') : r.phase === 'repart' ? 'lock' : (m.ready ? 'arm' : 'talk');
+        const lab = { lock: '✓ A RÉPONDU', think: 'RÉFLÉCHIT…', arm: '✓ RÉARMÉ', talk: 'EN DÉBRIEF' }[st];
+        return <div key={m.id} className={`p ${st}`}>{hex(m, 44)}<div className="t"><b>{m.pseudo}{m.host ? ' ♛' : ''}</b><span>{r.phase === 'repart' && !m.answered ? 'SANS RÉPONSE' : lab}</span></div></div>;
+      })}
+      <span className="pt-sp" />
+      <div className="cnt"><b>{r.phase === 'correct' ? `${nReady} / ${n}` : `${nAns} / ${n}`}</b><span>{r.phase === 'correct' ? 'ont réarmé' : 'ont répondu'}</span></div>
+    </div>
+  );
+  const errText = (a: { selected: string[] }) => {
+    const extra = a.selected.filter((x) => !good.has(x)).map(L), miss = [...good].filter((x) => !a.selected.includes(x)).map(L);
+    return [extra.length && `a coché ${extra.join(', ')}`, miss.length && `a oublié ${miss.join(', ')}`].filter(Boolean).join(' · ');
+  };
+  const divides = q.options.filter((o) => { const k = byLetter(o.letter).length; return k > 0 && k < answers.length; });
+
+  return (
+    <Shell>
+      {top}
+      {r.phase === 'correct' && (
+        <div className="pt-sas">
+          <div className="tx"><span className="pt-lab">SAS DE DÉBRIEF</span><b>Prenez le temps d’en parler</b>
+            <span>{(() => { const ko = answers.filter((a) => (a.errors ?? 0) > 0).map((a) => a.pseudo); return ko.length ? `${ko.join(' et ')} ${ko.length > 1 ? 'se sont trompés' : 's’est trompé'} : c’est le moment de s’expliquer la notion.` : 'Tout le monde a juste : vérifiez que c’était pour les bonnes raisons.'; })()}</span></div>
+          <div className="arm">{s.members.map((m) => <div key={m.id} className={`a ${m.ready ? 'y' : 'n'}`}>{hex(m, 42)}<span>{m.ready ? 'RÉARMÉ' : 'DÉBRIEF'}</span></div>)}</div>
+          <div className="go">
+            <button type="button" className={`pt-go ${meM?.ready ? 'green' : ''}`} disabled={busy} onClick={() => act('party_ready', { p_room: r.id, p_ready: !meM?.ready })}>{meM?.ready ? '✓ RÉARMÉ' : 'RÉARMER ›'}</button>
+            <span className="pt-note">{r.pending === 'next' && secs != null ? `Question suivante dans ${secs} s…` : `${nReady} / ${n} prêts${host ? ' · tu peux passer à la suite' : ''}`}</span>
+            {host && r.pending !== 'next' && <button type="button" className="pt-link" onClick={() => act('party_host', { p_room: r.id, p_action: 'next' })}>{r.idx + 1 >= r.total ? 'Terminer la partie' : 'Passer à la suite sans attendre'}</button>}
+          </div>
+        </div>
+      )}
+      {r.phase !== 'correct' && party}
+      <div className="pt-arena">
+        <main className="pt-main">
+          <section className="pt-sheet">
+            <div className="pt-meta"><span className="chip b">QUESTION {r.idx + 1} / {r.total}</span><span className="chip">{q.source}</span>{q.theme && <span className="chip">{q.theme.toUpperCase()}</span>}<span className="chip">{q.single ? 'UNE SEULE RÉPONSE' : 'PLUSIEURS RÉPONSES'}</span></div>
+            <p className="pt-stem">{q.stem}</p>
+            <ul className="pt-opts">
+              {q.options.map((o) => {
+                const who = byLetter(o.letter);
+                const cls = r.phase === 'question' ? (pick.includes(o.letter) ? 'me' : '')
+                  : r.phase === 'repart' ? (locked.includes(o.letter) ? 'me' : '')
+                  : good.has(o.letter) ? 'ok' : who.length ? 'ko' : 'no';
+                return (
+                  <li key={o.letter}>
+                    <button type="button" className={`pt-opt ${cls}`} onClick={() => toggle(o.letter)} disabled={r.phase !== 'question'} role={q.single ? 'radio' : 'checkbox'} aria-checked={pick.includes(o.letter)}>
+                      <span className="l">{L(o.letter)}</span><span className="tx">{o.text}</span>
+                      {r.phase !== 'question' && <span className="who">{who.map((a) => <span key={a.id} title={a.pseudo}>{hex({ id: a.id, pseudo: a.pseudo, name: s.members.find((m) => m.id === a.id)?.name ?? null }, 28)}</span>)}<span className="n">{who.length}/{answers.length}</span>
+                        {r.phase === 'correct' && <span className="tag">{good.has(o.letter) ? 'VRAI' : 'FAUX'}</span>}</span>}
+                      {r.phase !== 'question' && answers.length > 0 && <span className="bar" style={{ width: `${(who.length / answers.length) * 100}%` }} />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {r.phase === 'correct' && corr?.correction && <div className="pt-expl">{corr.correction}</div>}
+            {r.phase === 'correct' && corr?.trap && <div className="pt-trap"><span>⚠ PIÈGE</span>{corr.trap}</div>}
+          </section>
+          {r.phase === 'question' && (
+            <div className="pt-lockbar">
+              {locked.length > 0 && same ? <span className="pt-locked">✓ RÉPONSE ENVOYÉE · {locked.map(L).join(' ')}</span>
+                : <button type="button" className="pt-go" disabled={busy || !pick.length} onClick={() => act('party_answer', { p_room: r.id, p_selected: pick })}>{locked.length ? 'ENVOYER MA NOUVELLE RÉPONSE' : 'VALIDER MA RÉPONSE'} ›</button>}
+              <span className="pt-note">{locked.length ? 'Tu peux encore changer d’avis jusqu’à la révélation.' : 'Personne ne voit ta réponse avant la révélation.'}</span>
+            </div>
+          )}
+        </main>
+        <aside className="pt-side">
+          {r.phase === 'question' && (
+            <>
+              <section className="pt-pn"><span className="pt-lab">{nAns >= n ? 'TOUT LE MONDE A RÉPONDU' : `EN ATTENTE DE ${s.members.filter((m) => !m.answered).map((m) => m.pseudo.toUpperCase()).join(', ')}`}</span>
+                <div className="dial" style={{ ['--p' as string]: `${(nAns / Math.max(1, n)) * 100}%` }}><b>{nAns}/{n}</b><span>ont répondu</span></div>
+                {r.pending === 'repart' && secs != null ? <div className="pt-count"><b>{secs}</b><span>La répartition<br />s’affiche dans…</span></div>
+                  : <span className="pt-note">{r.reveal === 'auto' ? 'Dès que tout le monde a répondu, la répartition s’affiche après 3 secondes.' : 'Le meneur affiche la répartition quand le groupe est prêt.'}</span>}
+              </section>
+              {host && <section className="pt-pn"><span className="pt-lab a">MENEUR</span>
+                <button type="button" className="pt-btn on big" disabled={busy || nAns === 0} onClick={() => act('party_host', { p_room: r.id, p_action: 'repart' })}>{nAns >= n ? 'Afficher la répartition' : 'Révéler sans attendre'}</button>
+                <span className="pt-note">Pour ne pas bloquer le groupe si quelqu’un s’absente.</span></section>}
+            </>
+          )}
+          {r.phase === 'repart' && (
+            <>
+              {r.pending === 'correct' && secs != null && <div className="pt-count"><b>{secs}</b><span>La correction<br />s’affiche dans…</span></div>}
+              <section className="pt-pn"><span className="pt-lab">CE QUI DIVISE</span>
+                {divides.length ? <ul className="pt-div">{divides.map((o) => { const w = byLetter(o.letter); return <li key={o.letter}><b>{L(o.letter)}</b> : {w.length} sur {answers.length} l’ont coché{w.length === 1 ? ` (${w[0].pseudo})` : ''}.</li>; })}</ul>
+                  : <span className="pt-note">Tout le monde a coché la même chose.</span>}
+              </section>
+              {host && r.reveal === 'host' && <section className="pt-pn"><span className="pt-lab a">MENEUR</span>
+                <button type="button" className="pt-btn on big" disabled={busy} onClick={() => act('party_host', { p_room: r.id, p_action: 'correct' })}>Afficher la correction</button>
+                <span className="pt-note">Quand le groupe a fini d’en parler.</span></section>}
+            </>
+          )}
+          {r.phase === 'correct' && (
+            <>
+              <section className="pt-pn"><span className="pt-lab">LES RÉPONSES DU GROUPE</span>
+                <div className="pt-res">
+                  {s.members.map((m) => {
+                    const a = answers.find((x) => x.id === m.id);
+                    const ok = a && (a.errors ?? 0) === 0;
+                    return <div key={m.id} className={`r ${a ? (ok ? 'y' : 'n') : 'z'}`}>{hex(m, 30)}<div><b>{m.pseudo}</b> <span>{a ? a.selected.map(L).join(' ') : 'pas de réponse'}{a && !ok ? ` · ${errText(a)}` : ''}</span></div>
+                      <em>{!a ? '—' : ok ? '✓ JUSTE' : `✕ ${a.errors} ERREUR${(a.errors ?? 0) > 1 ? 'S' : ''}`}</em></div>;
+                  })}
+                </div>
+              </section>
+              {pdfUrl && corr?.slide ? (
+                <section className="pt-pn"><span className="pt-lab">DANS LE COURS · DIAPO {corr.slide}</span>
+                  <button type="button" className="pt-slide" onClick={() => setBig(true)} aria-label={`Agrandir la diapo ${corr.slide}`}><PdfPage url={pdfUrl} page={corr.slide} width={900} /></button>
+                  <a className="pt-link" href={`${pdfUrl}#page=${corr.slide}`} target="_blank" rel="noreferrer">Ouvrir le PDF à cette page ↗</a>
+                </section>
+              ) : null}
+              <span className="pt-note">Ta réponse compte dans ta révision espacée, comme en séance seul.</span>
+            </>
+          )}
+          {note && <p className="pt-warn">{note}</p>}
+        </aside>
+      </div>
+      {big && pdfUrl && corr?.slide ? (
+        <div className="pt-zoom" role="dialog" aria-label="Diapo du cours" onClick={() => setBig(false)}>
+          <div onClick={(e) => e.stopPropagation()}><PdfPage url={pdfUrl} page={corr.slide} width={1500} /></div>
+        </div>
+      ) : null}
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <div className="pt"><style>{CSS}</style>{children}</div>;
+}
+
+const CSS = `
+.pt{position:relative;color:#EAF3FC;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:16px;padding:4px 0 30px}
+.pt-lab{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#85B7EB}.pt-lab.a{color:#FAC775}
+.pt-k{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#9DBDDC}
+.pt-pn{background:rgba(11,37,64,.9);box-shadow:inset 0 0 0 1px #17375A;padding:16px 18px;display:flex;flex-direction:column;gap:12px;clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
+.pt-msg{max-width:640px;margin:40px auto;align-items:flex-start;gap:16px!important;padding:26px!important}
+.pt-msg p{margin:0;font-size:16px;line-height:1.5}
+.pt-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.pt-dim{color:#9DBDDC;margin:0}.pt-dim.small,.small{font-size:12.5px}.pt-dim .w{color:#FFFFFF;font-family:'JetBrains Mono',monospace;letter-spacing:.12em}
+.pt-dim code{font-family:'JetBrains Mono',monospace;color:#CFE3F7}
+.pt-warn{color:#F5C77E;font-size:13.5px;margin:0}
+.pt-note{font-size:12.5px;color:#9DBDDC;line-height:1.45}
+.pt-sp{flex:1}
+.pt-top{display:flex;align-items:center;gap:16px}
+.pt-tt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pt-top h1{margin:0;font:700 21px 'Space Grotesk',Inter,sans-serif}
+.pt-quit{width:38px;height:38px;flex:none;background:transparent;border:1px solid #24486E;color:#9DBDDC;cursor:pointer;font-size:14px}
+.pt-quit:hover{border-color:#E24B4A;color:#FFFFFF}
+.pt-code{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#0B2540;border:1px solid #24486E;color:#9DBDDC;cursor:pointer;font:500 12px Inter,sans-serif}
+.pt-code b{font:700 20px 'JetBrains Mono',monospace;letter-spacing:.3em;color:#FFFFFF}
+.pt-code:hover{border-color:#85B7EB}
+.hx{--s:56px;width:var(--s);height:calc(var(--s) * .88);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);display:inline-flex;align-items:center;justify-content:center;flex:none;
+  font:700 calc(var(--s) * .3) 'Space Grotesk',Inter,sans-serif;color:#FFFFFF;background:linear-gradient(160deg,#378ADD,#185FA5)}
+.hx.c2{background:linear-gradient(160deg,#9F7AEA,#6B46C1)}.hx.c3{background:linear-gradient(160deg,#EF9F27,#BA7517)}.hx.c4{background:linear-gradient(160deg,#3FCF8E,#1F9E68)}
+.hx.c5{background:linear-gradient(160deg,#E24B4A,#A32D2D)}.hx.c6{background:linear-gradient(160deg,#5DCAA5,#0F6E56)}.hx.c7{background:linear-gradient(160deg,#F0997B,#C05A36)}.hx.c8{background:linear-gradient(160deg,#85B7EB,#378ADD)}
+.hx.dim{filter:grayscale(.7) brightness(.55);animation:ptpulse 1.6s ease-in-out infinite}
+@keyframes ptpulse{0%,100%{opacity:1}50%{opacity:.5}}
+.hxw{position:relative;display:inline-flex}
+.hxw .lv{position:absolute;right:-4px;bottom:-2px;min-width:26px;height:24px;display:flex;align-items:center;justify-content:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:#0B2540;color:#FFFFFF;font:700 11px 'JetBrains Mono',monospace;box-shadow:inset 0 0 0 2px #378ADD}
+.crown{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:15px;color:#FAC775}
+.pt-lobby{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}
+.pt-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pt-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
+.pt-slot{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;padding:20px 10px 16px;background:linear-gradient(180deg,rgba(23,55,90,.35),rgba(11,37,64,.95));box-shadow:inset 0 0 0 1px #17375A;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+.pt-slot .nm{font:700 15px Inter,sans-serif;text-align:center;overflow-wrap:anywhere}.pt-slot .sub{font-size:12px;color:#9DBDDC}
+.pt-slot .st{font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.14em;padding:5px 9px}
+.pt-slot.ready{box-shadow:inset 0 0 0 1px #1D9E75}.pt-slot.ready .st{color:#04261A;background:#3FCF8E}
+.pt-slot.wait .st{color:#FAC775;box-shadow:inset 0 0 0 1px rgba(239,159,39,.5)}
+.pt-slot.inv .st{color:#85B7EB;box-shadow:inset 0 0 0 1px #24486E}
+.pt-slot.empty{justify-content:center;background:rgba(6,24,43,.4);box-shadow:inset 0 0 0 1px #24486E;color:#6F8FB0;font-size:13px}
+.pt-slot.empty b{font-size:32px;font-weight:300;color:#85B7EB}
+.pt-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pt-set>div{display:flex;flex-direction:column;gap:8px}.pt-set small{font-size:11.5px;color:#6F8FB0;line-height:1.45}
+@media (max-width:900px){.pt-set{grid-template-columns:1fr}.pt-lobby{grid-template-columns:1fr}}
+.pt-seg{display:flex;flex-wrap:wrap;gap:6px}
+.pt-seg button,.pt-btn{min-height:34px;padding:0 14px;background:transparent;border:1px solid #24486E;color:#CFE3F7;font:700 12px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.pt-seg button.on,.pt-btn.on{border-color:#378ADD;color:#FFFFFF;background:rgba(55,138,221,.18)}
+.pt-seg button:disabled:not(.on){opacity:.45;cursor:default}.pt-seg button.on:disabled{cursor:default}
+.pt-btn.sent{color:#6F8FB0;cursor:default}.pt-btn.big{min-height:44px;width:100%}
+.pt-btn:disabled{opacity:.5}
+.pt-launch{display:flex;align-items:center;gap:14px;justify-content:flex-end;flex-wrap:wrap}
+.pt-go{min-height:56px;padding:0 30px;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;background:linear-gradient(180deg,#FFFFFF,#CFE3F7);color:#0B2540;font:700 13px 'JetBrains Mono',monospace;letter-spacing:.16em;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);text-decoration:none}
+.pt-go:disabled{background:#17375A;color:#6F8FB0;cursor:default}
+.pt-go.green{background:linear-gradient(180deg,#3FCF8E,#1F9E68);color:#04261A}
+.pt-go:focus-visible,.pt-btn:focus-visible,.pt-opt:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.pt-ghost{min-height:56px;padding:0 24px;display:inline-flex;align-items:center;border:1px solid #24486E;color:#CFE3F7;font:700 12px 'JetBrains Mono',monospace;letter-spacing:.14em;text-decoration:none}
+.pt-ghost:hover{border-color:#85B7EB;color:#FFFFFF}
+.pt-link{background:none;border:none;padding:0;cursor:pointer;color:#85B7EB;font:600 12.5px Inter,sans-serif;text-decoration:none}.pt-link:hover{color:#FFFFFF;text-decoration:underline}
+.pt-friends ul{list-style:none;margin:0;padding:0}
+.pt-friends li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #17375A}
+.pt-friends .who{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.pt-friends .who b{font-size:13.5px}
+.pt-friends .who span{font-size:11.5px;color:#9DBDDC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt-friends .who i{font-style:normal;color:#7FD3A8}
+.pt-inv{display:flex;gap:6px}
+.pt-inv input{flex:1;min-width:0;min-height:34px;padding:0 10px;background:#06182B;border:1px solid #24486E;color:#FFFFFF;font:500 13px Inter,sans-serif}
+.pt-inv input:focus{outline:none;border-color:#378ADD}
+.pt-party{flex-direction:row!important;align-items:center;gap:18px!important;flex-wrap:wrap;padding:12px 18px!important}
+.pt-party .p{display:flex;align-items:center;gap:10px;min-width:150px}
+.pt-party .t{display:flex;flex-direction:column;gap:3px}.pt-party .t b{font-size:13.5px}
+.pt-party .t span{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em}
+.pt-party .p.lock .hx{filter:drop-shadow(0 0 10px rgba(63,207,142,.55))}.pt-party .p.lock .t span{color:#7FD3A8}
+.pt-party .p.think .hx{filter:grayscale(.5) brightness(.7)}.pt-party .p.think .t span{color:#FAC775;animation:ptpulse 1.4s infinite}
+.pt-party .cnt{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.pt-party .cnt b{font:700 22px 'JetBrains Mono',monospace}.pt-party .cnt span{font-size:11px;color:#9DBDDC}
+.pt-arena{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,380px);gap:18px;align-items:start}
+@media (max-width:1000px){.pt-arena{grid-template-columns:1fr}}
+.pt-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pt-sheet{padding:24px 28px;background:linear-gradient(160deg,#1A416A,#0B2540 70%);display:flex;flex-direction:column;gap:16px;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px))}
+.pt-meta{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;padding:5px 10px;background:#17375A;color:#CFE3F7}.chip.b{background:#378ADD;color:#FFFFFF}
+.pt-stem{margin:0;font:600 21px/1.45 'Space Grotesk',Inter,sans-serif;white-space:pre-line}
+.pt-opts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.pt-opt{position:relative;width:100%;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:14px;min-height:54px;padding:8px 14px;background:rgba(6,24,43,.6);border:none;box-shadow:inset 0 0 0 1px #24486E;color:#EAF3FC;font:500 15.5px/1.4 Inter,sans-serif;text-align:left;cursor:pointer;overflow:hidden}
+.pt-opt:disabled{cursor:default}
+.pt-opt:not(:disabled):hover{box-shadow:inset 0 0 0 1px #85B7EB}
+.pt-opt .l{width:30px;height:30px;display:flex;align-items:center;justify-content:center;font:700 13px 'JetBrains Mono',monospace;box-shadow:inset 0 0 0 1px #3B6A9A;color:#9DBDDC}
+.pt-opt.me{box-shadow:inset 0 0 0 2px #378ADD;background:rgba(55,138,221,.14)}.pt-opt.me .l{background:#378ADD;color:#FFFFFF;box-shadow:none}
+.pt-opt.ok{box-shadow:inset 0 0 0 2px #3FCF8E;background:rgba(63,207,142,.1)}.pt-opt.ok .l{background:#3FCF8E;color:#04261A;box-shadow:none}
+.pt-opt.ko{box-shadow:inset 0 0 0 1px rgba(226,75,74,.6);background:rgba(226,75,74,.08)}
+.pt-opt.no{opacity:.75}
+.pt-opt .who{display:flex;align-items:center;gap:5px}
+.pt-opt .n{font:700 12px 'JetBrains Mono',monospace;color:#9DBDDC;min-width:32px;text-align:right}
+.pt-opt .tag{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;padding:4px 7px;margin-left:4px}
+.pt-opt.ok .tag{color:#04261A;background:#3FCF8E}.pt-opt.ko .tag,.pt-opt.no .tag{color:#FFFFFF;background:#A32D2D}
+.pt-opt .bar{position:absolute;left:0;bottom:0;height:3px;background:#378ADD;transition:width .4s}
+.pt-opt.ok .bar{background:#3FCF8E}.pt-opt.ko .bar{background:#E24B4A}
+.pt-expl{padding:12px 16px;border-left:3px solid #378ADD;background:rgba(6,24,43,.45);font-size:15px;line-height:1.6;color:#CFE3F7;white-space:pre-line}
+.pt-trap{padding:10px 14px;border-left:3px solid #EF9F27;background:rgba(239,159,39,.1);font-size:14.5px;line-height:1.55;color:#F7E3C2;white-space:pre-line}
+.pt-trap span{display:block;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#F5C77E;margin-bottom:4px}
+.pt-lockbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pt-locked{display:inline-flex;align-items:center;min-height:56px;padding:0 18px;box-shadow:inset 0 0 0 1px #1D9E75;color:#7FD3A8;font:700 12px 'JetBrains Mono',monospace;letter-spacing:.14em}
+.pt-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:16px}
+.dial{--p:0%;width:116px;height:116px;border-radius:50%;margin:2px auto;display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative;background:conic-gradient(#3FCF8E 0 var(--p),#17375A var(--p) 100%)}
+.dial:before{content:'';position:absolute;inset:9px;border-radius:50%;background:#0B2540}
+.dial b,.dial span{position:relative}.dial b{font:700 28px 'JetBrains Mono',monospace}.dial span{font-size:11px;color:#9DBDDC}
+.pt-count{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px;background:rgba(239,159,39,.1);box-shadow:inset 0 0 0 1px rgba(239,159,39,.45)}
+.pt-count b{font:700 42px/1 'JetBrains Mono',monospace;color:#FAC775}.pt-count span{font-size:13px;color:#F7E3C2;line-height:1.4}
+.pt-div{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:#CFE3F7}.pt-div b{color:#FAC775}
+.pt-res{display:flex;flex-direction:column;gap:7px}
+.pt-res .r{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px;background:rgba(6,24,43,.55)}
+.pt-res .r b{font-size:13.5px}.pt-res .r div span{font-size:12px;color:#9DBDDC}
+.pt-res .r em{font-style:normal;font:700 10.5px 'JetBrains Mono',monospace;white-space:nowrap}
+.pt-res .r.y em{color:#7FD3A8}.pt-res .r.n em{color:#F09595}.pt-res .r.z em{color:#6F8FB0}
+.pt-slide{all:unset;cursor:zoom-in;display:block}.pt-slide .pp{min-height:150px}
+.pt-sas{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr);gap:20px;align-items:center;padding:16px 20px;background:linear-gradient(90deg,rgba(55,138,221,.16),rgba(11,37,64,.92) 45%);box-shadow:inset 0 0 0 1px rgba(133,183,235,.4)}
+@media (max-width:1000px){.pt-sas{grid-template-columns:1fr}}
+.pt-sas .tx{display:flex;flex-direction:column;gap:4px}.pt-sas .tx b{font:700 18px 'Space Grotesk',Inter,sans-serif}.pt-sas .tx>span:last-child{font-size:13px;color:#9DBDDC}
+.pt-sas .arm{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.pt-sas .arm .a{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pt-sas .arm .a span:last-child{font:700 9px 'JetBrains Mono',monospace;letter-spacing:.12em}
+.pt-sas .arm .a.y span:last-child{color:#7FD3A8}.pt-sas .arm .a.y .hx{filter:drop-shadow(0 0 10px rgba(63,207,142,.6))}
+.pt-sas .arm .a.n span:last-child{color:#85B7EB}.pt-sas .arm .a.n .hx{filter:grayscale(.45) brightness(.8)}
+.pt-sas .go{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.pt-end{align-items:flex-start;gap:14px!important;padding:26px 28px!important}
+.pt-end h2{margin:0;font:700 30px 'Space Grotesk',Inter,sans-serif}
+.pt-split{width:100%;display:flex;flex-direction:column;gap:8px}
+.pt-split ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pt-split li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 12px;background:rgba(6,24,43,.55);font-size:13.5px}
+.pt-split li b{font-family:'JetBrains Mono',monospace;color:#FAC775}.pt-split li em{font-style:normal;font:700 11px 'JetBrains Mono',monospace;color:#9DBDDC}
+.pt-zoom{position:fixed;inset:0;z-index:1000;background:rgba(3,12,24,.9);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.pt-zoom>div{width:min(1200px,100%,calc((100vh - 60px) * 16 / 9));cursor:default}
+.pp{position:relative;background:#FFFFFF}.pp canvas{display:block;width:100%;height:auto}.pp.load canvas,.pp.fail canvas{display:none}
+.pp .sk{position:absolute;inset:0;background:#E8EEF5}.pp p{margin:0;padding:20px;color:#1B2B3C;font-size:13px}
+.pp .pg{position:absolute;right:8px;bottom:8px;font:700 10px 'JetBrains Mono',monospace;padding:3px 7px;background:rgba(11,37,64,.85);color:#FFFFFF}
+`;

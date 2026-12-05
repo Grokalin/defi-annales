@@ -1,6 +1,7 @@
 import { BANNER, RAIL, SHELL_CSS, SHELL_TOP } from '../_maquettes/accueil';
 import BannerBox from '@/components/intra/BannerBox';
 import LogtimeBeacon from '@/components/intra/LogtimeBeacon';
+import PartyInvites from '@/components/intra/partie/PartyInvites';
 import { getFeatures } from '@/lib/features';
 import Rail from '@/components/intra/Rail';
 import WarpStage from '@/components/intra/WarpStage';
@@ -39,6 +40,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
               <BannerBox html={withCountdownSlots(fillUser(BANNER, user))} countdowns={countdowns} />
               <WarpStage>{children}</WarpStage>
               <LogtimeBeacon enabled={features.logtime} />
+              <PartyInvites />
             </main>
           </div>
         </div>

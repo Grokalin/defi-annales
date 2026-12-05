@@ -262,6 +262,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
           )}
           {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
           {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
+          {(hasQcm || (p.annales ?? []).some((a) => a.total > 0)) && <PartyBlock itemId={itemId} />}
         </section>
       );
     }
@@ -624,6 +625,16 @@ const CSS = `
 .cp-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cp-modes.two{grid-template-columns:repeat(2,1fr)}
 .cp-io{display:flex;flex-direction:column;gap:12px;padding-top:16px;margin-top:4px;border-top:1px solid #17375A}.cp-io:first-of-type{border-top:none;padding-top:0}
 .cp-ioh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.cp-pa{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:stretch}
+@media (max-width:640px){.cp-pa{grid-template-columns:1fr}}
+.cp-today.pa{border:none;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%;background:radial-gradient(ellipse at 0% 0%,rgba(159,122,234,.32),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(159,122,234,.45)}
+.cp-today.pa:disabled{opacity:.6;cursor:default}
+.cp-pcode{display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:rgba(6,24,43,.5);box-shadow:inset 0 0 0 1px #24486E}
+.cp-pcode label{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#9DBDDC;text-transform:uppercase}
+.cp-pcode input{min-height:32px;padding:0 8px;background:#06182B;border:1px solid #24486E;color:#FFFFFF;font:700 16px 'JetBrains Mono',monospace;letter-spacing:.3em;text-transform:uppercase;width:100%;box-sizing:border-box}
+.cp-pcode input:focus{outline:none;border-color:#378ADD}
+.cp-pcode button{min-height:30px;border:1px solid #378ADD;background:rgba(55,138,221,.18);color:#FFFFFF;font:700 12px Inter,sans-serif;cursor:pointer}
+.cp-pcode button:disabled{opacity:.4;cursor:default}
 .cp-today.fc{background:radial-gradient(ellipse at 0% 0%,rgba(55,138,221,.32),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(133,183,235,.4)}
 .cp-today.io{background:radial-gradient(ellipse at 0% 0%,rgba(239,159,39,.28),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(239,159,39,.35)}
 .cp-mode{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:8px;background:#10304F;border:1px solid #24486E;color:#FFFFFF;text-decoration:none;transition:border-color .2s,transform .2s}
@@ -718,6 +729,39 @@ a.cp-today:hover{transform:translateY(-2px)}
 .cp-tl .hx em{font:700 9.5px 'JetBrains Mono',monospace;font-style:normal;padding:2px 5px;border-radius:3px;background:#F09595;color:#0B2540}
 @media (max-width:700px){.cp-tl li{grid-template-columns:34px minmax(0,1fr) auto}.cp-tl .sbar{display:none}.cp-today{flex-direction:column;align-items:stretch}}
 `;
+
+/** Entraînement · réviser à plusieurs (partie avec ses amis). */
+function PartyBlock({ itemId }: { itemId: string }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const create = async () => {
+    setBusy(true); setErr('');
+    const { data, error } = await supabase.rpc('party_create', { p_item: itemId });
+    setBusy(false);
+    if (error) { setErr(/function|schema cache|PGRST/i.test(error.message) ? 'Les parties arrivent : migration 0039 à lancer.' : error.message); return; }
+    window.location.href = `/partie/${data}`;
+  };
+  return (
+    <div className="cp-io cp-party">
+      <div className="cp-ioh"><span className="k">À PLUSIEURS</span><span className="cp-dim small">Révise avec tes amis, chacun sur son écran</span></div>
+      <div className="cp-pa">
+        <button type="button" className="cp-today pa" onClick={create} disabled={busy}>
+          <span className="tl"><span className="k">PARTIE DE RÉVISION</span><b>Créer une partie et inviter mes amis</b>
+            <span className="cp-dim small">Mêmes questions en même temps, la répartition des réponses, puis un débrief.</span></span>
+          <span className="go">{busy ? '…' : '▶ Créer'}</span>
+        </button>
+        <form className="cp-pcode" onSubmit={(e) => { e.preventDefault(); if (code.trim().length === 4) window.location.href = `/partie/${code.trim().toUpperCase()}`; }}>
+          <label htmlFor="cp-pcode">J&apos;ai un code</label>
+          <input id="cp-pcode" value={code} maxLength={4} placeholder="K7QD" onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+          <button type="submit" disabled={code.length !== 4}>Rejoindre</button>
+        </form>
+      </div>
+      {err && <p className="cp-warn small">{err}</p>}
+    </div>
+  );
+}
 
 /** Entraînement · flashcards (question / réponse à restituer). */
 function FcBlock({ fc, href }: { fc: FcOverview; href: (mode: string) => string }) {
