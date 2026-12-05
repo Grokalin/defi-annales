@@ -90,3 +90,42 @@ export function plain(html: string) {
 export function textToHtml(t: string) {
   return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 }
+
+/**
+ * Mise en forme « Internat · Restitution » (la même que le script des cartes Anki) :
+ * « - », « -- », « --- » listes à puces imbriquées · « + », « 1. » listes numérotées · « # » intertitre · **gras**.
+ * Ne touche pas un champ qui contient déjà une liste ou un tableau.
+ */
+export function fmtLines(html: string) {
+  if (!html || /<(ul|ol|table)/i.test(html)) return html;
+  const lines = html.replace(/<\/?(div|p)[^>]*>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').split('\n');
+  const out: string[] = [], st: string[] = [];
+  const closeAll = () => { while (st.length) out.push(`</li></${st.pop()}>`); };
+  for (let h of lines) {
+    h = h.replace(/&nbsp;/g, ' ').replace(/ /g, ' ').replace(/[​‌‍⁠﻿]/g, '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const lead = h.match(/^\s*((?:<(?:b|strong|i|em|u|span|font)\b[^>]*>\s*)*)([\s\S]*)$/i)!;
+    const tags = lead[1];
+    const body = lead[2].replace(/^[—―]/, '--').replace(/^[‐‑‒–−﹣－•]/, '-');
+    const li = body.match(/^(-{1,3}|\+{1,3}|\d+[.)])((?:<\/[a-z]+>|\s)+)([\s\S]*)$/i);
+    const ti = body.match(/^#{1,3}\s*([\s\S]+)$/);
+    if (li) {
+      const mk = li[1];
+      const T = mk[0] === '-' ? 'ul' : 'ol';
+      const L = mk[0] === '-' || mk[0] === '+' ? mk.length : 1;
+      while (st.length > L) out.push(`</li></${st.pop()}>`);
+      if (st.length === L) {
+        if (st[L - 1] !== T) { out.push(`</li></${st.pop()}>`); out.push(`<${T}>`); st.push(T); }
+        else out.push('</li>');
+      } else {
+        while (st.length < L) { out.push(`<${T}>`); st.push(T); }
+      }
+      out.push(`<li>${tags}${li[2].replace(/\s+/g, '')}${li[3]}`);
+    } else {
+      closeAll();
+      if (ti) out.push(`<div class="fh">${tags}${ti[1]}</div>`);
+      else if (h.trim()) out.push(`<div>${h}</div>`);
+    }
+  }
+  closeAll();
+  return out.join('');
+}

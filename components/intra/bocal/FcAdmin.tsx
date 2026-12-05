@@ -9,12 +9,14 @@ type Status = 'brouillon' | 'validee' | 'archivee';
 type Group = 'review' | 'live' | 'hidden';
 export type FcNote = {
   id: string; item_id: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null;
-  status: Status; external_ref: string | null; position: number; created_at: string;
+  front_imgs: string[]; back_imgs: string[]; trap: string | null; source: string | null; status: Status; external_ref: string | null; position: number; created_at: string;
 };
-const COLS = 'id,item_id,front,back,extra,theme,slide,status,external_ref,position,created_at';
+const COLS = 'id,item_id,front,back,extra,theme,slide,front_imgs,back_imgs,trap,source,status,external_ref,position,created_at';
+/** Tous les chemins d'images d'une carte (dans le texte et dans les champs images). */
+const pathsOf = (n: Pick<FcNote, 'front' | 'back' | 'extra' | 'trap' | 'front_imgs' | 'back_imgs'>) => [...r2Paths(n.front, n.back, n.extra, n.trap), ...(n.front_imgs ?? []), ...(n.back_imgs ?? [])];
 const GROUPS: [Group, string][] = [['review', 'À relire'], ['live', 'En ligne'], ['hidden', 'Masquées']];
 const groupOf = (s: Status): Group => (s === 'validee' ? 'live' : s === 'archivee' ? 'hidden' : 'review');
-const complete = (n: FcNote) => !!plain(n.front) && (!!plain(n.back) || /<img/i.test(n.back));
+const complete = (n: FcNote) => (!!plain(n.front) || !!n.front_imgs?.length) && (!!plain(n.back) || /<img/i.test(n.back) || !!n.back_imgs?.length);
 const extOf = (name: string, type: string) => (name.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? type.split('/')[1] ?? 'png').toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
 
 /** Bocal · flashcards d'un projet : import des decks Anki, édition recto / verso, mise en ligne. */
@@ -32,8 +34,8 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
   const apkg = useRef<HTMLInputElement>(null);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  const sign = useCallback(async (list: { front: string; back: string; extra: string | null }[]) => {
-    const paths = r2Paths(...list.flatMap((n) => [n.front, n.back, n.extra]));
+  const sign = useCallback(async (list: FcNote[]) => {
+    const paths = Array.from(new Set(list.flatMap(pathsOf)));
     if (!paths.length) return;
     const got = await fileUrls(supabase, paths);
     setUrls((u) => ({ ...u, ...got }));
@@ -67,6 +69,16 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
       if (error) onError(error.message);
     }, ms);
   };
+  /** Champs images : enregistre la liste, et retire de R2 une image que plus aucune carte n'utilise. */
+  const patchImgs = (n: FcNote, key: 'front_imgs' | 'back_imgs', list: string[]) => {
+    const removed = (n[key] ?? []).filter((p) => !list.includes(p));
+    patch(n.id, { [key]: list } as Partial<FcNote>, 0);
+    if (removed.length) {
+      const still = new Set((notes ?? []).flatMap((x) => pathsOf(x.id === n.id ? { ...x, [key]: list } : x)));
+      const gone = removed.filter((p) => !still.has(p));
+      if (gone.length) removeFiles(supabase, gone);
+    }
+  };
   const setStatus = async (ids: string[], status: Status) => {
     setNotes((l) => (l ?? []).map((n) => (ids.includes(n.id) ? { ...n, status } : n)));
     const { error } = await supabase.from('fc_notes').update({ status, updated_at: new Date().toISOString() }).in('id', ids);
@@ -78,13 +90,14 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
     const { error } = await supabase.from('fc_notes').delete().eq('id', n.id);
     if (error) { onError(error.message); return; }
     // images que plus aucune carte n'utilise
-    const still = new Set(r2Paths(...rest.flatMap((x) => [x.front, x.back, x.extra])));
-    const gone = r2Paths(n.front, n.back, n.extra).filter((p) => !still.has(p));
+    const still = new Set(rest.flatMap(pathsOf));
+    const gone = pathsOf(n).filter((p) => !still.has(p));
     if (gone.length) removeFiles(supabase, gone);
   };
   const create = async () => {
     const pos = Math.max(-1, ...(notes ?? []).map((n) => n.position)) + 1;
     const { data, error } = await supabase.from('fc_notes').insert({ item_id: itemId, front: '', back: '', status: 'brouillon', position: pos }).select(COLS).single();
+    if (error && /column|schema cache/i.test(error.message)) { onError(`Lance la migration 0038_flashcards_restitution.sql dans Supabase › SQL Editor. (${error.message})`); return; }
     if (error) { onError(error.message); return; }
     setNotes((l) => [...(l ?? []), data as FcNote]);
     setGroup('review'); setQ(''); setSel((data as FcNote).id);
@@ -121,7 +134,8 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
     let pos = Math.max(-1, ...(notes ?? []).map((n) => n.position)) + 1;
     const rows = todo.map((c) => ({
       item_id: itemId, front: fix(c.front), back: fix(c.back), extra: c.extra ? fix(c.extra) || null : null,
-      theme: c.theme, slide: c.slide, status: live ? 'validee' : 'brouillon', external_ref: `${c.ref}:${tag}`, position: pos++,
+      theme: c.theme, slide: c.slide, trap: c.trap ? fix(c.trap) || null : null, source: c.source,
+      front_imgs: c.frontImgs.map((x) => map[x]).filter(Boolean), back_imgs: c.backImgs.map((x) => map[x]).filter(Boolean), status: live ? 'validee' : 'brouillon', external_ref: `${c.ref}:${tag}`, position: pos++,
     }));
     let n = 0;
     for (let i = 0; i < rows.length; i += 200) {
@@ -200,12 +214,21 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
                 {g === 'live' && <button type="button" className="bc-mini" onClick={() => setStatus([cur.id], 'archivee')}>Masquer</button>}
                 {g === 'live' && <button type="button" className="bc-mini" onClick={() => setStatus([cur.id], 'brouillon')}>Repasser à relire</button>}
               </div>
-              <Rich label="Recto · question" value={cur.front} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { front: h })} placeholder="La question, la notion à définir…" />
-              <Rich label="Verso · réponse attendue" value={cur.back} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { back: h })} placeholder="Ce que l’étudiant doit restituer de mémoire" tall />
-              <Rich label="Complément (facultatif)" value={cur.extra ?? ''} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { extra: h || null })} placeholder="Moyen mnémotechnique, précision du cours…" small />
+              <div className="fca-side q"><span className="sd">RECTO</span>
+                <Rich label="Question" value={cur.front} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { front: h })} placeholder="La question, la notion à définir…" />
+                <ImgStrip label="Image de la question" hint="cas clinique, radio, photo…" paths={cur.front_imgs ?? []} urls={urls} upload={uploadImg} onChange={(l) => patchImgs(cur, 'front_imgs', l)} />
+              </div>
+              <div className="fca-side a"><span className="sd">VERSO</span>
+                <Rich label="Réponse attendue" value={cur.back} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { back: h })} placeholder="Ce que l’étudiant doit restituer de mémoire" tall
+                  tip="« - » puce · « -- » sous-puce · « + » numéro · « # » intertitre · **gras** : mis en forme automatiquement" />
+                <ImgStrip label="Schéma de la réponse" hint="schéma, tableau, photo annotée…" paths={cur.back_imgs ?? []} urls={urls} upload={uploadImg} onChange={(l) => patchImgs(cur, 'back_imgs', l)} />
+                <Rich label="Piège" value={cur.trap ?? ''} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { trap: h || null })} placeholder="Ce qu’on confond souvent, la question qui tombe…" small />
+                <Rich label="Complément (facultatif)" value={cur.extra ?? ''} urls={urls} upload={uploadImg} onChange={(h) => patch(cur.id, { extra: h || null })} placeholder="Moyen mnémotechnique, précision du cours…" small />
+              </div>
               <div className="fca-row">
                 <label className="fca-f"><span>Thème</span><input className="bc-input" list="fca-themes" value={cur.theme ?? ''} placeholder="Général" onChange={(e) => patch(cur.id, { theme: e.target.value || null })} /></label>
                 <datalist id="fca-themes">{themes.map((t) => <option key={t} value={t} />)}</datalist>
+                <label className="fca-f"><span>Source</span><input className="bc-input" value={cur.source ?? ''} placeholder="Cours Pr …, diapo, annale 2023-2024" onChange={(e) => patch(cur.id, { source: e.target.value || null })} /></label>
                 <label className="fca-f sm"><span>Diapo du CM</span><input className="bc-input" type="number" min={1} value={cur.slide ?? ''} onChange={(e) => patch(cur.id, { slide: e.target.value ? Number(e.target.value) : null })} /></label>
                 <span className="fca-sp" />
                 <DeleteBtn onYes={() => remove(cur)} />
@@ -219,9 +242,9 @@ export default function FcAdmin({ supabase, itemId, title, themes, onCount, onEr
 }
 
 /** Champ mis en forme (gras, italique, souligné, images collées), enregistré nettoyé. */
-function Rich({ label, value, urls, onChange, upload, placeholder, tall, small }: {
+function Rich({ label, value, urls, onChange, upload, placeholder, tall, small, tip }: {
   label: string; value: string; urls: Record<string, string>; onChange: (html: string) => void;
-  upload: (f: Blob, name?: string) => Promise<{ path: string; url: string } | null>; placeholder: string; tall?: boolean; small?: boolean;
+  upload: (f: Blob, name?: string) => Promise<{ path: string; url: string } | null>; placeholder: string; tall?: boolean; small?: boolean; tip?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const pic = useRef<HTMLInputElement>(null);
@@ -285,6 +308,52 @@ function Rich({ label, value, urls, onChange, upload, placeholder, tall, small }
           const img = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'));
           if (img) { e.preventDefault(); insertImg(img, img.name); }
         }} />
+      {tip && <span className="tip">{tip}</span>}
+    </div>
+  );
+}
+
+/** Champ images (ImageRecto / Schema) : vignettes, ajout par bouton, collage ou glisser-déposer. */
+function ImgStrip({ label, hint, paths, urls, upload, onChange }: {
+  label: string; hint: string; paths: string[]; urls: Record<string, string>;
+  upload: (f: Blob, name?: string) => Promise<{ path: string; url: string } | null>; onChange: (l: string[]) => void;
+}) {
+  const pic = useRef<HTMLInputElement>(null);
+  const [sending, setSending] = useState(0);
+  const [over, setOver] = useState(false);
+  const add = async (files: File[]) => {
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return;
+    setSending(imgs.length);
+    const got: string[] = [];
+    for (const f of imgs) { const r = await upload(f, f.name || 'image.png'); if (r) got.push(r.path); setSending((n) => n - 1); }
+    if (got.length) onChange([...paths, ...got]);
+  };
+  const move = (i: number, d: -1 | 1) => { const l = [...paths]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; onChange(l); };
+  return (
+    <div className={`fca-imgs ${over ? 'over' : ''}`} tabIndex={0} aria-label={`${label} : colle une image ou glisse-la ici`}
+      onPaste={(e) => { const f = Array.from(e.clipboardData.files); if (f.length) { e.preventDefault(); add(f); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); const f = Array.from(e.dataTransfer.files); if (f.length) { e.preventDefault(); add(f); } }}>
+      <div className="hd"><span className="lb">{label}</span><span className="hint">{hint}</span>
+        <button type="button" className="add" onClick={() => pic.current?.click()} disabled={sending > 0}>{sending ? 'Envoi…' : '+ Image'}</button>
+        <input ref={pic} type="file" accept="image/*" multiple hidden onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+      </div>
+      {paths.length ? (
+        <ul>
+          {paths.map((p, i) => (
+            <li key={p}>
+              {urls[p] ? <img src={urls[p]} alt="" /> : <span className="miss">image</span>}
+              <span className="ops">
+                {paths.length > 1 && <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Déplacer à gauche">←</button>}
+                {paths.length > 1 && <button type="button" onClick={() => move(i, 1)} disabled={i === paths.length - 1} aria-label="Déplacer à droite">→</button>}
+                <button type="button" className="x" onClick={() => onChange(paths.filter((x) => x !== p))} aria-label="Retirer l'image">✕</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="empty">Glisse une image ici, colle-la (⌘V) ou clique sur « + Image ».</p>}
     </div>
   );
 }
@@ -405,6 +474,25 @@ const CSS = `
 .fca-rich .ed .cz,.fca-peek .cz{color:#FFB347;font-weight:700}
 .fca-rich .ed ul,.fca-rich .ed ol{margin:4px 0;padding-left:22px}
 .fca-rich .ed table{border-collapse:collapse}.fca-rich .ed td,.fca-rich .ed th{border:1px solid #24486E;padding:4px 8px}
+.fca-side{display:flex;flex-direction:column;gap:12px;padding:14px 14px 16px;border-radius:10px;background:rgba(6,24,43,.35);box-shadow:inset 3px 0 0 #378ADD}
+.fca-side.a{box-shadow:inset 3px 0 0 #3FCF8E}
+.fca-side .sd{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.18em;color:#85B7EB}.fca-side.a .sd{color:#7FD3A8}
+.fca-rich .tip{font-size:11.5px;color:#6F8FB0}
+.fca-imgs{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;border:1px dashed #24486E;outline:none}
+.fca-imgs:focus-visible{border-color:#85B7EB}.fca-imgs.over{border-color:#3FCF8E;background:rgba(63,207,142,.08)}
+.fca-imgs .hd{display:flex;align-items:center;gap:8px}
+.fca-imgs .lb{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#9DBDDC;text-transform:uppercase}
+.fca-imgs .hint{font-size:11.5px;color:#6F8FB0}
+.fca-imgs .add{all:unset;cursor:pointer;margin-left:auto;height:26px;padding:0 9px;border-radius:5px;border:1px solid #24486E;color:#CFE3F7;font:600 12px Inter,sans-serif;display:inline-flex;align-items:center}
+.fca-imgs .add:hover{border-color:#85B7EB}.fca-imgs .add:disabled{opacity:.5}
+.fca-imgs ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.fca-imgs li{position:relative;width:170px;height:120px;border-radius:8px;overflow:hidden;background:#F6F3EC;box-shadow:0 0 0 1px #24486E}
+.fca-imgs li img{width:100%;height:100%;object-fit:contain;display:block}
+.fca-imgs .miss{display:flex;height:100%;align-items:center;justify-content:center;color:#6F8FB0;font-size:12px}
+.fca-imgs .ops{position:absolute;top:4px;right:4px;display:flex;gap:3px}
+.fca-imgs .ops button{all:unset;cursor:pointer;width:22px;height:22px;border-radius:5px;background:rgba(11,37,64,.85);color:#FFFFFF;font-size:11px;display:flex;align-items:center;justify-content:center}
+.fca-imgs .ops button:disabled{opacity:.3}.fca-imgs .ops .x:hover{background:#A32D2D}
+.fca-imgs .empty{margin:0;font-size:12px;color:#4E6E8E}
 .fca-row{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #17375A}
 .fca-f{display:flex;flex-direction:column;gap:6px;flex:1 1 220px}.fca-f.sm{flex:0 0 130px}
 .fca-f>span{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#9DBDDC;text-transform:uppercase}

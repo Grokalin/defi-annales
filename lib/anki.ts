@@ -290,7 +290,10 @@ export async function readIoApkg(file: File): Promise<AnkiIoResult> {
 }
 
 /* ---------------- flashcards (question / réponse) ---------------- */
-export type AnkiFc = { ref: string; deck: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null; media: string[] };
+export type AnkiFc = {
+  ref: string; deck: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null;
+  frontImgs: string[]; backImgs: string[]; trap: string | null; source: string | null; media: string[];
+};
 export type AnkiFcResult = {
   decks: { name: string; n: number }[]; cards: AnkiFc[];
   skipped: { qcm: number; io: number; empty: number }; media: Record<string, Blob>; missing: number;
@@ -328,16 +331,28 @@ export async function readFcApkg(file: File): Promise<AnkiFcResult> {
 
     const idx = (rx: RegExp) => names.findIndex((x) => rx.test((x || '').trim()));
     const iTheme = idx(/^(th[eè]me|chapitre|partie|section)/i), iSlide = idx(/^(diapo|slide|page)/i);
+    // champs du type « Internat · Restitution » : ImageRecto, Schema, Piege, Source (et Annale)
+    const iImgQ = idx(/^(image ?recto|image ?(de la )?question|illustration ?recto|img ?recto)$/i);
+    const iImgA = idx(/^(sch[ée]mas?|image ?verso|image ?(de la )?r[ée]ponse|illustration ?verso)$/i);
+    const iTrap = idx(/^pi[èe]ges?\b/i), iSrc = idx(/^sources?$/i), iAnn = idx(/^annales?$/i);
+    const frontImgs = iImgQ >= 0 ? imgNames(fields[iImgQ]) : [];
+    const backImgs = iImgA >= 0 ? imgNames(fields[iImgA]) : [];
+    const trap = iTrap >= 0 && filled(fields[iTrap]) ? fields[iTrap] : null;
+    const ann = iAnn >= 0 ? htmlText(fields[iAnn]) : '';
+    const srcTxt = iSrc >= 0 ? htmlText(fields[iSrc]) : '';
+    const source = [ann && `Annale ${ann}`, srcTxt].filter(Boolean).join(' · ') || null;
+    const special = [iTheme, iSlide, iImgQ, iImgA, iTrap, iSrc, iAnn].filter((i) => i >= 0);
     const theme = iTheme >= 0 ? htmlText(fields[iTheme]) || null : null;
     const slideN = iSlide >= 0 ? parseInt(htmlText(fields[iSlide]), 10) : NaN;
     const slide = Number.isFinite(slideN) && slideN > 0 ? slideN : null;
     const extraOf = (used: number[]) => {
-      const parts = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !used.includes(i) && i !== iTheme && i !== iSlide && filled(f));
+      const parts = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !used.includes(i) && !special.includes(i) && filled(f));
       if (!parts.length) return null;
       return parts.length === 1 ? parts[0].f : parts.map(({ f, i }) => `<p><b>${names[i] ?? ''}</b><br>${f}</p>`).join('');
     };
     const push = (ref: string, front: string, back: string, extra: string | null) => {
-      cards.push({ ref, deck, front, back, extra, theme, slide, media: Array.from(new Set([front, back, extra ?? ''].flatMap(imgNames))) });
+      cards.push({ ref, deck, front, back, extra, theme, slide, frontImgs, backImgs, trap, source,
+        media: Array.from(new Set([...[front, back, extra ?? '', trap ?? ''].flatMap(imgNames), ...frontImgs, ...backImgs])) });
       count[deck] = (count[deck] ?? 0) + 1;
     };
 
@@ -357,9 +372,9 @@ export async function readFcApkg(file: File): Promise<AnkiFcResult> {
     let iF = idx(/^(question|recto|front|avant|[ée]nonc[ée]|terme|notion|mot|q)\b/i);
     let iB = idx(/^(r[ée]ponse|verso|back|arri[èe]re|d[ée]finition|correction|explication|r)\b/i);
     if (iF < 0) iF = 0;
-    if (iB < 0 || iB === iF) iB = fields.findIndex((f, i) => i !== iF && filled(f));
+    if (iB < 0 || iB === iF) iB = fields.findIndex((f, i) => i !== iF && !special.includes(i) && filled(f));
     const front = fields[iF] ?? '', back = iB >= 0 ? fields[iB] ?? '' : '';
-    if (!filled(front) || !filled(back)) { skipped.empty++; continue; }
+    if (!filled(front) || !(filled(back) || backImgs.length)) { skipped.empty++; continue; }
     push(`anki:${n.id}`, front, back, extraOf([iF, iB]));
   }
 

@@ -3,9 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { SR_CSS } from './CoursSession';
 import { fileUrl, fileUrls } from '@/lib/upload';
-import { cleanHtml, plain, r2Paths, withUrls } from '@/lib/fchtml';
+import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
 
-type Card = { id: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null; box: number; fresh: boolean };
+type Card = {
+  id: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null; box: number; fresh: boolean;
+  front_imgs?: string[]; back_imgs?: string[]; trap?: string | null; source?: string | null;
+};
 type Start = { mode: string; item: { id: string; title: string }; pdf: string | null; cards: Card[] };
 type Step = Card & { retry: number };
 type Log = { label: string; ok: boolean; interval: number | null };
@@ -30,6 +33,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
   const [pop, setPop] = useState<{ k: number; txt: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
   const started = useRef(false);
   const acts = useRef<HTMLDivElement>(null);
 
@@ -39,14 +43,17 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
     supabase.rpc('fc_start', { p_item: itemId, p_mode: mode }).then(async ({ data, error }) => {
       if (error) { setErr(error.message); return; }
       const d = data as Start;
-      const paths = r2Paths(...d.cards.flatMap((c) => [c.front, c.back, c.extra]));
+      const paths = [...new Set([...r2Paths(...d.cards.flatMap((c) => [c.front, c.back, c.extra, c.trap])), ...d.cards.flatMap((c) => [...(c.front_imgs ?? []), ...(c.back_imgs ?? [])])])];
       if (paths.length) setUrls(await fileUrls(supabase, paths));
       setQueue(d.cards.map((c) => ({ ...c, retry: 0 })));
       setS(d);
     });
   }, [supabase, itemId, mode]);
 
-  const html = useCallback((h: string | null) => ({ __html: withUrls(cleanHtml(h ?? ''), urls) }), [urls]);
+  const html = useCallback((h: string | null | undefined, lines = false) => ({ __html: withUrls(lines ? fmtLines(cleanHtml(h ?? '')) : cleanHtml(h ?? ''), urls) }), [urls]);
+  const imgs = (l: string[] | undefined, cls: string) => (l?.length ? (
+    <div className={`fc-imgs ${cls}`}>{l.map((p) => (urls[p] ? <button key={p} type="button" onClick={() => setZoom(urls[p])} aria-label="Agrandir l'image"><img src={urls[p]} alt="" /></button> : null))}</div>
+  ) : null);
   const total = s?.cards.length ?? 0;
   const cur = queue[pos];
   const partiel = mode === 'partiel';
@@ -75,6 +82,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (zoom) { if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); setZoom(null); } return; }
       if (done || !cur || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === ' ' || e.key === 'Enter') { if (!open) { e.preventDefault(); reveal(); } }
       else if (open && e.key === '1') { e.preventDefault(); answer(false); }
@@ -82,7 +90,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [done, cur, open, reveal, answer]);
+  }, [done, cur, open, reveal, answer, zoom]);
 
   const back = `/cours/${itemId}`;
   if (err) {
@@ -154,17 +162,25 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
             <div className={`fc-sheet ${open ? 'open' : ''}`}>
               <span className="fc-k">QUESTION</span>
               <div className="fc-front" dangerouslySetInnerHTML={html(cur.front)} />
+              {imgs(cur.front_imgs, 'q')}
               {!open ? (
                 <button type="button" className="fc-hint" onClick={reveal}>Réponds de tête, puis retourne la carte</button>
               ) : (
                 <div className="fc-ans">
                   <span className="fc-k ok">RÉPONSE</span>
-                  <div className="fc-back" dangerouslySetInnerHTML={html(cur.back)} />
-                  {cur.extra && <div className="fc-extra" dangerouslySetInnerHTML={html(cur.extra)} />}
-                  {s.pdf && cur.slide ? <button type="button" className="src" onClick={async () => {
-                    const { url } = await fileUrl(supabase, s.pdf!);
-                    if (url) window.open(`${url}#page=${cur.slide}`, '_blank', 'noopener');
-                  }}><i>CM</i>Diapo {cur.slide}</button> : null}
+                  <div className="fc-back" dangerouslySetInnerHTML={html(cur.back, true)} />
+                  {imgs(cur.back_imgs, 'a')}
+                  {cur.trap && <div className="fc-trap"><span className="lab">⚠ PIÈGE</span><div dangerouslySetInnerHTML={html(cur.trap, true)} /></div>}
+                  {cur.extra && <div className="fc-extra" dangerouslySetInnerHTML={html(cur.extra, true)} />}
+                  {(cur.source || (s.pdf && cur.slide)) && (
+                    <div className="fc-foot">
+                      {cur.source && <span className="srcl">{cur.source}</span>}
+                      {s.pdf && cur.slide ? <button type="button" className="src" onClick={async () => {
+                        const { url } = await fileUrl(supabase, s.pdf!);
+                        if (url) window.open(`${url}#page=${cur.slide}`, '_blank', 'noopener');
+                      }}><i>CM</i>Diapo {cur.slide}</button> : null}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -180,6 +196,7 @@ export default function FcSession({ itemId, mode }: { itemId: string; mode: stri
             )}
           </div>
         </main>
+        {zoom && <button type="button" className="fc-zoom" onClick={() => setZoom(null)} aria-label="Fermer l'image"><img src={zoom} alt="" /></button>}
         <aside className="sr-side">
           <section className="sr-panel sr-box">
             <span className="k">DERNIÈRES CARTES</span>
@@ -211,7 +228,23 @@ const CSS = `
 .fc-ans{display:flex;flex-direction:column;gap:10px;padding-top:16px;border-top:1px solid #24486E;animation:srenter .4s both}
 .fc-extra{font-size:14px;line-height:1.55;color:#CFE3F7;padding:10px 14px;border-left:3px solid #378ADD;background:rgba(6,24,43,.45)}
 .fc-extra p{margin:0 0 6px}
-.fc-ans .src{align-self:flex-start;background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid #24486E;color:#CFE3F7;font:600 12px Inter,sans-serif}
+.fc-imgs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.fc-imgs button{all:unset;cursor:zoom-in;border-radius:8px;overflow:hidden;background:#F6F3EC;box-shadow:0 0 0 1px rgba(133,183,235,.3);transition:box-shadow .2s}
+.fc-imgs button:hover,.fc-imgs button:focus-visible{box-shadow:0 0 0 2px #85B7EB}
+.fc-imgs img{display:block;max-width:100%;max-height:min(42vh,460px);object-fit:contain}
+.fc-imgs.q img{max-height:min(46vh,520px)}
+.fc-imgs:has(button:nth-child(2)) img{max-height:min(30vh,320px)}
+.fc-trap{padding:10px 14px;border-left:3px solid #EF9F27;background:rgba(239,159,39,.1);font-size:15px;line-height:1.55;color:#F7E3C2}
+.fc-trap .lab{display:block;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#F5C77E;margin-bottom:4px}
+.fc-trap b{color:#FFD08A}
+.fc-back .fh,.fc-trap .fh,.fc-extra .fh{font-weight:700;color:#85B7EB;margin:12px 0 2px;font-size:.95em}.fc-back>.fh:first-child{margin-top:0}
+.fc-back b,.fc-back strong{color:#FFFFFF}
+.fc-trap ul,.fc-extra ul,.fc-trap ol,.fc-extra ol{margin:4px 0;padding-left:22px}
+.fc-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+.fc-foot .srcl{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.03em;color:#7F9DBD}
+.fc-zoom{all:unset;position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(3,12,24,.88);cursor:zoom-out;padding:24px;box-sizing:border-box;animation:srenter .25s both}
+.fc-zoom img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#F6F3EC;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.fc-ans .src{background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid #24486E;color:#CFE3F7;font:600 12px Inter,sans-serif}
 .fc-ans .src:hover{border-color:#85B7EB;color:#FFFFFF}
 .fc-ans .src i{font-style:normal;font:700 9px 'JetBrains Mono',monospace;padding:3px 5px;background:#F09595;color:#0B2540}
 .fc-fb{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
