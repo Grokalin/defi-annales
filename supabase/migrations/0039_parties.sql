@@ -1,6 +1,6 @@
 -- =====================================================================
 -- 0039 · Parties de révision à plusieurs (sans compétition)
--- Un meneur crée une partie depuis un projet et invite ses amis (ou donne un code).
+-- Un meneur crée une partie depuis un projet et invite des étudiants en ligne (sur invitation seulement).
 -- Déroulé de chaque question : question (chacun répond, peut changer d'avis) → répartition
 -- (qui a coché quoi) → correction et débrief (chacun « réarme ») → question suivante.
 -- Toute la logique est dans la base ; les navigateurs lisent l'état avec party_state().
@@ -241,6 +241,10 @@ begin
   select * into r from public.party_rooms where code = upper(btrim(p_code)) and phase <> 'end' order by created_at desc limit 1;
   if not found then raise exception 'Aucune partie en cours avec ce code'; end if;
   if not exists (select 1 from public.party_members where room_id = r.id and user_id = v_uid) then
+    -- on n'entre que sur invitation du meneur (aussi pour revenir après une coupure)
+    if not exists (select 1 from public.party_invites where room_id = r.id and user_id = v_uid and created_at > now() - interval '15 minutes') then
+      raise exception 'Il faut une invitation du meneur pour rejoindre cette partie';
+    end if;
     if (select count(*) from public.party_members where room_id = r.id) >= 8 then raise exception 'La partie est complète (8 joueurs)'; end if;
     delete from public.party_members where user_id = v_uid and room_id <> r.id;   -- une seule partie à la fois
     insert into public.party_members (room_id, user_id) values (r.id, v_uid);
@@ -343,6 +347,7 @@ create or replace function public.party_invite(p_room uuid, p_pseudo text)
 returns void language plpgsql security definer set search_path = public as $$
 declare r public.party_rooms := public.party_room_of(p_room); v_to uuid;
 begin
+  if r.host <> auth.uid() then raise exception 'Seul le meneur invite'; end if;
   if r.phase = 'end' then raise exception 'La partie est terminée'; end if;
   select id into v_to from public.profiles where lower(pseudo) = lower(btrim(p_pseudo));
   if v_to is null then raise exception 'Étudiant introuvable'; end if;

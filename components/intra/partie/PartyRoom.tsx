@@ -114,12 +114,12 @@ export default function PartyRoom({ code }: { code: string }) {
   }, [s?.pdf, pdfUrl, supabase]);
   // amis en ligne (salon)
   useEffect(() => {
-    if (!roomId || r?.phase === 'end') return;
+    if (!roomId || r?.phase === 'end' || !s?.me?.host) return;
     const f = () => supabase.rpc('party_friends', { p_room: roomId }).then(({ data }) => setFriends((data ?? []) as Friend[]));
     f();
     const t = window.setInterval(f, 12000);
     return () => window.clearInterval(t);
-  }, [supabase, roomId, r?.phase]);
+  }, [supabase, roomId, r?.phase, s?.me?.host]);
 
   const act = async (fn: string, args: Record<string, unknown>) => {
     setBusy(true);
@@ -145,8 +145,8 @@ export default function PartyRoom({ code }: { code: string }) {
     const back = s.item ? `/cours/${s.item.id}` : '/holygraph';
     return (
       <Shell><section className="pt-pn pt-msg">
-        <span className="pt-lab">PARTIE {s.code}{s.item ? ` · ${s.item.title.toUpperCase()}` : ''}</span>
-        <p>{s.phase === 'end' ? 'Cette partie est terminée.' : 'Tu n’es plus dans cette partie : tu l’as quittée ou ta connexion a été coupée.'}</p>
+        <span className="pt-lab">PARTIE DE RÉVISION{s.item ? ` · ${s.item.title.toUpperCase()}` : ''}</span>
+        <p>{s.phase === 'end' ? 'Cette partie est terminée.' : 'Tu n’es pas (ou plus) dans cette partie. Le meneur peut t’inviter : l’invitation s’affichera ici, et « Rejoindre » te fera entrer.'}</p>
         <div className="pt-row">
           {s.phase !== 'end' && <button type="button" className="pt-go" onClick={async () => { const { error } = await supabase.rpc('party_join', { p_code: code }); if (error) setNote(error.message); load(); }}>REJOINDRE LA PARTIE ›</button>}
           <a className="pt-ghost" href={back}>RETOUR AU PROJET</a>
@@ -172,7 +172,7 @@ export default function PartyRoom({ code }: { code: string }) {
       <div className="pt-tt"><span className="pt-lab">PARTIE DE RÉVISION · {r.item.title.toUpperCase()}</span>
         <h1>{r.mode === 'annale' ? 'Annales' : 'QCM d’entraînement'} · {r.total} question{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · question ${r.idx + 1}` : ''}</h1></div>
       <span className="pt-sp" />
-      <button type="button" className="pt-code" title="Copier le lien de la partie" onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/partie/${r.code}`); setNote('Lien de la partie copié.'); }}><span>Code</span><b>{r.code}</b></button>
+      <span className="pt-live" title="Mis à jour en direct chez tout le monde"><i />EN DIRECT</span>
     </div>
   );
 
@@ -231,8 +231,8 @@ export default function PartyRoom({ code }: { code: string }) {
               )}
             </div>
           </div>
-          <aside className="pt-pn pt-friends">
-            <span className="pt-lab">ÉTUDIANTS EN LIGNE · {friends.length}</span>
+          {host ? <aside className="pt-pn pt-friends">
+            <span className="pt-lab">INVITER DES ÉTUDIANTS EN LIGNE · {friends.length}</span>
             {!friends.length && <p className="pt-dim small">Personne d’autre en ligne pour l’instant.</p>}
             <ul>{friends.map((f) => (
               <li key={f.pseudo}><span className="hx" style={{ ['--s' as string]: '38px' }}>{ini(f)}</span>
@@ -243,8 +243,8 @@ export default function PartyRoom({ code }: { code: string }) {
               <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="Inviter par pseudo" aria-label="Pseudo à inviter" />
               <button type="submit" className="pt-btn on" disabled={!who.trim()}>Inviter</button>
             </form>
-            <p className="pt-dim small">Ou partage le code <b className="w">{r.code}</b> : le lien <code>/partie/{r.code}</code> fait entrer dans la partie.</p>
-          </aside>
+            <p className="pt-dim small">L’invitation s’affiche aussitôt chez l’étudiant, où qu’il soit dans l’intra. Quelqu’un qui quitte la partie peut être réinvité, même en cours de partie.</p>
+          </aside> : <aside className="pt-pn"><span className="pt-lab">INVITATIONS</span><p className="pt-dim small">C’est le meneur qui invite les étudiants en ligne.</p></aside>}
         </div>
       </Shell>
     );
@@ -296,6 +296,7 @@ export default function PartyRoom({ code }: { code: string }) {
         return <div key={m.id} className={`p ${st}`}>{hex(m, 44)}<div className="t"><b>{m.pseudo}{m.host ? ' ♛' : ''}</b><span>{r.phase === 'repart' && !m.answered ? 'SANS RÉPONSE' : lab}</span></div></div>;
       })}
       <span className="pt-sp" />
+      {host && <InviteMenu friends={friends} onInvite={invite} />}
       <div className="cnt"><b>{r.phase === 'correct' ? `${nReady} / ${n}` : `${nAns} / ${n}`}</b><span>{r.phase === 'correct' ? 'ont réarmé' : 'ont répondu'}</span></div>
     </div>
   );
@@ -413,6 +414,29 @@ export default function PartyRoom({ code }: { code: string }) {
   );
 }
 
+/** En cours de partie, le meneur peut (ré)inviter un étudiant en ligne. */
+function InviteMenu({ friends, onInvite }: { friends: Friend[]; onInvite: (p: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="pt-im">
+      <button type="button" className="pt-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>+ Inviter</button>
+      {open && (
+        <div className="pt-im-m" role="menu">
+          <form className="pt-inv" onSubmit={(e) => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('p') as HTMLInputElement).value; if (v.trim()) { onInvite(v); setOpen(false); } }}>
+            <input name="p" placeholder="Pseudo" aria-label="Pseudo à inviter" /><button type="submit" className="pt-btn on">OK</button>
+          </form>
+          {!friends.length && <p className="pt-dim small">Personne d’autre en ligne.</p>}
+          {friends.map((f) => (
+            <button key={f.pseudo} type="button" role="menuitem" disabled={f.invited} onClick={() => { onInvite(f.pseudo); setOpen(false); }}>
+              <b>{f.pseudo}</b><span>{f.invited ? 'invité' : f.where ?? 'en ligne'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return <div className="pt"><style>{CSS}</style>{children}</div>;
 }
@@ -435,6 +459,13 @@ const CSS = `
 .pt-top h1{margin:0;font:700 21px 'Space Grotesk',Inter,sans-serif}
 .pt-quit{width:38px;height:38px;flex:none;background:transparent;border:1px solid #24486E;color:#9DBDDC;cursor:pointer;font-size:14px}
 .pt-quit:hover{border-color:#E24B4A;color:#FFFFFF}
+.pt-live{display:inline-flex;align-items:center;gap:8px;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#7FD3A8}
+.pt-live i{width:8px;height:8px;border-radius:50%;background:#3FCF8E;box-shadow:0 0 10px #3FCF8E;animation:ptpulse 1.6s infinite}
+.pt-im{position:relative}
+.pt-im-m{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:230px;max-height:300px;overflow:auto;padding:8px;background:#0B2540;box-shadow:inset 0 0 0 1px #24486E,0 16px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:4px}
+.pt-im-m button{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;background:transparent;border:none;color:#EAF3FC;cursor:pointer;text-align:left;font:500 13px Inter,sans-serif}
+.pt-im-m button:hover:not(:disabled){background:#17375A}.pt-im-m button:disabled{opacity:.5;cursor:default}
+.pt-im-m button span{font-size:11px;color:#9DBDDC}
 .pt-code{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#0B2540;border:1px solid #24486E;color:#9DBDDC;cursor:pointer;font:500 12px Inter,sans-serif}
 .pt-code b{font:700 20px 'JetBrains Mono',monospace;letter-spacing:.3em;color:#FFFFFF}
 .pt-code:hover{border-color:#85B7EB}
@@ -482,7 +513,7 @@ const CSS = `
 .pt-inv{display:flex;gap:6px}
 .pt-inv input{flex:1;min-width:0;min-height:34px;padding:0 10px;background:#06182B;border:1px solid #24486E;color:#FFFFFF;font:500 13px Inter,sans-serif}
 .pt-inv input:focus{outline:none;border-color:#378ADD}
-.pt-party{flex-direction:row!important;align-items:center;gap:18px!important;flex-wrap:wrap;padding:12px 18px!important}
+.pt-party{clip-path:none!important;position:relative;z-index:5;flex-direction:row!important;align-items:center;gap:18px!important;flex-wrap:wrap;padding:12px 18px!important}
 .pt-party .p{display:flex;align-items:center;gap:10px;min-width:150px}
 .pt-party .t{display:flex;flex-direction:column;gap:3px}.pt-party .t b{font-size:13.5px}
 .pt-party .t span{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.12em}

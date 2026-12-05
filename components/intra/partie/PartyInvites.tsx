@@ -32,7 +32,7 @@ export default function PartyInvites() {
     return () => { supabase.removeChannel(ch); };
   }, [supabase, uid, load]);
 
-  const shown = list.filter((i) => !path.startsWith(`/partie/${i.code}`)).slice(0, 2);
+  const shown = list.slice(0, 2);
   if (!shown.length) return null;
   return (
     <div className="pinv" role="region" aria-label="Invitations à réviser">
@@ -42,7 +42,7 @@ export default function PartyInvites() {
           <span className="k">INVITATION · PARTIE DE RÉVISION</span>
           <p><b>{i.from ?? 'Quelqu’un'}</b> t’invite à réviser <b>{i.item}</b>{i.started ? ' (déjà commencée : tu rejoins en cours)' : ''}.</p>
           <div className="a">
-            <button type="button" className="go" onClick={() => { setList((l) => l.filter((x) => x.room !== i.room)); router.push(`/partie/${i.code}`); }}>REJOINDRE ›</button>
+            <button type="button" className="go" onClick={() => { setList((l) => l.filter((x) => x.room !== i.room)); if (path === `/partie/${i.code}`) window.location.reload(); else router.push(`/partie/${i.code}`); }}>REJOINDRE ›</button>
             <button type="button" className="no" onClick={async () => { setList((l) => l.filter((x) => x.room !== i.room)); await supabase.rpc('party_decline', { p_room: i.room }); }}>Pas maintenant</button>
           </div>
         </div>
