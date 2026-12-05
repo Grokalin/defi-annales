@@ -106,7 +106,7 @@ export default function Countdown({ items }: { items: CountdownItem[] }) {
 
 const CSS = `
 .n-cdside:empty,.n-cdbar:empty{display:none}
-.bx.compact .n-cdbar,.bx.compact .n-cdside,.bx.open .n-cdbar{display:none}
+.bx.compact .n-cdbar,.bx.compact .n-cdside{display:none}
 .cd-lab{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.12em;color:#FAC775}
 .cd-side{flex:none;display:flex;flex-direction:column;gap:6px;padding-left:28px;border-left:1px solid #24486E}
 @media (max-width:900px){.cd-side{padding-left:0;border-left:none}}
