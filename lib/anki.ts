@@ -203,6 +203,27 @@ function mediaEntries(b: Uint8Array) {
 const isZstd = (b: Uint8Array) => b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' };
 
+/** Correspondance nom du média → fichier dans le zip (ancien format JSON ou nouveau format protobuf + zstd). */
+async function mediaIndex(zip: JSZip): Promise<Record<string, string>> {
+  let media: Record<string, string> = {};
+  const mf = zip.file('media');
+  if (mf) {
+    let b = await mf.async('uint8array');
+    if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); media = mediaEntries(b); }
+    else { try { media = JSON.parse(new TextDecoder().decode(b)); } catch { media = {}; } }
+  }
+  return Object.fromEntries(Object.entries(media).map(([k, v]) => [v, k]));
+}
+/** Contenu d'un média du deck, ou null s'il manque. */
+async function mediaBlob(zip: JSZip, byName: Record<string, string>, name: string): Promise<Blob | null> {
+  const zipName = byName[name];
+  const zf = zipName != null ? zip.file(zipName) : null;
+  if (!zf) return null;
+  let b = await zf.async('uint8array');
+  if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); }
+  return new Blob([b as BlobPart], { type: MIME[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream' });
+}
+
 /** Masques d'un champ « Occlusion » : {{c3::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1:oi=1}} */
 export function parseOcclusion(field: string) {
   const byOrd: Record<number, IoShape[]> = {};
@@ -242,15 +263,7 @@ export async function readIoApkg(file: File): Promise<AnkiIoResult> {
   } finally {
     db.close();
   }
-  // correspondance numéro de fichier du zip → nom du média
-  let media: Record<string, string> = {};
-  const mf = zip.file('media');
-  if (mf) {
-    let b = await mf.async('uint8array');
-    if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); media = mediaEntries(b); }
-    else { try { media = JSON.parse(new TextDecoder().decode(b)); } catch { media = {}; } }
-  }
-  const byName: Record<string, string> = Object.fromEntries(Object.entries(media).map(([k, v]) => [v, k]));
+  const byName = await mediaIndex(zip);
 
   const images: AnkiIo[] = [];
   const count: Record<string, number> = {};
@@ -267,17 +280,96 @@ export async function readIoApkg(file: File): Promise<AnkiIoResult> {
     const deck = deckName[String(n.did)] ?? 'Sans deck';
     const header = htmlText(pick(names, fields, /^(header|en-?t[êe]te|titre)/i));
     const extra = htmlText(pick(names, fields, /^(back ?extra|extra|verso|remarques?)/i));
-    let blob: Blob | null = null;
-    const zipName = byName[src];
-    const zf = zipName != null ? zip.file(zipName) : null;
-    if (zf) {
-      let b = await zf.async('uint8array');
-      if (isZstd(b)) { const { decompress } = await import('fzstd'); b = decompress(b); }
-      blob = new Blob([b as BlobPart], { type: MIME[src.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream' });
-    } else missing++;
+    const blob = await mediaBlob(zip, byName, src);
+    if (!blob) missing++;
     images.push({ ref: `anki:${n.id}`, deck, title: header || src.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ') || 'Image', note: extra || null, mode, file: src, blob, masks, pixels });
     count[deck] = (count[deck] ?? 0) + 1;
   }
   const decks = Object.entries(count).map(([name, c]) => ({ name, n: c })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   return { decks, images, missing };
+}
+
+/* ---------------- flashcards (question / réponse) ---------------- */
+export type AnkiFc = { ref: string; deck: string; front: string; back: string; extra: string | null; theme: string | null; slide: number | null; media: string[] };
+export type AnkiFcResult = {
+  decks: { name: string; n: number }[]; cards: AnkiFc[];
+  skipped: { qcm: number; io: number; empty: number }; media: Record<string, Blob>; missing: number;
+};
+
+const CLOZE = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+const imgNames = (h: string) => Array.from(h.matchAll(/<img[^>]*\bsrc=["']?([^"' >]+)/gi)).map((m) => decode(m[1]));
+const noSound = (h: string) => h.replace(/\[sound:[^\]]*\]/g, '');
+const filled = (h: string) => !!htmlText(h) || /<img\b/i.test(h);
+
+/**
+ * Ouvre un .apkg et en tire des flashcards : notes question/réponse (Basique, types personnalisés…)
+ * et textes à trous (une carte par trou c1, c2…). Les QCM et les images occlusion sont laissés de côté.
+ */
+export async function readFcApkg(file: File): Promise<AnkiFcResult> {
+  const { zip, db } = await openApkg(file);
+  let notes: Record<string, unknown>[] = [];
+  let deckName: Record<string, string> = {}, fieldNames: Record<string, string[]> = {};
+  try {
+    ({ deckName, fieldNames } = schemaOf(db));
+    notes = notesOf(db);
+  } finally {
+    db.close();
+  }
+  const cards: AnkiFc[] = [];
+  const count: Record<string, number> = {};
+  const skipped = { qcm: 0, io: 0, empty: 0 };
+  for (const n of notes) {
+    const fields = String(n.flds).split('\x1f').map(noSound);
+    const names = fieldNames[String(n.mid)] ?? [];
+    const deck = deckName[String(n.did)] ?? 'Sans deck';
+    const tags = String(n.tags || '').trim().split(/\s+/).filter(Boolean);
+    if (fields.some((f) => /image-occlusion:/i.test(f))) { skipped.io++; continue; }
+    if (noteToQuestion(names, fields, tags, deck, '')) { skipped.qcm++; continue; }
+
+    const idx = (rx: RegExp) => names.findIndex((x) => rx.test((x || '').trim()));
+    const iTheme = idx(/^(th[eè]me|chapitre|partie|section)/i), iSlide = idx(/^(diapo|slide|page)/i);
+    const theme = iTheme >= 0 ? htmlText(fields[iTheme]) || null : null;
+    const slideN = iSlide >= 0 ? parseInt(htmlText(fields[iSlide]), 10) : NaN;
+    const slide = Number.isFinite(slideN) && slideN > 0 ? slideN : null;
+    const extraOf = (used: number[]) => {
+      const parts = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !used.includes(i) && i !== iTheme && i !== iSlide && filled(f));
+      if (!parts.length) return null;
+      return parts.length === 1 ? parts[0].f : parts.map(({ f, i }) => `<p><b>${names[i] ?? ''}</b><br>${f}</p>`).join('');
+    };
+    const push = (ref: string, front: string, back: string, extra: string | null) => {
+      cards.push({ ref, deck, front, back, extra, theme, slide, media: Array.from(new Set([front, back, extra ?? ''].flatMap(imgNames))) });
+      count[deck] = (count[deck] ?? 0) + 1;
+    };
+
+    const iCloze = fields.findIndex((f) => /\{\{c\d+::/.test(f));
+    if (iCloze >= 0) {
+      // texte à trous : une carte par numéro de trou
+      const text = fields[iCloze];
+      const ords = Array.from(new Set(Array.from(text.matchAll(CLOZE)).map((m) => Number(m[1])))).sort((a, b) => a - b);
+      const extra = extraOf([iCloze]);
+      for (const o of ords) {
+        const front = text.replace(CLOZE, (_m, k, ans, hint) => (Number(k) === o ? `<span class="cz">[${hint ? hint : '…'}]</span>` : ans));
+        const back = text.replace(CLOZE, (_m, k, ans) => (Number(k) === o ? `<span class="cz">${ans}</span>` : ans));
+        push(`anki:${n.id}:c${o}`, front, back, extra);
+      }
+      continue;
+    }
+    let iF = idx(/^(question|recto|front|avant|[ée]nonc[ée]|terme|notion|mot|q)\b/i);
+    let iB = idx(/^(r[ée]ponse|verso|back|arri[èe]re|d[ée]finition|correction|explication|r)\b/i);
+    if (iF < 0) iF = 0;
+    if (iB < 0 || iB === iF) iB = fields.findIndex((f, i) => i !== iF && filled(f));
+    const front = fields[iF] ?? '', back = iB >= 0 ? fields[iB] ?? '' : '';
+    if (!filled(front) || !filled(back)) { skipped.empty++; continue; }
+    push(`anki:${n.id}`, front, back, extraOf([iF, iB]));
+  }
+
+  const byName = await mediaIndex(zip);
+  const media: Record<string, Blob> = {};
+  let missing = 0;
+  for (const name of new Set(cards.flatMap((c) => c.media))) {
+    const b = await mediaBlob(zip, byName, name);
+    if (b) media[name] = b; else missing++;
+  }
+  const decks = Object.entries(count).map(([name, c]) => ({ name, n: c })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  return { decks, cards, skipped, media, missing };
 }

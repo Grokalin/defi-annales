@@ -25,6 +25,7 @@ type Page = {
 };
 const SIDE: BlockKey[] = ['revoir', 'tombe', 'classement'];
 type IoOverview = { images: number; total: number; due: number; unseen: number; learning: number; acquired: number; next_due: string | null };
+type FcOverview = { total: number; due: number; unseen: number; learning: number; acquired: number; next_due: string | null };
 
 /** Page d'un cours côté étudiant : l'astre, les annales, l'entraînement, les ressources, la révision et le classement. */
 export default function CoursPage({ itemId }: { itemId: string }) {
@@ -38,6 +39,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const [joining, setJoining] = useState(false);
   const [steps, setSteps] = useState<Steps | null>(null);
   const [io, setIo] = useState<IoOverview | null>(null);
+  const [fc, setFc] = useState<FcOverview | null>(null);
   const [lock, setLock] = useState<{ item: { title: string } | null; locked: { parent_id?: string; parent_title?: string | null; fog?: boolean; center?: boolean; ring_name?: string; front_name?: string } } | null>(null);
 
   const load = useCallback(async () => {
@@ -48,6 +50,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   }, [supabase, itemId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { supabase.rpc('io_overview', { p_item: itemId }).then(({ data, error }) => { if (!error) setIo(data as IoOverview | null); }); }, [supabase, itemId]);
+  useEffect(() => { supabase.rpc('fc_overview', { p_item: itemId }).then(({ data, error }) => { if (!error) setFc(data as FcOverview | null); }); }, [supabase, itemId]);
   const loadSteps = useCallback(async () => {
     const { data, error } = await supabase.rpc('project_steps', { p_item: itemId });
     if (!error) setSteps(data as Steps);
@@ -207,6 +210,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     if (k === 'qcm') {
       const t = p.train;
       const ioOn = !!io && io.total > 0;
+      const fcOn = !!fc && fc.total > 0;
       const fresh = t ? Math.min(10, t.unseen) : 0;
       const today = t ? t.due + fresh : 0;
       const tot = t ? t.unseen + t.learning + t.acquired : p.counts.qcm;
@@ -214,7 +218,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       return (
         <section key={k} id="etape-qcm" className={`n-card cp-card cp-train ${stepClass(k)}`}>
           <div className="cp-ch">{stepHead(k, 'Entraînement')}</div>
-          {!hasQcm ? (ioOn ? null : <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p>) : !t ? (
+          {!hasQcm ? (ioOn || fcOn ? null : <p className="cp-dim">Pas encore de QCM d&apos;entraînement pour ce projet.</p>) : !t ? (
             <a href={go('mode=qcm')} className="cp-btn">Lancer {Math.min(p.settings.session_size, p.counts.qcm)} QCM</a>
           ) : (
             <>
@@ -256,6 +260,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               ) : null}
             </>
           )}
+          {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
           {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
         </section>
       );
@@ -619,6 +624,7 @@ const CSS = `
 .cp-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.cp-modes.two{grid-template-columns:repeat(2,1fr)}
 .cp-io{display:flex;flex-direction:column;gap:12px;padding-top:16px;margin-top:4px;border-top:1px solid #17375A}.cp-io:first-of-type{border-top:none;padding-top:0}
 .cp-ioh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.cp-today.fc{background:radial-gradient(ellipse at 0% 0%,rgba(55,138,221,.32),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(133,183,235,.4)}
 .cp-today.io{background:radial-gradient(ellipse at 0% 0%,rgba(239,159,39,.28),transparent 60%),#10304F;box-shadow:inset 0 0 0 1px rgba(239,159,39,.35)}
 .cp-mode{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:8px;background:#10304F;border:1px solid #24486E;color:#FFFFFF;text-decoration:none;transition:border-color .2s,transform .2s}
 .cp-mode:hover{border-color:#85B7EB;transform:translateY(-2px)}
@@ -712,6 +718,37 @@ a.cp-today:hover{transform:translateY(-2px)}
 .cp-tl .hx em{font:700 9.5px 'JetBrains Mono',monospace;font-style:normal;padding:2px 5px;border-radius:3px;background:#F09595;color:#0B2540}
 @media (max-width:700px){.cp-tl li{grid-template-columns:34px minmax(0,1fr) auto}.cp-tl .sbar{display:none}.cp-today{flex-direction:column;align-items:stretch}}
 `;
+
+/** Entraînement · flashcards (question / réponse à restituer). */
+function FcBlock({ fc, href }: { fc: FcOverview; href: (mode: string) => string }) {
+  const fresh = Math.min(20, fc.unseen);
+  const today = fc.due + fresh;
+  const nextDue = fc.next_due ? new Date(`${fc.next_due}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : null;
+  return (
+    <div className="cp-io">
+      <div className="cp-ioh"><span className="k">FLASHCARDS</span><span className="cp-dim small">{fc.total} carte{fc.total > 1 ? 's' : ''} · question / réponse</span></div>
+      {today > 0 ? (
+        <a href={href('jour')} className="cp-today fc">
+          <span className="tl"><span className="k">FLASHCARDS · DU JOUR</span>
+            <b>{[fc.due && `${fc.due} carte${fc.due > 1 ? 's' : ''} à revoir`, fresh && `${fresh} nouvelle${fresh > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}</b>
+            <span className="cp-dim small">Réponds de tête, retourne la carte, puis dis si c’était bon.</span></span>
+          <span className="go">▶ Commencer</span>
+        </a>
+      ) : (
+        <div className="cp-today done"><span className="tl"><span className="k">FLASHCARDS · DU JOUR</span><b>Rien à revoir aujourd&apos;hui ✓</b>
+          <span className="cp-dim small">{nextDue ? `Prochaine révision ${nextDue}.` : 'Toutes les cartes sont acquises.'}</span></span></div>
+      )}
+      <div className="cp-modes two">
+        <a href={href('tout')} className="cp-mode"><b>Toutes les cartes</b><span>Le paquet entier, dans l&apos;ordre</span></a>
+        <a href={href('partiel')} className="cp-mode"><b>Veille de partiel</b><span>Tout revoir, sans toucher au planning</span></a>
+      </div>
+      <div className="cp-states" aria-label={`${fc.acquired} acquises, ${fc.learning} en cours, ${fc.unseen} nouvelles`}>
+        <span className="sbar">{fc.acquired > 0 && <i className="a" style={{ flex: fc.acquired }} />}{fc.learning > 0 && <i className="c" style={{ flex: fc.learning }} />}{fc.unseen > 0 && <i className="n" style={{ flex: fc.unseen }} />}</span>
+        <span className="lg"><span><i className="a" />{fc.acquired} acquise{fc.acquired > 1 ? 's' : ''}</span><span><i className="c" />{fc.learning} en cours</span><span><i className="n" />{fc.unseen} nouvelle{fc.unseen > 1 ? 's' : ''}</span></span>
+      </div>
+    </div>
+  );
+}
 
 /** Entraînement · images à légender (image occlusion). */
 function IoBlock({ io, href }: { io: IoOverview; href: (mode: string) => string }) {
