@@ -7,7 +7,7 @@ import { fileUrl, isR2, r2Enabled, removeFiles, uploadR2 } from '@/lib/upload';
 type F = { path: string; size: number | null; title: string | null; src: 'ressource' | 'image' };
 type O = { path: string; size: number };
 
-const fmt = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2).replace('.', ',')} Go` : b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(b / 1e3))} Ko`);
+const fmt = (b: number) => (b <= 0 ? "0 Mo" : b >= 1e9 ? `${(b / 1e9).toFixed(2).replace('.', ',')} Go` : b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(b / 1e3))} Ko`);
 const sum = (l: { size: number | null }[]) => l.reduce((a, f) => a + (f.size ?? 0), 0);
 
 /** Bocal : où sont stockés les fichiers de l'Holodex, transfert vers Cloudflare R2, ménage de l'ancien stockage. */
