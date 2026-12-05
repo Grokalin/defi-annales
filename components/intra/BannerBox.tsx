@@ -52,14 +52,14 @@ const CSS = `
 .bx.gone .n-banner-n{display:none}
 .bx .n-banner-n{position:relative;z-index:3;transition:transform .38s ${E}}
 /* une seule ligne : avatar (niveau en médaillon) · pseudo · barre de niveau · décompte */
-.bx .n-bt{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:20px 36px;padding:24px 34px;transition:padding .38s ${E},gap .38s ${E}}
-.bx .n-hexwrap{position:relative;width:118px;height:118px;flex:none;transition:width .38s ${E},height .38s ${E}}
-.bx .n-hex{width:92px;height:92px;font-size:32px;transition:width .38s ${E},height .38s ${E},font-size .38s ${E}}
-.bx .n-lvlbadge{position:absolute;right:-6px;bottom:-2px;width:50px;height:50px;transition:width .38s ${E},height .38s ${E}}
+.bx .n-bt{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:16px 34px;padding:18px 30px;transition:padding .38s ${E},gap .38s ${E}}
+.bx .n-hexwrap{position:relative;width:100px;height:100px;flex:none;transition:width .38s ${E},height .38s ${E}}
+.bx .n-hex{width:78px;height:78px;font-size:27px;transition:width .38s ${E},height .38s ${E},font-size .38s ${E}}
+.bx .n-lvlbadge{position:absolute;right:-6px;bottom:-2px;width:44px;height:44px;transition:width .38s ${E},height .38s ${E}}
 .bx .n-lvlhex::after{inset:4px}
-.bx .n-lvlnum{font-size:22px;transition:font-size .38s ${E}}
+.bx .n-lvlnum{font-size:19px;transition:font-size .38s ${E}}
 .bx .n-bn{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px;transition:gap .38s ${E}}
-.bx .n-bpseudo{font:700 30px 'JetBrains Mono',monospace;color:#FFFFFF;overflow-wrap:anywhere;transition:font-size .38s ${E}}
+.bx .n-bpseudo{font:700 27px 'JetBrains Mono',monospace;color:#FFFFFF;overflow-wrap:anywhere;transition:font-size .38s ${E}}
 .bx .n-bsub{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:15px;color:#CFE3F7;max-height:60px;overflow:hidden;transition:max-height .38s ${E},opacity .2s ease}
 .bx .n-online{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#9FE1CB}
 .bx .n-online span{width:8px;height:8px;border-radius:4px;background:#3FCF8E}

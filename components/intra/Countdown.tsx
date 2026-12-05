@@ -118,13 +118,13 @@ const CSS = `
 .cd-sep{font:700 22px 'JetBrains Mono',monospace;color:#24486E;padding-bottom:16px}
 .cd-side small{font-size:12px;color:#9DBDDC}.cd-side small em{font-style:normal;color:#CFE3F7}
 .cd-side .cd-done{color:#9FE1CB}
-.n-cdbar{padding:0 34px 22px}
-.cd-bar{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr);gap:24px;align-items:center;padding:10px 20px;background:rgba(6,24,43,.55);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+.n-cdbar{padding:0 30px 18px}
+.cd-bar{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr);gap:24px;align-items:center;padding:6px 20px;background:rgba(6,24,43,.55);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
 @media (max-width:760px){.cd-bar{grid-template-columns:1fr}}
 .cd-big{display:flex;flex-direction:column;gap:2px;min-width:0}
-.cd-big b{font:700 28px/1.05 'JetBrains Mono',monospace;color:#FAC775}.cd-big b.ok{color:#9FE1CB}
+.cd-big b{font:700 26px/1.05 'JetBrains Mono',monospace;color:#FAC775}.cd-big b.ok{color:#9FE1CB}
 .cd-big span:last-child{font-size:12px;color:#CFE3F7}
-.cd-track{position:relative;height:74px;margin-right:40px}
+.cd-track{position:relative;height:70px;margin-right:40px}
 .cd-line{position:absolute;left:0;right:0;top:36px;height:2px;background:#24486E}
 .cd-wk{position:absolute;top:33px;width:1px;height:8px;background:#24486E}
 .cd-now{position:absolute;left:0;top:28px;width:2px;height:18px;background:#85B7EB}
