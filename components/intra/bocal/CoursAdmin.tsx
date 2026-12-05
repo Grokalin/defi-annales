@@ -7,7 +7,7 @@ import { DOC_CATS, docCat, fileSize, kindOfFile, safeName, type DocCategory, typ
 import { deckMatches, readApkg, type AnkiQ, type AnkiResult } from '@/lib/anki';
 import { CSS as BOCAL_CSS } from '../Bocal';
 import { CARD_STYLES, styleOf } from '../cours/cardStyles';
-import { MAX_UPLOAD, uploadFile } from '@/lib/upload';
+import { MAX_UPLOAD, fileUrl, removeFiles, uploadFile } from '@/lib/upload';
 import QcmBase, { type Focus, type QStat } from './QcmBase';
 import ProjetSuivi, { useCmPages } from './ProjetSuivi';
 import IoAdmin from './IoAdmin';
@@ -300,31 +300,31 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   };
   const addFile = async (file: File, category: DocCategory) => {
     if (!item) return;
-    if (file.size > MAX_UPLOAD) return fail(`Fichier trop lourd (${fileSize(file.size)}) : 150 Mo au maximum.`);
+    if (file.size > MAX_UPLOAD) return fail(`Fichier trop lourd (${fileSize(file.size)}) : 2 Go au maximum.`);
     setBusy((n) => n + 1);
-    const path = `${item.ue_id}/${itemId}/${Date.now()}-${safeName(file.name)}`;
     setUpPct(0);
-    const up = await uploadFile(supabase, 'ressources', path, file, setUpPct);
+    const up = await uploadFile(supabase, `${item.ue_id}/${itemId}/${Date.now()}-${safeName(file.name)}`, file, setUpPct);
+    const path = up.path;
     setUpPct(null);
     if (up.error) { setBusy((n) => n - 1); return fail(up.error); }
     const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: kindOfFile(file), category, title: file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), storage_path: path, size_bytes: file.size, position: res.length }).select(R_COLS).single();
     setBusy((n) => n - 1);
-    if (error) { await supabase.storage.from('ressources').remove([path]); return fail(migr17(error.message)); }
+    if (error) { await removeFiles(supabase, [path]); return fail(migr17(error.message)); }
     setRes((l) => [...l, data as ResourceRow]);
     say(`${docCat(category).label} déposé`);
   };
   const removeRes = async (r: ResourceRow) => {
     const { error } = await supabase.from('ue_resources').delete().eq('id', r.id);
     if (error) return fail(error.message);
-    if (r.storage_path) await supabase.storage.from('ressources').remove([r.storage_path]);
+    if (r.storage_path) await removeFiles(supabase, [r.storage_path]);
     setRes((l) => l.filter((x) => x.id !== r.id));
   };
   const openRes = async (r: ResourceRow) => {
     if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
     if (!r.storage_path) return;
-    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
-    if (error) return fail(error.message);
-    window.open(data.signedUrl, '_blank', 'noopener');
+    const { url, error } = await fileUrl(supabase, r.storage_path);
+    if (!url) return fail(error ?? 'Fichier introuvable');
+    window.open(url, '_blank', 'noopener');
   };
 
   /* ---------- rendu ---------- */
@@ -797,7 +797,7 @@ function Resources({ res, addLink, addFile, removeRes, openRes, patch }: {
         ) : (
           <div className="bc-filters">
             <button type="button" className="bc-mini good" onClick={() => file.current?.click()}>
-              Déposer {cat === 'audio' ? 'un fichier audio' : cat === 'video' ? 'une vidéo (150 Mo max)' : cat === 'autre' ? 'un fichier' : 'un PDF'}
+              Déposer {cat === 'audio' ? 'un fichier audio' : cat === 'video' ? 'une vidéo (mp4, 2 Go max)' : cat === 'autre' ? 'un fichier' : 'un PDF'}
             </button>
             <button type="button" className="bc-mini" onClick={() => setLinking(true)}>+ Lien{cat === 'video' ? ' (YouTube…)' : cat === 'audio' ? ' (podcast…)' : ''}</button>
             <input ref={file} type="file" accept={c.accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addFile(f, cat); e.target.value = ''; }} />

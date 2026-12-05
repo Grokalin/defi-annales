@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import { STAR_LABEL, levelOf, type Mastery, type Opt } from '@/lib/cours';
 import { CARD_CSS, CARD_FONTS, styleOf } from './cardStyles';
 import PdfPage from './PdfPage';
+import { fileUrl } from '@/lib/upload';
 
 type Q = { id: string; kind: 'annale' | 'entrainement'; theme: string | null; stem: string; options: Opt[]; single: boolean; source: string };
 type Start = {
@@ -123,9 +124,9 @@ export default function CoursSession({ itemId, mode, annale, theme }: { itemId: 
   const openHolodex = async () => {
     if (!s?.pdf) return;
     if (!pdfUrl) {
-      const { data } = await supabase.storage.from('ressources').createSignedUrl(s.pdf, 3600);
-      if (!data) return;
-      setPdfUrl(data.signedUrl);
+      const { url } = await fileUrl(supabase, s.pdf);
+      if (!url) return;
+      setPdfUrl(url);
     }
     setDrawer(true);
   };

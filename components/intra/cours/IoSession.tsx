@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { IoShape } from '@/lib/anki';
 import { SR_CSS } from './CoursSession';
+import { fileUrl, fileUrls } from '@/lib/upload';
 
 type Mask = { id: string; ord: number; label: string | null; shapes: IoShape[] };
 type Img = { id: string; title: string; path: string; width: number | null; height: number | null; mode: 'all' | 'one'; theme: string | null; slide: number | null; note: string | null; masks: Mask[] };
@@ -46,8 +47,7 @@ export default function IoSession({ itemId, mode }: { itemId: string; mode: stri
       if (error) { setErr(error.message); return; }
       const d = data as Start;
       const paths = Array.from(new Set(d.images.map((i) => i.path)));
-      const { data: signed } = await supabase.storage.from('ressources').createSignedUrls(paths, 3600);
-      const byPath = Object.fromEntries((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+      const byPath = await fileUrls(supabase, paths);
       setUrls(Object.fromEntries(d.images.map((i) => [i.id, byPath[i.path] ?? ''])));
       setQueue(d.cards.map((c) => ({ ...c, retry: 0 })));
       setS(d);
@@ -182,8 +182,8 @@ export default function IoSession({ itemId, mode }: { itemId: string; mode: stri
                   <span className="k">RÉPONSE</span>
                   <b>{mask.label || 'Regarde la légende dévoilée'}</b>
                   {s.pdf && img.slide ? <button type="button" className="src" onClick={async () => {
-                    const { data } = await supabase.storage.from('ressources').createSignedUrl(s.pdf!, 3600);
-                    if (data) window.open(`${data.signedUrl}#page=${img.slide}`, '_blank', 'noopener');
+                    const { url } = await fileUrl(supabase, s.pdf!);
+                    if (url) window.open(`${url}#page=${img.slide}`, '_blank', 'noopener');
                   }}><i>CM</i>Diapo {img.slide}</button> : null}
                 </div>
               )}

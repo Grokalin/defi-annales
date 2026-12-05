@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { deckMatches, readIoApkg, type AnkiIo, type AnkiIoResult, type IoShape } from '@/lib/anki';
-import { uploadFile } from '@/lib/upload';
+import { fileUrls, removeFiles, uploadFile } from '@/lib/upload';
 
 type Status = 'brouillon' | 'validee' | 'archivee';
 type Group = 'review' | 'live' | 'hidden';
@@ -48,8 +48,7 @@ export default function IoAdmin({ supabase, itemId, title, themes, onCount, onEr
   const sign = useCallback(async (list: IoImage[]) => {
     const paths = list.map((i) => i.storage_path).filter(Boolean);
     if (!paths.length) return;
-    const { data } = await supabase.storage.from('ressources').createSignedUrls(paths, 3600);
-    const byPath = Object.fromEntries((data ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+    const byPath = await fileUrls(supabase, paths);
     setUrls((u) => ({ ...u, ...Object.fromEntries(list.map((i) => [i.id, byPath[i.storage_path] ?? ''])) }));
   }, [supabase]);
 
@@ -109,18 +108,18 @@ export default function IoAdmin({ supabase, itemId, title, themes, onCount, onEr
     setSel(null);
     const { error } = await supabase.from('io_images').delete().eq('id', im.id);
     if (error) { onError(error.message); return; }
-    await supabase.storage.from('ressources').remove([im.storage_path]);
+    await removeFiles(supabase, [im.storage_path]);
   };
 
   /* ---------- nouvelle image, import Anki ---------- */
   const storeImage = async (blob: Blob, name: string, extra: Partial<IoImage>, shapesByOrd?: { ord: number; label: string | null; shapes: IoShape[] }[], pixels?: boolean) => {
     const d = await dims(blob);
     if (!d) throw new Error(`Image illisible : ${name}`);
-    const path = `io/${itemId}/${crypto.randomUUID()}.${extOf(name, blob.type)}`;
-    const up = await uploadFile(supabase, 'ressources', path, new File([blob], name, { type: blob.type || 'image/png' }));
+    const up = await uploadFile(supabase, `io/${itemId}/${crypto.randomUUID()}.${extOf(name, blob.type)}`, new File([blob], name, { type: blob.type || 'image/png' }));
+    const path = up.path;
     if (up.error) throw new Error(up.error);
     const { data, error } = await supabase.from('io_images').insert({ item_id: itemId, title: name, storage_path: path, width: d.w, height: d.h, position: (imgs?.length ?? 0), ...extra }).select(I_COLS).single();
-    if (error) { await supabase.storage.from('ressources').remove([path]); throw new Error(error.message); }
+    if (error) { await removeFiles(supabase, [path]); throw new Error(error.message); }
     const im = data as IoImage;
     if (shapesByOrd?.length) {
       const norm = (s: IoShape): IoShape => round(pixels ? { ...s, x: s.x / d.w, y: s.y / d.h, w: s.w / d.w, h: s.h / d.h } : s);

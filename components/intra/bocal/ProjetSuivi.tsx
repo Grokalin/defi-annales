@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { QRow } from '@/lib/cours';
 import { groupOf } from './QcmBase';
+import { fileUrl } from '@/lib/upload';
 
 type Stats = {
   enrolled: number; active7: number; answers7: number; answers_prev7: number; rate30: number | null;
@@ -22,11 +23,11 @@ export function useCmPages(cm: { storage_path: string } | null) {
     let alive = true;
     (async () => {
       try {
-        const { data } = await supabase.storage.from('ressources').createSignedUrl(cm.storage_path, 600);
-        if (!data) return;
+        const { url } = await fileUrl(supabase, cm.storage_path, { ttl: 600 });
+        if (!url) return;
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-        const doc = await pdfjs.getDocument({ url: data.signedUrl }).promise;
+        const doc = await pdfjs.getDocument({ url }).promise;
         if (alive) setPages(doc.numPages);
         doc.destroy();
       } catch { /* pas de PDF lisible : la couverture se contente des diapos citées */ }

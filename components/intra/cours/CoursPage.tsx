@@ -6,6 +6,7 @@ import { BLOCKS, DEFAULT_BLOCKS, STAR_LABEL, type Block, type BlockKey, type Mas
 import { DOC_CATS, docCat, fileSize, type DocCategory } from '@/lib/ue';
 import { STAR_CSS } from './stars';
 import PdfThumb from './PdfThumb';
+import { fileUrl } from '@/lib/upload';
 
 type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
 type Ranking = { top: Rank[]; me: Rank | null; count: number };
@@ -62,32 +63,31 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
     if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
     if (!r.storage_path) return;
-    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
-    if (error) { setErr(error.message); return; }
-    if (r.kind === 'pdf' || r.kind === 'video') setReader({ title: r.title, url: data.signedUrl, kind: r.kind });
-    else if (r.kind === 'audio') setListening({ id: r.id, url: data.signedUrl });
-    else window.open(data.signedUrl, '_blank', 'noopener');
+    const { url, error } = await fileUrl(supabase, r.storage_path);
+    if (!url) { setErr(error ?? 'Fichier introuvable'); return; }
+    if (r.kind === 'pdf' || r.kind === 'video') setReader({ title: r.title, url, kind: r.kind });
+    else if (r.kind === 'audio') setListening({ id: r.id, url });
+    else window.open(url, '_blank', 'noopener');
   };
 
   const signed = useCallback(async (path: string) => {
-    const { data } = await supabase.storage.from('ressources').createSignedUrl(path, 3600);
-    return data?.signedUrl ?? null;
+    return (await fileUrl(supabase, path)).url;
   }, [supabase]);
   const download = async (r: Page['resources'][number]) => {
     if (!r.storage_path) return;
     supabase.rpc('project_view_resource', { p_resource: r.id }).then(({ error }) => { if (!error) loadSteps(); });
     const ext = r.storage_path.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '';
-    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 600, { download: `${r.title}${ext}` });
-    if (error) { setErr(error.message); return; }
-    window.location.href = data.signedUrl;
+    const { url, error } = await fileUrl(supabase, r.storage_path, { download: `${r.title}${ext}`, ttl: 600 });
+    if (!url) { setErr(error ?? 'Fichier introuvable'); return; }
+    window.location.href = url;
   };
 
   const openCm = async (page: number) => {
     if (!p?.cm) return;
     supabase.rpc('project_view_resource', { p_resource: p.cm.id }).then(({ error }) => { if (!error) loadSteps(); });
-    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(p.cm.storage_path, 3600);
-    if (error) { setErr(error.message); return; }
-    setReader({ title: p.cm.title, url: `${data.signedUrl}#page=${page}`, kind: 'pdf' });
+    const { url, error } = await fileUrl(supabase, p.cm.storage_path);
+    if (!url) { setErr(error ?? 'Fichier introuvable'); return; }
+    setReader({ title: p.cm.title, url: `${url}#page=${page}`, kind: 'pdf' });
   };
 
   const enroll = async () => {

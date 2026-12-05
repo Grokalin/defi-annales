@@ -1,5 +1,5 @@
 'use client';
-import { MAX_UPLOAD, uploadFile } from '@/lib/upload';
+import { MAX_UPLOAD, fileUrl, removeFiles, uploadFile } from '@/lib/upload';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -179,7 +179,7 @@ export default function UEEditor({ id }: { id: string }) {
     const { error } = await supabase.from('ue_items').delete().eq('id', iid);
     if (error) return fail(error.message);
     const paths = res.filter((r) => r.item_id === iid && r.storage_path).map((r) => r.storage_path as string);
-    if (paths.length) await supabase.storage.from('ressources').remove(paths);
+    if (paths.length) await removeFiles(supabase, paths);
     setItems((l) => l.filter((i) => i.id !== iid).map((i) => (i.parent_id === iid ? { ...i, parent_id: null } : i)));
     setRes((l) => l.filter((r) => r.item_id !== iid));
     setSel(null);
@@ -192,7 +192,7 @@ export default function UEEditor({ id }: { id: string }) {
     if (error) return fail(error.message);
     const gone = new Set(items.filter((i) => i.subject_id === sid).map((i) => i.id));
     const paths = res.filter((r) => gone.has(r.item_id) && r.storage_path).map((r) => r.storage_path as string);
-    if (paths.length) await supabase.storage.from('ressources').remove(paths);
+    if (paths.length) await removeFiles(supabase, paths);
     setSubjects((l) => l.filter((s) => s.id !== sid));
     setItems((l) => l.filter((i) => !gone.has(i.id)));
     setRes((l) => l.filter((r) => !gone.has(r.item_id)));
@@ -263,10 +263,10 @@ export default function UEEditor({ id }: { id: string }) {
     refreshUe();
   };
   const addPdf = async (itemId: string, file: File) => {
-    if (file.size > MAX_UPLOAD) return fail('Fichier trop lourd : 150 Mo au maximum.');
+    if (file.size > MAX_UPLOAD) return fail('Fichier trop lourd : 2 Go au maximum.');
     setBusy((n) => n + 1);
-    const path = `${id}/${itemId}/${Date.now()}-${safeName(file.name)}`;
-    const up = await uploadFile(supabase, 'ressources', path, file);
+    const up = await uploadFile(supabase, `${id}/${itemId}/${Date.now()}-${safeName(file.name)}`, file);
+    const path = up.path;
     if (up.error) { setBusy((n) => n - 1); return fail(/bucket/i.test(up.error) ? `Stockage introuvable : lance ${MIGRATION_UE} dans Supabase.` : up.error); }
     const position = res.filter((r) => r.item_id === itemId).length;
     const { data, error } = await supabase.from('ue_resources').insert({ item_id: itemId, kind: kindOfFile(file), category: catOfFile(file), title: file.name.replace(/\.[a-z0-9]{2,4}$/i, ''), storage_path: path, size_bytes: file.size, position }).select('*').single();
@@ -279,16 +279,16 @@ export default function UEEditor({ id }: { id: string }) {
   const removeRes = async (r: ResourceRow) => {
     const { error } = await supabase.from('ue_resources').delete().eq('id', r.id);
     if (error) return fail(error.message);
-    if (r.storage_path) await supabase.storage.from('ressources').remove([r.storage_path]);
+    if (r.storage_path) await removeFiles(supabase, [r.storage_path]);
     setRes((l) => l.filter((x) => x.id !== r.id));
     refreshUe();
   };
   const openRes = async (r: ResourceRow) => {
     if (r.url) { window.open(r.url, '_blank', 'noopener'); return; }
     if (!r.storage_path) return;
-    const { data, error } = await supabase.storage.from('ressources').createSignedUrl(r.storage_path, 3600);
-    if (error) return fail(error.message);
-    window.open(data.signedUrl, '_blank', 'noopener');
+    const { url, error } = await fileUrl(supabase, r.storage_path);
+    if (!url) return fail(error ?? 'Fichier introuvable');
+    window.open(url, '_blank', 'noopener');
   };
 
   /* ---------- publication ---------- */
@@ -313,7 +313,7 @@ export default function UEEditor({ id }: { id: string }) {
     const paths = res.filter((r) => r.storage_path).map((r) => r.storage_path as string);
     const { error } = await supabase.from('ues').delete().eq('id', id);
     if (error) return fail(error.message);
-    if (paths.length) await supabase.storage.from('ressources').remove(paths);
+    if (paths.length) await removeFiles(supabase, paths);
     router.push('/bocal?onglet=hg');
   };
 

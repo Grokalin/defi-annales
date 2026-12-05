@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import { LETTERS, issueOf, plain, type Opt, type QRow } from '@/lib/cours';
 import { CARD_CSS, CARD_FONTS, styleOf } from '../cours/cardStyles';
 import PdfPage from '../cours/PdfPage';
+import { fileUrl } from '@/lib/upload';
 
 export type QStat = { n: number; rate: number; picks: Record<string, number> | null };
 export type Focus = { nonce: number; status?: Group; theme?: string; sel?: string; slide?: number | null };
@@ -42,7 +43,7 @@ export default function QcmBase({ qs, themes, style, cm, pages, stats, focus, pa
   }, [focus?.nonce]);
   useEffect(() => {
     if (!cm) return;
-    supabase.storage.from('ressources').createSignedUrl(cm.storage_path, 3600).then(({ data }) => setCmUrl(data?.signedUrl ?? null));
+    fileUrl(supabase, cm.storage_path).then(({ url }) => setCmUrl(url));
   }, [supabase, cm]);
   useEffect(() => setConfirm(false), [sel]);
 
