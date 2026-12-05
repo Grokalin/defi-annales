@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 
 type Inv = { room: string; code: string; item: string; from: string | null; mode?: string; started: boolean; at: string };
 
-const WHAT: Record<string, string> = { fc: 'les flashcards', entrainement: 'les QCM', annale: 'les annales' };
+const WHAT: Record<string, string> = { fc: 'les flashcards', io: 'les images', cartes: 'les flashcards et les images', entrainement: 'les QCM', annale: 'les annales' };
 /** En pleine séance (QCM, flashcards, images) : une petite puce au lieu de la grande carte. */
 const inSession = (p: string) => /^\/cours\/[0-9a-f-]{36}\/(session|flash|io)/i.test(p);
 

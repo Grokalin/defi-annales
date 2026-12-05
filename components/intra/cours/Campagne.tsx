@@ -20,7 +20,7 @@ export type Camp = {
   me: { dnd: boolean; pseudo: string | null } | null;
   live: Peer[]; live_count: number;
   hosting: { code: string; item: string; here: boolean } | null;
-  last_party: { at: string; mode: 'fc' | 'entrainement' | 'annale'; live: boolean; played: number; players: string[]; divided: number; due: number } | null;
+  last_party: { at: string; mode: 'fc' | 'io' | 'cartes' | 'entrainement' | 'annale'; live: boolean; played: number; players: string[]; divided: number; due: number } | null;
   team: { pseudo: string; name: string | null; n: number; mastery: Mastery }[];
   trophies: { lueur: boolean; eclat: boolean; nova: boolean; equipe: boolean; meneur: number };
 };
@@ -30,7 +30,7 @@ export const STEP_TITLE: Record<StepKey, string> = {
 };
 export const STEP_XP: Partial<Record<StepKey, number>> = { decouvrir: 20, apprendre: 40, entrainer: 40, annales: 60 };
 const WHAT: Record<string, string> = { flash: 'FLASHCARDS', io: 'IMAGES', qcm: 'QCM', projet: 'SUR LE PROJET', partie: 'EN PARTIE' };
-const MODE_TXT: Record<string, [string, string]> = { fc: ['carte', 'cartes'], entrainement: ['QCM', 'QCM'], annale: ['annale', 'annales'] };
+const MODE_TXT: Record<string, [string, string]> = { fc: ['carte', 'cartes'], io: ['légende', 'légendes'], cartes: ['carte', 'cartes'], entrainement: ['QCM', 'QCM'], annale: ['annale', 'annales'] };
 const HX = ['', 'c2', 'c3', 'c4', 'c5', 'c6'];
 
 export const initials = (p: { name: string | null; pseudo: string }) =>

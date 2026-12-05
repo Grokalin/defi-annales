@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/client';
 import { levelOf } from '@/lib/cours';
 import { fileUrl, fileUrls } from '@/lib/upload';
 import PdfPage from '../cours/PdfPage';
+import { shapeStyle } from '../cours/IoSession';
+import type { IoShape } from '@/lib/anki';
 import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
 
 type Member = { id: string; pseudo: string; name: string | null; xp: number; host: boolean; ready: boolean; answered: boolean };
@@ -15,17 +17,20 @@ type State = {
     counts?: Record<Mode, number> };
   me: { id: string; host: boolean; session: string | null };
   members: Member[]; invited: string[];
-  question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string; front_imgs?: string[] } | null;
+  question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string; front_imgs?: string[];
+    image?: { id: string; title: string; path: string; width: number | null; height: number | null; mode: 'all' | 'one'; masks: { id: string; ord: number; shapes: IoShape[] }[] } } | null;
   mine: string[];
   answers: { id: string; pseudo: string; selected: string[]; errors: number | null }[] | null;
   correction: { correct: string[]; correction: string | null; trap: string | null; slide: number | null;
-    back?: string; back_imgs?: string[]; extra?: string | null; source?: string | null } | null;
+    back?: string; back_imgs?: string[]; extra?: string | null; source?: string | null; label?: string | null } | null;
   pdf: string | null;
   summary: { idx: number; stem: string; answered: number; ok: number }[] | null;
 };
 type Friend = { pseudo: string; name: string | null; xp: number; where: string | null; invited: boolean; dnd?: boolean };
-type Mode = 'annale' | 'entrainement' | 'fc';
-const MODE_LABEL: Record<Mode, string> = { fc: 'Flashcards', entrainement: 'QCM d’entraînement', annale: 'Annales' };
+type Mode = 'annale' | 'entrainement' | 'fc' | 'io' | 'cartes';
+const MODE_LABEL: Record<Mode, string> = { fc: 'Flashcards', io: 'Images à légender', cartes: 'Flashcards + images', entrainement: 'QCM d’entraînement', annale: 'Annales' };
+const CARD_MODES: Mode[] = ['fc', 'io', 'cartes'];
+const SEG_LABEL: Record<Mode, string> = { fc: 'Flashcards', io: 'Images', cartes: 'Les deux', entrainement: 'QCM', annale: 'Annales' };
 /** Numéro de diapo d'une flashcard : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
 const slideOfFc = (c: { slide: number | null; source?: string | null; extra?: string | null }) => {
   if (c.slide) return c.slide;
@@ -126,9 +131,9 @@ export default function PartyRoom({ code }: { code: string }) {
   }, [s?.pdf, pdfUrl, supabase]);
   // flashcards : les images (r2:…) de la carte en cours
   useEffect(() => {
-    if (s?.room?.mode !== 'fc') return;
+    if (!s?.room || !CARD_MODES.includes(s.room.mode)) return;
     const q = s.question, c = s.correction;
-    const paths = [...r2Paths(q?.stem, c?.back, c?.extra, c?.trap), ...(q?.front_imgs ?? []), ...(c?.back_imgs ?? [])].filter((x) => !urls[x]);
+    const paths = [...(q?.kind === 'fc' ? r2Paths(q?.stem, c?.back, c?.extra, c?.trap) : []), ...(q?.front_imgs ?? []), ...(c?.back_imgs ?? []), ...(q?.image ? [q.image.path] : [])].filter((x) => !urls[x]);
     if (!paths.length) return;
     fileUrls(supabase, [...new Set(paths)]).then((u) => setUrls((o) => ({ ...o, ...u })));
   }, [s?.room?.mode, s?.question, s?.correction, supabase, urls]);
@@ -186,7 +191,7 @@ export default function PartyRoom({ code }: { code: string }) {
   const nAns = s.members.filter((m) => m.answered).length;
   const nReady = s.members.filter((m) => m.ready).length;
   const back = `/cours/${r.item.id}`;
-  const fc = r.mode === 'fc';
+  const fc = CARD_MODES.includes(r.mode);
   const html = (h: string | null | undefined, lines = false) => ({ __html: withUrls(lines ? fmtLines(cleanHtml(h ?? '')) : cleanHtml(h ?? ''), urls) });
   const imgs = (l: string[] | undefined) => (l?.length ? <div className="pt-imgs">{l.map((p) => (urls[p] ? <img key={p} src={urls[p]} alt="" /> : null))}</div> : null);
   const again = async () => {
@@ -233,8 +238,10 @@ export default function PartyRoom({ code }: { code: string }) {
               <span className="pt-lab">{host ? 'RÉGLAGES · TU ES LE MENEUR' : 'RÉGLAGES DU MENEUR'}</span>
               <div className="pt-set">
                 <div><span className="pt-k">RÉVISER</span><div className="pt-seg">
-                  {(['fc', 'entrainement', 'annale'] as const).filter((m) => !r.counts || r.counts[m] > 0 || r.mode === m).map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{m === 'annale' ? 'Annales' : m === 'fc' ? 'Flashcards' : 'QCM'}</button>)}
-                </div><small>{r.available} {fc ? 'carte' : 'question'}{r.available > 1 ? 's' : ''} en ligne dans ce projet. {fc ? 'Celles' : 'Celles'} que le groupe a le moins vues passent en premier.</small></div>
+                  {(['fc', 'io', 'cartes', 'entrainement', 'annale'] as const)
+                    .filter((m) => r.mode === m || !r.counts || (m === 'cartes' ? (r.counts.fc ?? 0) > 0 && (r.counts.io ?? 0) > 0 : (r.counts[m] ?? 0) > 0))
+                    .map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{SEG_LABEL[m]}</button>)}
+                </div><small>{r.mode === 'cartes' ? `${r.counts?.fc ?? 0} flashcards et ${r.counts?.io ?? 0} légendes d’images, mélangées.` : `${r.available} ${r.mode === 'io' ? 'légende' : fc ? 'carte' : 'question'}${r.available > 1 ? 's' : ''} en ligne dans ce projet.`} Celles que le groupe a le moins vues passent en premier.</small></div>
                 <div><span className="pt-k">NOMBRE</span><div className="pt-seg">
                   {[5, 10, 20].map((k) => <button key={k} type="button" className={r.qcount === k ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: k, p_reveal: null })}>{k}</button>)}
                 </div><small>{fc ? 'Compte 1 à 2 minutes par carte avec le débrief.' : 'Compte 3 à 5 minutes par question avec le débrief.'}</small></div>
@@ -314,7 +321,8 @@ export default function PartyRoom({ code }: { code: string }) {
     const ans = s.answers ?? [];
     const gradeOf = (id: string) => { const g = ans.find((a) => a.id === id)?.selected?.[0]; return g === 'ok' || g === 'ko' ? g : null; };
     const fcorr = s.correction;
-    const slide = fcorr ? slideOfFc({ slide: fcorr.slide, source: fcorr.source, extra: fcorr.extra }) : null;
+    const isIo = q.kind === 'io';
+    const slide = fcorr ? (isIo ? fcorr.slide : slideOfFc({ slide: fcorr.slide, source: fcorr.source, extra: fcorr.extra })) : null;
     const ko = s.members.filter((m) => gradeOf(m.id) === 'ko').map((m) => m.pseudo);
     return (
       <Shell>
@@ -333,11 +341,30 @@ export default function PartyRoom({ code }: { code: string }) {
         <div className="pt-arena">
           <main className="pt-main">
             <section className="pt-sheet">
-              <div className="pt-meta"><span className="chip b">CARTE {r.idx + 1} / {r.total}</span><span className="chip">FLASHCARD</span>{q.theme && <span className="chip">{q.theme.toUpperCase()}</span>}</div>
-              <span className="pt-fk">QUESTION</span>
-              <div className="pt-front" dangerouslySetInnerHTML={html(q.stem)} />
-              {imgs(q.front_imgs)}
-              {r.phase === 'correct' && fcorr ? (
+              <div className="pt-meta"><span className="chip b">CARTE {r.idx + 1} / {r.total}</span><span className={`chip ${isIo ? 'o' : ''}`}>{isIo ? 'IMAGE OCCLUSION' : 'FLASHCARD'}</span>{q.theme && <span className="chip">{q.theme.toUpperCase()}</span>}</div>
+              {isIo && q.image ? (
+                <>
+                  <p className="pt-ioq">Retrouve la structure masquée en <b>orange</b> · {q.image.title}</p>
+                  <div className="pt-ioimg">
+                    {urls[q.image.path] ? <img src={urls[q.image.path]} alt={q.image.title} draggable={false} /> : <div className="miss">Chargement de l’image…</div>}
+                    {q.image.masks.filter((mk) => mk.id !== q.id && q.image!.mode === 'all').flatMap((mk) => mk.shapes.map((sh, k) => <span key={`${mk.id}-${k}`} className="mask other" style={shapeStyle(sh)} aria-hidden="true" />))}
+                    {(q.image.masks.find((mk) => mk.id === q.id)?.shapes ?? []).map((sh, k) => <span key={k} className={`mask ${r.phase === 'correct' ? 'open' : 'target'}`} style={shapeStyle(sh)} aria-hidden="true">{r.phase !== 'correct' && k === 0 ? '?' : ''}</span>)}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="pt-fk">QUESTION</span>
+                  <div className="pt-front" dangerouslySetInnerHTML={html(q.stem)} />
+                  {imgs(q.front_imgs)}
+                </>
+              )}
+              {r.phase === 'correct' && fcorr && isIo ? (
+                <div className="pt-back io">
+                  <span className="pt-fk ok">RÉPONSE</span>
+                  <b className="pt-iolab">{fcorr.label || 'Regarde la légende dévoilée'}</b>
+                  {fcorr.extra && <p className="pt-ionote">{fcorr.extra}</p>}
+                </div>
+              ) : r.phase === 'correct' && fcorr ? (
                 <div className="pt-back">
                   <span className="pt-fk ok">RÉPONSE</span>
                   <div className="pt-backtx" dangerouslySetInnerHTML={html(fcorr.back, true)} />
@@ -353,7 +380,7 @@ export default function PartyRoom({ code }: { code: string }) {
                 {mine.length ? <><span className="pt-locked">✓ TU AS TA RÉPONSE EN TÊTE</span>
                   <button type="button" className="pt-link" disabled={busy} onClick={() => act('party_answer', { p_room: r.id, p_selected: [] })}>Je réfléchis encore</button></>
                   : <button type="button" className="pt-go" disabled={busy} onClick={() => act('party_answer', { p_room: r.id, p_selected: ['x'] })}>J’AI MA RÉPONSE EN TÊTE ›</button>}
-                <span className="pt-note">Réponds de tête, sans rien écrire. La carte se retourne quand tout le monde est prêt.</span>
+                <span className="pt-note">{isIo ? 'Trouve la légende de tête. Le masque se lève quand tout le monde est prêt.' : 'Réponds de tête, sans rien écrire. La carte se retourne quand tout le monde est prêt.'}</span>
               </div>
             ) : (
               <div className="pt-fb">
@@ -733,4 +760,16 @@ const CSS = `
 .pt-fb .easy{background:linear-gradient(180deg,#3FCF8E,#1F9E68);color:#04261A}
 .pt-fb:has(.on) .g:not(.on){opacity:.45}
 .pt-fb .g.on{box-shadow:inset 0 0 0 3px #FFFFFF}
+
+.pt-meta .chip.o{background:#EF9F27;color:#0B2540}
+.pt-ioq{margin:0;font:600 17px 'Space Grotesk',Inter,sans-serif;color:#EAF3FC}.pt-ioq b{color:#FFB347}
+.pt-ioimg{position:relative;width:fit-content;max-width:100%;margin:0 auto;border-radius:8px;overflow:hidden;background:#F6F3EC;box-shadow:0 0 0 1px rgba(133,183,235,.3);user-select:none}
+.pt-ioimg img{display:block;max-width:100%;max-height:min(50vh,580px);width:auto;height:auto}
+.pt-ioimg .miss{padding:60px 80px;color:#6F8FB0}
+.pt-ioimg .mask{position:absolute;box-sizing:border-box;border-radius:4px;display:flex;align-items:center;justify-content:center;font:700 13px 'JetBrains Mono',monospace;color:#3A1E00;transition:background .35s,box-shadow .35s}
+.pt-ioimg .mask.other{background:#7C8A9C;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.pt-ioimg .mask.target{background:#FF9A3C;box-shadow:0 0 0 3px rgba(255,154,60,.35),0 0 24px rgba(255,154,60,.6)}
+.pt-ioimg .mask.open{background:transparent;box-shadow:inset 0 0 0 3px #3FCF8E,0 0 18px rgba(63,207,142,.55)}
+.pt-iolab{font:700 22px 'Space Grotesk',Inter,sans-serif;color:#7FD3A8}
+.pt-ionote{margin:0;font-size:14px;line-height:1.5;color:#CFE3F7;white-space:pre-line}
 `;

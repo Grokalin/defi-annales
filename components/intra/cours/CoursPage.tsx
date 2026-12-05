@@ -435,14 +435,16 @@ export default function CoursPage({ itemId }: { itemId: string }) {
                 <Obj ok={c.cards.seen >= c.cards.total} label={`Voir les ${c.cards.total} cartes au moins une fois`}
                   sub={[fcOn && `${c.fc.total} flashcard${c.fc.total > 1 ? 's' : ''}`, ioOn && `${c.io.total} légende${c.io.total > 1 ? 's' : ''} d’images`].filter(Boolean).join(' · ')} have={c.cards.seen} need={c.cards.total} />
                 <Obj ok={c.cards.ok >= c.cards.need} label={`${c.cards.need} cartes retrouvées à la dernière révision`} sub="« Bon » sur une flashcard, « retrouvé » sur une image" have={c.cards.ok} need={c.cards.need} />
-                {fcOn && <Obj group ok={c.party_fc} label="Bonus : réviser ces cartes à plusieurs une fois" sub="Partie de flashcards : chacun répond de tête, puis on compare" xp={20} />}
+                {(fcOn || ioOn) && <Obj group ok={c.party_fc} label="Bonus : réviser ces cartes à plusieurs une fois" sub="Partie de cartes : chacun répond de tête, puis on compare" xp={20} />}
               </div>
               {reward('apprendre')}
               {st.open && (
                 <>
                   {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
                   {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
-                  {fcOn && multi('apprendre', 'Réviser les flashcards à plusieurs', 'Même carte en même temps, chacun répond de tête, puis Bon ou Encore', 'fc', 'Créer une partie de flashcards')}
+                  {(fcOn || ioOn) && multi('apprendre', fcOn && ioOn ? 'Réviser les cartes à plusieurs' : fcOn ? 'Réviser les flashcards à plusieurs' : 'Réviser les images à plusieurs',
+                    `Même carte en même temps, chacun répond de tête, puis Bon ou Encore${fcOn && ioOn ? ' · flashcards, images ou les deux : à choisir dans le salon' : ''}`,
+                    fcOn && ioOn ? 'cartes' : fcOn ? 'fc' : 'io', 'Créer une partie de cartes')}
                 </>
               )}
             </Step>
