@@ -872,7 +872,6 @@ main:has(.uv-wrap){max-width:none!important;padding:0!important;gap:0!important}
 .uv-nd.acc.hot .orb::before{opacity:1;box-shadow:0 0 0 2.5px var(--c,#85B7EB),0 0 26px var(--c,#85B7EB)}
 .uv-nd.locked{cursor:default}
 .uv-nd.locked .orb{filter:grayscale(1) brightness(.78);box-shadow:inset 0 0 0 1px #24486E}
-.uv-nd.locked .orb::before{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px #C4CFDB;pointer-events:none}
 .uv-nd.locked .nm{color:#FFFFFF}
 .uv-nd.locked .tip{display:none}
 .uv-nd.pale .orb{filter:saturate(.45) brightness(.7)}
