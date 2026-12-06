@@ -239,9 +239,17 @@ export default function PartyRoom({ code }: { code: string }) {
               <div className="pt-set">
                 <div><span className="pt-k">RÉVISER</span><div className="pt-seg">
                   {(['fc', 'io', 'cartes', 'entrainement', 'annale'] as const)
-                    .filter((m) => r.mode === m || !r.counts || (m === 'cartes' ? (r.counts.fc ?? 0) > 0 && (r.counts.io ?? 0) > 0 : (r.counts[m] ?? 0) > 0))
-                    .map((m) => <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{SEG_LABEL[m]}</button>)}
-                </div><small>{r.mode === 'cartes' ? `${r.counts?.fc ?? 0} flashcards et ${r.counts?.io ?? 0} légendes d’images, mélangées.` : `${r.available} ${r.mode === 'io' ? 'légende' : fc ? 'carte' : 'question'}${r.available > 1 ? 's' : ''} en ligne dans ce projet.`} Celles que le groupe a le moins vues passent en premier.</small></div>
+                    .map((m) => {
+                      const n = !r.counts ? 1 : m === 'cartes' ? Math.min(r.counts.fc ?? 0, r.counts.io ?? 0) : (r.counts[m] ?? 0);
+                      return <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy || (n === 0 && r.mode !== m)}
+                        title={n === 0 ? (m === 'cartes' ? 'Il faut des flashcards et des images dans ce projet' : 'Rien de ce type dans ce projet') : undefined}
+                        onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{SEG_LABEL[m]}</button>;
+                    })}
+                </div>
+                {r.counts && !('io' in r.counts) ? <small className="pt-warn">« Images » et « Les deux » s’activent une fois la migration 0041 lancée dans Supabase.</small>
+                  : r.counts && (r.counts.io ?? 0) === 0 ? <small>Pas encore d’images à légender en ligne dans ce projet : « Images » et « Les deux » sont grisés.</small>
+                  : r.counts && (r.counts.fc ?? 0) === 0 ? <small>Pas encore de flashcards en ligne dans ce projet : « Flashcards » et « Les deux » sont grisés.</small> : null}
+                <small>{r.mode === 'cartes' ? `${r.counts?.fc ?? 0} flashcards et ${r.counts?.io ?? 0} légendes d’images, mélangées.` : `${r.available} ${r.mode === 'io' ? 'légende' : fc ? 'carte' : 'question'}${r.available > 1 ? 's' : ''} en ligne dans ce projet.`} Celles que le groupe a le moins vues passent en premier.</small></div>
                 <div><span className="pt-k">NOMBRE</span><div className="pt-seg">
                   {[5, 10, 20].map((k) => <button key={k} type="button" className={r.qcount === k ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: k, p_reveal: null })}>{k}</button>)}
                 </div><small>{fc ? 'Compte 1 à 2 minutes par carte avec le débrief.' : 'Compte 3 à 5 minutes par question avec le débrief.'}</small></div>
@@ -647,7 +655,7 @@ const CSS = `
 .pt-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .pt-set>div{display:flex;flex-direction:column;gap:8px}.pt-set small{font-size:11.5px;color:#6F8FB0;line-height:1.45}
 @media (max-width:900px){.pt-set{grid-template-columns:1fr}.pt-lobby{grid-template-columns:1fr}}
-.pt-seg{display:flex;flex-wrap:wrap;gap:6px}
+.pt-seg{display:flex;flex-wrap:wrap;gap:6px}.pt-seg button:disabled:not(.on){opacity:.4;cursor:not-allowed}
 .pt-seg button,.pt-btn{min-height:34px;padding:0 14px;background:transparent;border:1px solid #24486E;color:#CFE3F7;font:700 12px Inter,sans-serif;cursor:pointer;white-space:nowrap}
 .pt-seg button.on,.pt-btn.on{border-color:#378ADD;color:#FFFFFF;background:rgba(55,138,221,.18)}
 .pt-seg button:disabled:not(.on){opacity:.45;cursor:default}.pt-seg button.on:disabled{cursor:default}
