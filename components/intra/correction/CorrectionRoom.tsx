@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { notifyCorr } from '@/lib/notify';
 
 type Notion = { id: string; theme: string | null; question: string; points: string[]; source: string | null; slide: number | null; note_id: string | null };
 type Mark = { m: 'g' | 'a' | 'r'; pts: number[] };
@@ -206,7 +207,7 @@ export default function CorrectionRoom({ id }: { id: string }) {
               <textarea className="cr-txt" rows={5} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Ce qui était solide, ce qu’il doit revoir, un conseil…" aria-label="Ton commentaire" />
               <div className={`cr-verdict ${done < s.n ? '' : pass ? 'ok' : 'ko'}`}><b>{done < s.n ? `ENCORE ${s.n - done}` : pass ? 'RÉUSSIE' : 'À REFAIRE'}</b><span>Réussie à partir de 80 % de notions expliquées ou approximatives.</span></div>
               <button type="button" className="cr-go" disabled={busy || done < s.n || comment.trim().length < 20}
-                onClick={async () => { if (window.confirm('Valider la correction ? Le résultat ne pourra plus être modifié.')) await act('corr_finish', { p_id: s.id, p_comment: comment }); }}>VALIDER LA CORRECTION</button>
+                onClick={async () => { if (window.confirm('Valider la correction ? Le résultat ne pourra plus être modifié.')) { if (await act('corr_finish', { p_id: s.id, p_comment: comment })) notifyCorr(s.id, 'finished'); } }}>VALIDER LA CORRECTION</button>
               {comment.trim().length < 20 && done >= s.n && <span className="cr-dim small">Encore {20 - comment.trim().length} caractères de commentaire.</span>}
             </section>
             {note && <p className="cr-warn">{note}</p>}
@@ -264,7 +265,7 @@ export default function CorrectionRoom({ id }: { id: string }) {
               <textarea className="cr-txt" rows={6} value={rvText} onChange={(e) => setRvText(e.target.value)} placeholder="Factuel et constructif : ce qui t’a aidé, ce qui pourrait être mieux." aria-label="Ton avis" />
               <span className="cr-dim small">Au moins 20 caractères. Ton pseudo apparaît avec ton avis, sans réponse possible ; un avis insultant peut être signalé et masqué par le Bocal.{s.corrector && <> <a href={`/profil/${encodeURIComponent(s.corrector.pseudo)}?onglet=correcteur`} target="_blank" rel="noreferrer">Voir son profil de correcteur</a></>}</span>
               <button type="button" className="cr-go" disabled={busy || !full}
-                onClick={() => act('corr_review', { p_id: s.id, p_rigor: rv.rigor, p_clarity: rv.clarity, p_respect: rv.respect, p_punctuality: rv.punctuality, p_tags: tags, p_comment: rvText })}>VALIDER MON AVIS</button>
+                onClick={async () => { if (await act('corr_review', { p_id: s.id, p_rigor: rv.rigor, p_clarity: rv.clarity, p_respect: rv.respect, p_punctuality: rv.punctuality, p_tags: tags, p_comment: rvText })) notifyCorr(s.id, 'reviewed'); }}>VALIDER MON AVIS</button>
               {!full && <span className="cr-dim small">Note les 4 critères et écris ton avis pour valider.</span>}
             </section>
             {note && <p className="cr-warn">{note}</p>}

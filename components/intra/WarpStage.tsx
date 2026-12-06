@@ -79,7 +79,8 @@ export default function WarpStage({ children }: { children: React.ReactNode }) {
 }
 
 const CSS = `
-.ws{position:relative;min-height:640px}
+.ws{position:relative;min-height:640px;min-width:0}
+.ws-c{min-width:0}
 .ws .hg-scroll{padding:0}
 .ws.out .n-card{animation:wsOut .28s cubic-bezier(.5,0,.9,.5) both;animation-delay:calc(var(--i,0) * 12ms)}
 .ws.out .hg-scroll{animation:wsGOut .26s cubic-bezier(.5,0,.9,.5) both}

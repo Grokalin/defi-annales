@@ -34,7 +34,7 @@ export default function ProjectsCard() {
       </div>
       {!list ? <p className="pj-dim">Chargement…</p> : !list.length ? (
         <div className="pj-empty">
-          <p>{off ? 'Les projets arrivent très bientôt.' : 'Aucun projet en cours. Explore le holy graph et inscris-toi à ceux qui t’attirent : aucun prérequis, à ton rythme.'}</p>
+          <p>{off ? 'Les projets arrivent très bientôt.' : 'Aucun projet en cours. Ouvre le holy graph, choisis un astre qui brille et inscris-toi : ta première clé est à 10 minutes, en ouvrant le cours.'}</p>
           <a href="/holygraph" className="pj-go">Explorer le holy graph →</a>
         </div>
       ) : (

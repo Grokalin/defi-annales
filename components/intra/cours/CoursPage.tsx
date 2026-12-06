@@ -398,8 +398,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const campaignView = () => {
     if (!c) return null;
     const visible = c.steps.filter((x) => x.state !== 'skip');
+    const noBoss = c.steps.find((x) => x.key === 'finale')?.state === 'skip';
     const reward = (k: StepKey) => (STEP_XP[k] && c.steps.find((x) => x.key === k)?.state === 'cur' ? (
-      <div className="cg-rew"><b>+{STEP_XP[k]} XP</b><span>{k === 'finale' ? 'et les corrections par les pairs s’ouvrent' : k === 'corrections' ? 'le projet est validé et ton astre passe en Nova ✦' : 'et une clé de plus pour le boss'}</span></div>
+      <div className="cg-rew"><b>+{STEP_XP[k]} XP</b><span>{k === 'finale' ? 'et les corrections par les pairs s’ouvrent' : k === 'corrections' ? 'le projet est validé et ton astre passe en Nova ✦' : noBoss ? 'et une clé de plus pour les corrections' : 'et une clé de plus pour le boss'}</span></div>
     ) : null);
     const cmRes = p.resources.find((r) => r.id === c.docs.cm) ?? null;
     const fcOn = c.fc.total > 0, ioOn = c.io.total > 0;
@@ -417,7 +418,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
         {visible.map((st, i) => {
           const last = i === visible.length - 1;
           const lockedBy = st.key === 'finale' ? 'S’ouvre quand tu as tout vu au moins une fois : le cours, les cartes, les QCM et une annale complète'
-            : st.key === 'corrections' ? 'S’ouvre quand le boss est vaincu' : undefined;
+            : st.key === 'corrections' ? (noBoss ? 'S’ouvre quand tu as tout vu au moins une fois : le cours et les cartes' : 'S’ouvre quand le boss est vaincu') : undefined;
           if (st.key === 'decouvrir') return (
             <Step key={st.key} s={st} last={last} title="Découvrir" sub="le cours dans l’Holodex" lockedBy={lockedBy}
               aside={st.state === 'done' && cmRes ? <button type="button" className="cg-btn sm" onClick={() => openRes(cmRes)}>Relire le cours</button> : undefined}
@@ -549,7 +550,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       {enrolled && c && gained.length > 0 && (
         <div className="cg-toast" role="status">
           <b>+{gained.reduce((a, g) => a + g.xp, 0)} XP</b>
-          <span>{gained.map((g) => `Étape « ${g.title} » terminée`).join(' · ')}{c.steps.find((x) => x.state === 'cur') ? ` · « ${STEP_TITLE[c.steps.find((x) => x.state === 'cur')!.key]} » s’ouvre` : ''}</span>
+          <span>{gained.map((g) => `Étape « ${g.title} » terminée`).join(' · ')}{gained.some((g) => g.key === 'finale') ? ' · les corrections par les pairs s’ouvrent' : gained.some((g) => g.key === 'corrections') ? ' · Nova ✦' : c.steps.find((x) => x.key === 'finale')?.state === 'cur' && gained.some((g) => ['decouvrir', 'apprendre', 'entrainer', 'annales'].includes(g.key)) ? ' · le boss t’attend' : ''}</span>
           <span className="cg-sp" /><button type="button" className="cg-link" onClick={() => setGained([])} aria-label="Fermer">✕</button>
         </div>
       )}
@@ -813,6 +814,8 @@ const CSS = `
 .cp-btn:hover{border-color:#85B7EB;color:#FFFFFF}
 .cp-btn.pri{background:#FFFFFF;border-color:#FFFFFF;color:#0B2540}.cp-btn.pri:hover{background:#CFE3F7}
 .cp-btn.sm{min-height:32px;padding:0 12px;font-size:12px}.cp-btn.big{min-height:50px;padding:0 22px;font-size:15px;font-weight:700}
+.cp-hero h1{overflow-wrap:anywhere}
+@media (max-width:640px){.cp-hero{padding:18px!important;gap:16px!important}.cp-hero h1{font-size:26px!important}}
 .cp-hero{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:28px!important;padding:24px 28px!important}
 .cp-star{display:flex;flex-direction:column;align-items:center;gap:10px}
 .cp-chip{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:4px 8px;border-radius:4px;background:#17375A;color:#9DBDDC}
@@ -902,7 +905,7 @@ const CSS = `
 .cp-rbox{width:min(1100px,100%);height:min(92vh,100%);display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:#0B2540;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .cp-rbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #17375A}.cp-rbar b{flex:1;font-size:14px}
 .cp-rbox iframe{flex:1;border:none;background:#FFFFFF}
-@media (max-width:1100px){.cp-hero{grid-template-columns:auto 1fr}.cp-cta{grid-column:1/-1}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
+@media (max-width:1100px){.cp-hero{grid-template-columns:auto minmax(0,1fr)}.cp-cta{grid-column:1/-1}.cp-grid{grid-template-columns:1fr}.cp-modes{grid-template-columns:1fr}.cp-al li{grid-template-columns:1fr 60px 80px}.cp-al .bar,.cp-al .cnt{display:none}}
 
 .cp-train{gap:16px!important}
 .cp a.cp-today{color:#FFFFFF}

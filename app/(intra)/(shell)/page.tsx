@@ -2,6 +2,7 @@ import { CARDS } from '../_maquettes/accueil';
 import ActivityCard from '@/components/intra/ActivityCard';
 import LogtimeCard from '@/components/intra/LogtimeCard';
 import ProjectsCard from '@/components/intra/ProjectsCard';
+import CorrHomeCard from '@/components/intra/correction/CorrHomeCard';
 import { getHomeLayout } from '@/lib/features';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export default async function Home() {
         if (k === 'activite') return <ActivityCard key={k} />;
         if (k === 'logtime') return <LogtimeCard key={k} />;
         if (k === 'projets') return <ProjectsCard key={k} />;
+        if (k === 'evaluations') return <CorrHomeCard key={k} />;
         return HTML[k] ? <div key={k} style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: HTML[k] }} /> : null;
       })}
     </div>

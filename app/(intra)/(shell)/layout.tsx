@@ -36,7 +36,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: fillUser(SHELL_TOP, user) }} />
           <div className="n-shell">
             <Rail items={RAIL.filter((r) => r.label !== 'Ma banque')} isAdmin={user.isAdmin} />
-            <main style={{ flex: '999 1 560px', minWidth: 0, maxWidth: 1360, margin: '0 auto', padding: 24, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <main style={{ flex: '999 1 560px', minWidth: 0, width: '100%', maxWidth: 1360, margin: '0 auto', padding: 24, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
               <BannerBox html={withCountdownSlots(fillUser(BANNER, user))} countdowns={countdowns} />
               <WarpStage>{children}</WarpStage>
               <LogtimeBeacon enabled={features.logtime} />

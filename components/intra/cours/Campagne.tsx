@@ -371,6 +371,7 @@ export const CG_CSS = `
 @keyframes cgin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .cg-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
 .cg-col{display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
-@media (max-width:1100px){.cg-duo,.cg-grid{grid-template-columns:1fr}.cg-col{position:static}}
+@media (max-width:1100px){.cg-duo,.cg-grid{grid-template-columns:minmax(0,1fr)}.cg-col{position:static}}
+@media (max-width:640px){.cg-chips{flex-direction:row;flex-wrap:wrap;align-items:flex-start}.cg-cta{flex-direction:column;align-items:flex-start}.cg-cta .cg-dim{min-width:0}.cg-camp,.cg-st .box,.cg-duo>*,.cg-grid>*{min-width:0}}
 @media (max-width:640px){.cg-st{grid-template-columns:36px minmax(0,1fr);gap:10px}.cg-st .nd{width:36px;height:36px;font-size:14px}.cg-tro{grid-template-columns:repeat(3,minmax(0,1fr))}}
 `;

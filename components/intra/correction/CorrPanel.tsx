@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { notifyCorr } from '@/lib/notify';
 
 type P = { pseudo: string; name: string | null; bocal?: boolean };
 type Sess = {
@@ -139,6 +140,7 @@ export function CorrQueue() {
     const { error } = await supabase.rpc('corr_accept', { p_id: id });
     setBusy(false);
     if (error) { setNote(error.message); load(); return; }
+    notifyCorr(id, 'accepted');
     window.location.href = `/correction/${id}`;
   };
   return (
