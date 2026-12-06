@@ -90,7 +90,9 @@ export default function CorrectionRoom({ id }: { id: string }) {
         <h1>{corrector ? `${s.student.pseudo} · ${s.item.title}` : `${s.item.title}${s.corrector ? ` · avec ${s.corrector.pseudo}${s.corrector.bocal ? ' (Bocal)' : ''}` : ''}`}</h1>
         <span className="cr-s">{s.status === 'live' ? (corrector ? `Grille de ${s.n} notions · l’étudiant répond de tête, sans support` : 'Réponds de tête, à voix haute. Ton correcteur coche ce que tu dis.') : s.status === 'done' ? `Terminée ${s.finished_at ? `le ${new Date(s.finished_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}` : `Prévue ${when(s.slot_at)}`}</span>
       </div>
-      {s.status === 'live' && <div className="cr-timer"><b>{mmss(elapsed)}</b><span>SUR 15 MIN</span></div>}
+      {s.status === 'live' && <div className="cr-timer"><b>{mmss(elapsed)}</b><span>SUR 15 MIN</span>
+        {elapsed > 2 * 3600_000 && s.role !== 'admin' && <button type="button" className="cr-ghost" disabled={busy}
+          onClick={() => { if (window.confirm('L’oral est abandonné ? La correction est annulée et le point de l’étudiant lui est rendu.')) act('corr_cancel', { p_id: s.id }); }}>Oral abandonné : annuler</button>}</div>}
       <a className="cr-x" href={back} aria-label="Retour au projet">✕</a>
     </header>
   );
