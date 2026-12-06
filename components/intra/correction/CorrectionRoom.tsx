@@ -9,7 +9,7 @@ type Person = { pseudo: string; name: string | null; bocal?: boolean; hidden?: b
 type State = {
   id: string; role: 'corrector' | 'student' | 'admin'; status: 'requested' | 'booked' | 'live' | 'done' | 'cancelled';
   slot_at: string | null; started_at: string | null; finished_at: string | null; now: string; n: number; cur: number;
-  passed: boolean | null; reviewed: boolean; k: number;
+  passed: boolean | null; reviewed: boolean; k: number; anon?: boolean;
   item: { id: string; title: string }; student: Person; corrector: Person | null;
   tally: { g: number; a: number; r: number };
   marks: Record<string, Mark> | null; grid: Notion[] | null; current: { theme: string | null; question: string } | null;
@@ -135,7 +135,13 @@ export default function CorrectionRoom({ id }: { id: string }) {
                 <h2>{s.corrector?.hidden ? 'Ta correction est réservée' : `${nm(s.corrector, 'Ton correcteur')} va te corriger`}</h2>
                 {s.corrector?.hidden && s.corrector.reveal_at && <p className="cr-reveal">Ton correcteur sera révélé à <b>{hhmm(s.corrector.reveal_at)}</b>, 15 minutes avant l’oral.</p>}
                 <p className="cr-dim">Rendez-vous {when(s.slot_at)}, en vrai ou en appel. Garde cette page ouverte : la première question s’affichera dès que ton correcteur lancera la correction.</p>
-                {s.role === 'student' && <button type="button" className="cr-ghost" disabled={busy} onClick={() => act('corr_cancel', { p_id: s.id }, 'Correction annulée : ton point t’est rendu.')}>Annuler (point rendu)</button>}
+                {s.role === 'student' && (() => {
+                  const keep = !s.anon || (!!s.slot_at && Date.now() + skew > new Date(s.slot_at).getTime() + 30 * 60000);
+                  return <button type="button" className="cr-ghost" disabled={busy} onClick={() => {
+                    if (!keep && !window.confirm('Annuler cette correction réservée ? Tu perds ton point de correction, et ton correcteur ne gagne rien.')) return;
+                    act('corr_cancel', { p_id: s.id }, keep ? 'Correction annulée : ton point t’est rendu.' : 'Correction annulée : ton point est perdu.');
+                  }}>{keep ? 'Annuler (point rendu)' : 'Annuler (tu perds ton point)'}</button>;
+                })()}
               </>
             )}
           {note && <p className="cr-warn">{note}</p>}

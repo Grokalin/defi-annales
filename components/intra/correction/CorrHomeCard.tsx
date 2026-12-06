@@ -53,7 +53,10 @@ export default function CorrHomeCard() {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9B3F5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
           Corrections
         </h2>
-        {todo > 0 ? <span className="ch-n" aria-label={`${todo} à faire`}>{todo}</span> : h && <span className="ch-pts">{h.points} pt{h.points > 1 ? 's' : ''}</span>}
+        <span className="ch-hr">
+          {todo > 0 ? <span className="ch-n" aria-label={`${todo} à faire`}>{todo}</span> : h && <span className="ch-pts">{h.points} pt{h.points > 1 ? 's' : ''}</span>}
+          {!off && h?.creneaux !== false && <a className="ch-add" href="/planning" title="Poser des disponibilités de correcteur dans le planning">+ Ajouter</a>}
+        </span>
       </div>
 
       {off ? <p className="ch-dim">Les corrections entre étudiants arrivent très bientôt.</p> : !h ? <p className="ch-dim">Chargement…</p> : (
@@ -101,7 +104,7 @@ export default function CorrHomeCard() {
             </>
           )}
 
-          {empty && <p className="ch-dim">Rien en attente. Bats le boss d’un projet : tu pourras demander tes corrections et corriger tes camarades sur ce projet.</p>}
+          {empty && <p className="ch-dim">Aucune correction prévue. Ajoute tes disponibilités dans le planning : les étudiants pourront réserver une correction avec toi sur les projets dont tu as battu le boss.</p>}
           {h.creneaux && (
             <a className={`ch-row ${h.avail_hours ? '' : 'vi'}`} href="/planning">
               <span className="t"><b>{h.avail_hours ? `${String(h.avail_hours).replace('.', ',')} h de disponibilité à venir` : 'Pose tes disponibilités de correcteur'}</b><span>{h.avail_hours ? 'Les étudiants réservent sur tes créneaux' : 'Sans créneau, personne ne peut réserver une correction avec toi'}</span></span><em>Planning</em>
@@ -118,6 +121,9 @@ export default function CorrHomeCard() {
 const CSS = `
 .ch-card{gap:10px}
 .ch-n{font:700 11px 'JetBrains Mono',monospace;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;background:#EF9F27;color:#2A1600}
+.ch-hr{display:inline-flex;align-items:center;gap:8px}
+.ch-add{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border-radius:6px;background:#FFFFFF;color:#0B2540!important;font:700 12px Inter,sans-serif;text-decoration:none;white-space:nowrap}
+.ch-add:hover{background:#CFE3F7}.ch-add:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
 .ch-pts{font:700 11px 'JetBrains Mono',monospace;padding:3px 8px;border-radius:999px;background:#17375A;color:#CFE3F7}
 .ch-dim{margin:0;font-size:13px;line-height:1.5;color:#9DBDDC}.ch-dim.sm{font-size:12px}
 .ch-warn{margin:0;font-size:12.5px;color:#F5C77E}

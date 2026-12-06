@@ -28,7 +28,7 @@ export default async function Home() {
         if (k === 'activite') return <ActivityCard key={k} />;
         if (k === 'logtime') return <LogtimeCard key={k} />;
         if (k === 'projets') return <ProjectsCard key={k} />;
-        if (k === 'evaluations') return <CorrHomeCard key={k} />;
+        if (k === 'corrections') return <CorrHomeCard key={k} />;
         return HTML[k] ? <div key={k} style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: HTML[k] }} /> : null;
       })}
     </div>

@@ -158,6 +158,7 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
         <li>Réussie à partir de 80 % de notions expliquées ou approximatives.</li>
         <li>Après chaque correction, tu évalues ton correcteur : sans ça, la correction ne compte pas. Ton avis est public sur son profil.</li>
         <li>Les notions approximatives ou absentes reviennent dans ta révision du jour.</li>
+        {m.creneaux && <li>Annuler une correction réservée fait perdre le point de correction ; il est rendu si ton correcteur ne vient pas.</li>}
       </ul>
     </div>
   );

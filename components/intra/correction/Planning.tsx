@@ -147,7 +147,7 @@ export default function Planning() {
           <b>{range}</b>
           <button type="button" className="pl-btn" disabled={!canNext} onClick={() => goto(1)} aria-label="Période suivante">›</button>
           <span className="pl-sp" />
-          <span className="pl-lg"><i className="a" />Disponible</span><span className="pl-lg"><i className="c" />Tu corriges</span><span className="pl-lg"><i className="s" />On te corrige</span>
+          <span className="pl-lg"><i className="a" />Disponible</span><span className="pl-lg"><i className="c" />Réservé · tu corriges</span><span className="pl-lg"><i className="s" />On te corrige</span>
         </div>
         <div className="pl-cal" style={{ ['--cols' as string]: nDays }}>
           <div className="pl-hd" />
@@ -171,12 +171,16 @@ export default function Planning() {
                   if (d && d.day !== i) return null;
                   const a = d ? d.s : Math.max(H0 * 60, minOf(s.start, day)), b = d ? d.e : Math.min(H1 * 60, minOf(s.end, day));
                   if (b <= H0 * 60 || a >= H1 * 60) return null;
+                  // une correction réservée sur ce créneau le verrouille : ni déplacement ni suppression
+                  const locked = evs.some((e) => e.role === 'corrector' && minOf(e.start, day) >= minOf(s.start, day) && minOf(e.start, day) < minOf(s.end, day));
                   return (
-                    <div key={s.id} className={`pl-slot ${d ? 'drag' : ''} ${b - a < 30 ? 'tiny' : ''}`} style={{ top: (a - H0 * 60) / Q * ROW, height: (b - a) / Q * ROW }}
-                      onPointerDown={(e) => { if (busy || !data?.on) return; e.stopPropagation(); const p = locate(e.clientX, e.clientY); setDrag({ kind: 'move', id: s.id, day: i, s: a, e: b, grab: p.min - a, moved: false }); }}>
+                    <div key={s.id} className={`pl-slot ${d ? 'drag' : ''} ${b - a < 30 ? 'tiny' : ''} ${locked ? 'locked' : ''}`} style={{ top: (a - H0 * 60) / Q * ROW, height: (b - a) / Q * ROW }}
+                      title={locked ? 'Une correction est réservée sur ce créneau : tu peux l’agrandir, pas le déplacer ni le supprimer.' : undefined}
+                      onPointerDown={(e) => { if (busy || !data?.on) return; e.stopPropagation(); if (locked) { setNote('Une correction est réservée sur ce créneau : il reste bloqué tant que l’étudiant ne l’annule pas. Tu peux seulement l’agrandir.'); return; } const p = locate(e.clientX, e.clientY); setDrag({ kind: 'move', id: s.id, day: i, s: a, e: b, grab: p.min - a, moved: false }); }}>
                       <span className="h top" onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'top', id: s.id, day: i, s: a, e: b }); }} />
                       {b - a >= 30 && <b>{hm(a)} – {hm(b)}</b>}
-                      <button type="button" className="x" aria-label={`Supprimer le créneau ${hm(a)} – ${hm(b)}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => remove(s.id)}>×</button>
+                      {locked ? <span className="lk" aria-label="Créneau verrouillé par une correction réservée">🔒</span>
+                        : <button type="button" className="x" aria-label={`Supprimer le créneau ${hm(a)} – ${hm(b)}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => remove(s.id)}>×</button>}
                       <span className="h bot" onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'bottom', id: s.id, day: i, s: a, e: b }); }} />
                     </div>
                   );
@@ -203,7 +207,7 @@ export default function Planning() {
           })}
         </div>
         {note && <p className="pl-warn">{note}</p>}
-        <p className="pl-dim sm">Quand un étudiant réserve, la demi-heure sort de tes disponibilités ; s’il annule, elle te revient. Une correction réservée reste prévue même si tu retires le créneau. Pour t’en retirer, ouvre-la : un autre correcteur disponible est attribué à ta place, sinon elle retourne dans la file.</p>
+        <p className="pl-dim sm">Quand un étudiant réserve, sa demi-heure apparaît hachurée et le créneau se verrouille : tu peux l’agrandir, pas le déplacer ni le supprimer. S’il annule, il perd son point de correction et le créneau redevient libre. Pour t’en retirer, ouvre-la : un autre correcteur disponible est attribué à ta place, sinon elle retourne dans la file.</p>
       </section>
     </div>
   );
@@ -224,7 +228,7 @@ const CSS = `
 .pl-btn{width:34px;height:34px;background:transparent;border:1px solid #24486E;color:#CFE3F7;font-size:18px;cursor:pointer}.pl-btn:disabled{opacity:.35;cursor:default}
 .pl-btn:focus-visible{outline:2px solid #FFFFFF}
 .pl-lg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#9DBDDC}.pl-lg i{width:12px;height:12px;border-radius:3px}
-.pl-lg i.a{background:rgba(63,207,142,.35);box-shadow:inset 0 0 0 1px #3FCF8E}.pl-lg i.c{background:#EF9F27}.pl-lg i.s{background:#9F7AEA}
+.pl-lg i.a{background:rgba(63,207,142,.35);box-shadow:inset 0 0 0 1px #3FCF8E}.pl-lg i.c{background:repeating-linear-gradient(-45deg,#EF9F27 0 3px,#C97F14 3px 6px)}.pl-lg i.s{background:#9F7AEA}
 .pl-cal{display:grid;grid-template-columns:48px repeat(var(--cols),minmax(0,1fr));user-select:none;-webkit-user-select:none}
 .pl-hd{display:flex;flex-direction:column;align-items:center;padding:4px 0 8px;font-size:12px;color:#9DBDDC}.pl-hd b{font:600 17px 'Space Grotesk',Inter,sans-serif;color:#EAF3FC}
 .pl-hd.today b{color:#0B2540;background:#85B7EB;border-radius:999px;padding:0 8px}
@@ -241,9 +245,10 @@ const CSS = `
 .pl-slot .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border:none;border-radius:4px;background:rgba(6,24,43,.6);color:#CFE3F7;font-size:14px;line-height:1;cursor:pointer}
 .pl-slot .x:hover{background:#E24B4A;color:#FFFFFF}.pl-slot .x:focus-visible{outline:2px solid #FFFFFF}
 .pl-ev{position:absolute;left:3px;right:3px;border-radius:5px;padding:2px 6px;font:600 10.5px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;z-index:2}
-.pl-ev.c{background:#EF9F27;color:#2A1600!important}.pl-ev.s{background:#9F7AEA;color:#FFFFFF!important}
+.pl-ev.c{background:repeating-linear-gradient(-45deg,#EF9F27 0 6px,#C97F14 6px 12px);color:#2A1600!important;cursor:pointer}.pl-ev.s{background:#9F7AEA;color:#FFFFFF!important}
 .pl-ev:focus-visible{outline:2px solid #FFFFFF}
 @media (max-width:720px){.pl-cal{grid-template-columns:40px repeat(var(--cols),minmax(0,1fr))}}
+.pl-slot.locked{cursor:default}.pl-slot .lk{position:absolute;top:3px;right:5px;font-size:11px}
 .pl-slot.tiny{padding:0}.pl-slot.tiny .x{display:none}
 .pl-ev{display:flex;align-items:center;gap:4px;line-height:1.1;box-shadow:0 0 0 1px rgba(6,24,43,.6)}.pl-ev b{font-family:'JetBrains Mono',monospace;font-size:10px}
 `;
