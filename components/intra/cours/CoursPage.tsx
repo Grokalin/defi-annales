@@ -7,6 +7,7 @@ import { DOC_CATS, docCat, fileSize, type DocCategory } from '@/lib/ue';
 import { STAR_CSS } from './stars';
 import PdfThumb from './PdfThumb';
 import { fileUrl } from '@/lib/upload';
+import { CorrQueue, CorrStep } from '../correction/CorrPanel';
 import { CG_CSS, Duo, Obj, Step, STEP_TITLE, STEP_XP, Team, Trophies, Veille, type Camp, type StepKey } from './Campagne';
 
 type Rank = { rank: number; pseudo: string; points: number; pct: number; me?: boolean; gap?: number | null };
@@ -470,15 +471,22 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               {st.open && <div className="cg-inner">{annInner()}</div>}
             </Step>
           );
+          if (st.key === 'corrections') return (
+            <Step key={st.key} s={st} last={last} title="Corrections par les pairs" sub={`${Math.min(3, c.corr ?? 0)} / 3 validées`} lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">3 corrections validées ✓ · ton astre brille en Nova ✦</p>}>
+              <CorrStep itemId={itemId} open={st.open} onChange={loadCamp} />
+              {reward('corrections')}
+            </Step>
+          );
           const m2 = c.mastery;
           return (
-            <Step key={st.key} s={st} last={last} title="Nova" sub={`${m2.master} % de maîtrise`} lockedBy={lockedBy}
-              collapsed={<p className="cg-sum">Ton astre brille en Nova ✦ · maîtrise {m2.pct} %</p>}>
+            <Step key={st.key} s={st} last={last} title="Épreuve machine" sub={`${m2.master} % de maîtrise`} lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">Épreuve machine réussie ✓ · maîtrise {m2.pct} %</p>}>
               <div className="cg-mast">
                 <div className="bar" role="progressbar" aria-valuenow={m2.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Maîtrise du projet"><span style={{ width: `${m2.pct}%` }} /><i style={{ left: `${m2.master}%` }} /></div>
                 <div className="lg"><span>Maîtrise {m2.pct} %</span><span>Nova à {m2.master} %</span></div>
               </div>
-              <p className="cg-dim">Ta maîtrise mélange QCM et annales (les annales comptent double), selon ce que tu retiens d’une révision à l’autre. Plus tard : un pair valide ton projet en face à face.</p>
+              <p className="cg-dim">La machine mesure ta maîtrise : QCM et annales (les annales comptent double), selon ce que tu retiens d’une révision à l’autre. Une fois réussie, trois pairs valident le projet à l’oral, et tu peux corriger les autres sur ce projet.</p>
               {st.open && (
                 <div className="cp-modes two">
                   <a href={go('mode=revoir')} className={`cp-mode ${p.due ? '' : 'off'}`} aria-disabled={!p.due}><b>À revoir{p.due ? ` · ${p.due}` : ''}</b><span>{p.due ? 'Ce que tu risques d’oublier' : 'Rien aujourd’hui'}</span></a>
@@ -548,6 +556,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               {docsOn && blockView('ressources')}
               <Veille on={veille} onChange={setVeilleSaved} />
               <Team team={c.team} />
+              <CorrQueue />
               <Trophies t={c.trophies} />
               {side.map((b) => blockView(b.key))}
             </aside>

@@ -11,9 +11,10 @@ import { MAX_UPLOAD, fileUrl, removeFiles, uploadFile } from '@/lib/upload';
 import QcmBase, { type Focus, type QStat } from './QcmBase';
 import ProjetSuivi, { useCmPages } from './ProjetSuivi';
 import IoAdmin from './IoAdmin';
+import CorrGrid from './CorrGrid';
 import FcAdmin from './FcAdmin';
 
-type Tab = 'annales' | 'qcm' | 'io' | 'fc' | 'suivi' | 'ressources' | 'reglages';
+type Tab = 'annales' | 'qcm' | 'io' | 'fc' | 'corr' | 'suivi' | 'ressources' | 'reglages';
 type Item = { id: string; ue_id: string; title: string; type: ItemType; teacher: string | null; course_id: string | null; ue_subjects: { name: string; color: string } | null; ues: { code: string; title: string } | null };
 type Queued = { t: ReturnType<typeof setTimeout>; table: string; key: string; match: Record<string, string>; patch: Record<string, unknown> };
 const Q_COLS = 'id,item_id,kind,annale_id,position,stem,options,correct,single,correction,theme,slide,status,ue,course_id,format,exam_session,source,external_ref,trap';
@@ -45,7 +46,9 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
   const [upPct, setUpPct] = useState<number | null>(null);
   const [nIo, setNIo] = useState<number | null>(null);
   const [nFc, setNFc] = useState<number | null>(null);
+  const [nCorr, setNCorr] = useState<number | null>(null);
   const fcErr = useCallback((m: string) => setSaveErr(/PGRST|schema cache|does not exist/i.test(m) ? `Lance la migration 0037_flashcards.sql dans Supabase › SQL Editor. (${m})` : m), []);
+  const corrErr = useCallback((m: string) => setSaveErr(/PGRST|schema cache|does not exist|0044/i.test(m) ? `Lance la migration 0044_corrections.sql dans Supabase › SQL Editor. (${m})` : m), []);
   const ioErr = useCallback((m: string) => setSaveErr(/PGRST|schema cache|does not exist/i.test(m) ? `Lance la migration 0022_image_occlusion.sql dans Supabase › SQL Editor. (${m})` : m), []);
   const ankiInput = useRef<HTMLInputElement>(null);
   const timers = useRef<Record<string, Queued>>({});
@@ -509,7 +512,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
         <div className="ca-st"><span><b>{nAnn}</b> questions d&apos;annale</span><span><b>{nQcm}</b> QCM</span><span><b>{res.length}</b> ressource{res.length > 1 ? 's' : ''}</span></div>
       </div>
       <nav className="ca-tabs" aria-label="Contenu du cours">
-        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['io', 'Image occlusion', nIo], ['fc', 'Flashcards', nFc], ['ressources', 'Holodex', res.length], ['suivi', 'Suivi', null], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
+        {([['annales', 'Annales', nAnn], ['qcm', "QCM d'entraînement", nQcm], ['io', 'Image occlusion', nIo], ['fc', 'Flashcards', nFc], ['corr', 'Correction', nCorr], ['ressources', 'Holodex', res.length], ['suivi', 'Suivi', null], ['reglages', 'Réglages de la page', null]] as [Tab, string, number | null][]).map(([id, l, n]) => (
           <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setQSel(null); setPaste(false); setFilter('toutes'); }}>
             {l}{n !== null && <span>{n}</span>}
           </button>
@@ -525,6 +528,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
           onAnki={() => ankiInput.current?.click()} onPaste={() => { setPaste(true); setAnkiFile(null); }} onBank={importBank} />
       )}
       {tab === 'fc' && <FcAdmin supabase={supabase} itemId={itemId} title={item.title} themes={themesAll} onCount={setNFc} onError={fcErr} />}
+      {tab === 'corr' && <CorrGrid supabase={supabase} itemId={itemId} onCount={setNCorr} onError={corrErr} />}
       {tab === 'io' && <IoAdmin supabase={supabase} itemId={itemId} title={item.title} themes={themesAll} onCount={setNIo} onError={ioErr} />}
       {tab === 'suivi' && (
         <ProjetSuivi itemId={itemId} qs={qs} pages={cmPages} onOpen={openQuestion}

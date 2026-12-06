@@ -4,7 +4,7 @@ import { STAR_LABEL, type Mastery } from '@/lib/cours';
 import { suiteHref } from './SuiteLink';
 
 export type Cnt = { total: number; seen: number; ok: number; due: number; new: number };
-export type StepKey = 'decouvrir' | 'apprendre' | 'entrainer' | 'annales' | 'finale';
+export type StepKey = 'decouvrir' | 'apprendre' | 'entrainer' | 'annales' | 'finale' | 'corrections';
 export type StepState = { key: StepKey; n: number | null; state: 'skip' | 'locked' | 'done' | 'cur'; done: boolean; open: boolean };
 export type Peer = { pseudo: string; name: string | null; what: string | null; dnd: boolean; xp: number };
 export type Camp = {
@@ -13,7 +13,7 @@ export type Camp = {
   mastery: Mastery & { bright: number; master: number };
   steps: StepState[];
   cards: { total: number; seen: number; ok: number; need: number };
-  need_qcm: number; party_fc: boolean;
+  need_qcm: number; party_fc: boolean; corr?: number;
   enrolled_at: string | null;
   new_xp: { key: StepKey; title: string; xp: number }[];
   streak: { days: number; today: boolean };
@@ -26,9 +26,9 @@ export type Camp = {
 };
 
 export const STEP_TITLE: Record<StepKey, string> = {
-  decouvrir: 'Découvrir', apprendre: 'Apprendre les notions', entrainer: 'S’entraîner', annales: 'Annales', finale: 'Épreuve finale',
+  decouvrir: 'Découvrir', apprendre: 'Apprendre les notions', entrainer: 'S’entraîner', annales: 'Annales', finale: 'Épreuve machine', corrections: 'Corrections par les pairs',
 };
-export const STEP_XP: Partial<Record<StepKey, number>> = { decouvrir: 20, apprendre: 40, entrainer: 40, annales: 60 };
+export const STEP_XP: Partial<Record<StepKey, number>> = { decouvrir: 20, apprendre: 40, entrainer: 40, annales: 60, finale: 60, corrections: 100 };
 const WHAT: Record<string, string> = { flash: 'FLASHCARDS', io: 'IMAGES', qcm: 'QCM', projet: 'SUR LE PROJET', partie: 'EN PARTIE' };
 const LEG: Record<string, string[]> = { fc: ['fc'], io: ['io'], cartes: ['fc', 'io'], entrainement: ['qcm'], annale: ['annale'] };
 const kindsOf = (lp: { mode: string; kinds?: string[] }) => (lp.kinds?.length ? lp.kinds : LEG[lp.mode] ?? []);
@@ -181,7 +181,7 @@ export function Step({ s, last, title, sub, children, aside, lockedBy, collapsed
 }) {
   const [open, setOpen] = useState(false);
   const label = s.state === 'done' ? 'TERMINÉE' : s.state === 'cur' ? 'EN COURS' : 'VERROUILLÉE';
-  const isFinal = s.key === 'finale';
+  const isFinal = s.key === 'corrections';
   return (
     <div className={`cg-st ${s.state}`} id={`etape-${s.key}`}>
       <div className="rail" aria-hidden="true"><span className="nd">{s.state === 'done' ? '✓' : s.n}</span>{!last && <span className="ln" />}</div>
@@ -241,7 +241,7 @@ export function Trophies({ t }: { t: Camp['trophies'] }) {
   ];
   const next = !t.equipe ? '« En équipe » : termine une partie à plusieurs.'
     : t.meneur < 3 ? `« Meneur » : lance et termine 3 parties (${t.meneur} / 3).`
-    : !t.nova ? '« Nova » : atteins la maîtrise du projet.' : 'Tous les trophées du projet sont à toi.';
+    : !t.nova ? '« Nova » : réussis l’épreuve machine puis 3 corrections par les pairs.' : 'Tous les trophées du projet sont à toi.';
   return (
     <section className="cg-side">
       <span className="cg-k">TROPHÉES DU PROJET</span>
