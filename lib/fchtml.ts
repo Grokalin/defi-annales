@@ -129,3 +129,17 @@ export function fmtLines(html: string) {
   closeAll();
   return out.join('');
 }
+
+/**
+ * Page du PDF du cours qui contient la réponse, lue dans un texte de source :
+ * « PDF complet p. 35 » ou « (p. 35 du PDF complet) » d'abord (numéro de page du PDF fusionné),
+ * sinon « diapo 12 ».
+ */
+export function slideFromSource(text: string | null | undefined): number | null {
+  const s = (text ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  const m = s.match(/\bPDF\s+complet\s*[·:,-]?\s*p(?:age|\.)?\s*(\d{1,4})\b/i)
+    ?? s.match(/\bp(?:age|\.)\s*(\d{1,4})\s+du\s+PDF\b/i)
+    ?? s.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}

@@ -6,7 +6,7 @@ import { fileUrl, fileUrls } from '@/lib/upload';
 import PdfPage from '../cours/PdfPage';
 import { shapeStyle } from '../cours/IoSession';
 import type { IoShape } from '@/lib/anki';
-import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
+import { cleanHtml, fmtLines, plain, r2Paths, slideFromSource, withUrls } from '@/lib/fchtml';
 
 type Member = { id: string; pseudo: string; name: string | null; xp: number; host: boolean; ready: boolean; answered: boolean };
 type Opt = { letter: string; text: string };
@@ -42,8 +42,7 @@ const kindsTitle = (ks: Kind[]) => KINDS.filter((x) => ks.includes(x.k)).map((x)
 /** Numéro de diapo d'une flashcard : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
 const slideOfFc = (c: { slide: number | null; source?: string | null; extra?: string | null }) => {
   if (c.slide) return c.slide;
-  const m = `${c.source ?? ''} ${plain(c.extra ?? '')}`.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
-  return m ? Number(m[1]) : null;
+  return slideFromSource(c.source) ?? slideFromSource(plain(c.extra ?? ''));
 };
 
 const COLORS = ['', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];

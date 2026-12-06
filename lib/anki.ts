@@ -3,10 +3,13 @@
    (« A. … », « Réponse : A, C »). Les cartes sans propositions (fiches de cours) sont ignorées. */
 import type JSZip from 'jszip';
 import { LETTERS, parseSujet, type Opt } from './cours';
+import { slideFromSource } from './fchtml';
 
 export type AnkiQ = {
   ref: string; deck: string; kind: 'annale' | 'entrainement'; year: string | null; theme: string | null;
   stem: string; options: Opt[]; correct: string[]; correction: string | null; trap: string | null; images: number;
+  /** page du PDF du cours où se trouve la réponse (champ Diapo, sinon lue dans la source ou la correction) */
+  slide: number | null;
 };
 export type AnkiDeck = { name: string; total: number; qcm: number };
 export type AnkiResult = { decks: AnkiDeck[]; questions: AnkiQ[]; skipped: number; images: number };
@@ -42,6 +45,8 @@ export function noteToQuestion(fieldNames: string[], fields: string[], tags: str
   const front = pick(fieldNames, fields, /^(question|recto|front|avant|énoncé|enonce)/i) || fields[0] || '';
   const back = pick(fieldNames, fields, /^(r[ée]ponse|verso|back|arri[èe]re|correction)/i) || fields[1] || '';
   const trapH = pick(fieldNames, fields, /^pi[èe]ge/i);
+  const srcH = pick(fieldNames, fields, /^sources?$/i);
+  const slideH = pick(fieldNames, fields, /^(diapo|slide|page)/i);
   const images = (fields.join(' ').match(/<img\b/gi) ?? []).length;
   const isAnnale = /annale/i.test(deck) || tags.some((t) => /^annale/i.test(t));
   const theme = (front.match(/class="qcm-th"[^>]*>([\s\S]*?)<\/div>/i)?.[1]) ?? null;
@@ -70,6 +75,7 @@ export function noteToQuestion(fieldNames: string[], fields: string[], tags: str
   return {
     ref: ref, deck, kind: isAnnale ? 'annale' : 'entrainement', year: isAnnale ? yearOf(tags, deck) : null,
     theme: theme ? htmlText(theme) : null, stem, options, correct, correction, trap: trapH ? htmlText(trapH) || null : null, images,
+    slide: (parseInt(htmlText(slideH), 10) > 0 ? parseInt(htmlText(slideH), 10) : null) ?? slideFromSource(htmlText(srcH)) ?? slideFromSource(backText),
   };
 }
 
@@ -341,13 +347,13 @@ export async function readFcApkg(file: File): Promise<AnkiFcResult> {
     const ann = iAnn >= 0 ? htmlText(fields[iAnn]) : '';
     const srcTxt = iSrc >= 0 ? htmlText(fields[iSrc]) : '';
     const source = [ann && `Annale ${ann}`, srcTxt].filter(Boolean).join(' · ') || null;
-    // « … · diapo 12 » dans la source : sert de numéro de diapo s'il n'y a pas de champ dédié
-    const srcSlide = srcTxt.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
+    // « PDF complet p. 35 » ou « … · diapo 12 » dans la source : sert de numéro de page s'il n'y a pas de champ dédié
+    const srcSlide = slideFromSource(srcTxt);
     const special = [iTheme, iSlide, iImgQ, iImgA, iTrap, iSrc, iAnn].filter((i) => i >= 0);
     const theme = iTheme >= 0 ? htmlText(fields[iTheme]) || null : null;
     const slideN = iSlide >= 0 ? parseInt(htmlText(fields[iSlide]), 10) : NaN;
     let slide = Number.isFinite(slideN) && slideN > 0 ? slideN : null;
-    if (!slide && srcSlide) slide = Number(srcSlide[1]);
+    if (!slide && srcSlide) slide = srcSlide;
     const extraOf = (used: number[]) => {
       const parts = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => !used.includes(i) && !special.includes(i) && filled(f));
       if (!parts.length) return null;

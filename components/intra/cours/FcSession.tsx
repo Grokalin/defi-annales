@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { SR_CSS } from './CoursSession';
 import { fileUrl, fileUrls } from '@/lib/upload';
 import PdfPage, { loadPdf } from './PdfPage';
-import { cleanHtml, fmtLines, plain, r2Paths, withUrls } from '@/lib/fchtml';
+import { cleanHtml, fmtLines, plain, r2Paths, slideFromSource, withUrls } from '@/lib/fchtml';
 import SuiteLink from './SuiteLink';
 
 type Card = {
@@ -21,8 +21,7 @@ const LABEL: Record<string, string> = { jour: 'Révision du jour', revoir: 'À r
 /** Numéro de diapo : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
 const slideOf = (c: Card) => {
   if (c.slide) return c.slide;
-  const m = `${c.source ?? ''} ${plain(c.extra ?? '')}`.match(/\bdiapos?\s*(?:n[°o]\s*)?(\d{1,4})\b/i);
-  return m ? Number(m[1]) : null;
+  return slideFromSource(c.source) ?? slideFromSource(plain(c.extra ?? ''));
 };
 const days = (d: number | null) => (d == null ? 'hors planning' : d <= 0 ? 'dans la séance' : d === 1 ? 'demain' : `dans ${d} j`);
 

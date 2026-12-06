@@ -221,8 +221,20 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       if (error) return fail(error.message);
       (data as { external_ref: string }[]).forEach((r) => known.add(r.external_ref));
     }
+    // QCM déjà présents : on leur ajoute la page du cours si le deck la donne et qu'ils n'en ont pas
+    let withSlide = 0;
+    for (const q of list.filter((x) => known.has(x.ref) && x.slide)) {
+      const { data, error } = await supabase.from('questions').update({ slide: q.slide }).eq('external_ref', q.ref).is('slide', null).select('id');
+      if (error) return fail(error.message);
+      withSlide += (data ?? []).length;
+    }
     const fresh = list.filter((q) => !known.has(q.ref));
-    if (!fresh.length) { setAnkiFile(null); say(`Les ${list.length} QCM de ce deck sont déjà dans la base`); return; }
+    if (!fresh.length) {
+      setAnkiFile(null);
+      if (withSlide) await load();
+      say(`Les ${list.length} QCM de ce deck sont déjà dans la base${withSlide ? ` : page du cours ajoutée à ${withSlide} d’entre eux` : ''}`);
+      return;
+    }
     // années d'annale manquantes : créées hors ligne, à mettre en ligne après relecture
     const years = Array.from(new Set(fresh.filter((q) => q.kind === 'annale').map((q) => q.year ?? 'Sans année')));
     const yearId: Record<string, string> = Object.fromEntries(annales.map((a) => [a.year, a.id]));
@@ -246,7 +258,7 @@ export default function CoursAdmin({ itemId }: { itemId: string }) {
       const annId = q.kind === 'annale' ? yearId[q.year ?? 'Sans année'] : null;
       return {
         item_id: itemId, kind: q.kind, annale_id: annId, stem: q.stem, options: q.options, correct: q.correct, single: false,
-        correction: q.correction, trap: q.trap, theme: q.theme, format: 'qcm', exam_session: q.kind === 'annale' ? q.year : null,
+        correction: q.correction, trap: q.trap, theme: q.theme, slide: q.slide, format: 'qcm', exam_session: q.kind === 'annale' ? q.year : null,
         external_ref: q.ref, source: `Anki · ${deck}`.slice(0, 120), ue: item.ues?.code ?? 'UE1', course_id: item.course_id,
         // QCM d'entraînement : à relire avant la mise en ligne ; annales : leur année reste hors ligne jusqu'à relecture
         status: q.kind === 'entrainement' ? 'brouillon' : 'validee',
@@ -689,7 +701,7 @@ function AnkiPanel({ file, title, onCancel, onImport }: { file: File; title: str
               {chosen.some((q) => issueOf(q)) && <span><i className="warn" /><b>{chosen.filter((q) => issueOf(q)).length}</b> à corriger (bonne réponse ou proposition manquante)</span>}
             </div>
           )}
-          <p className="bc-dim small">Les QCM d&apos;entraînement arrivent « à relire » : rien n&apos;est en ligne avant ta validation. Les années d&apos;annale créées restent hors ligne. Les QCM déjà présents sont ignorés.</p>
+          <p className="bc-dim small">Les QCM d&apos;entraînement arrivent « à relire » : rien n&apos;est en ligne avant ta validation. Les années d&apos;annale créées restent hors ligne. Les QCM déjà présents ne sont pas dupliqués : s&apos;il leur manque la page du cours, elle est ajoutée.</p>
           <div className="bc-row">
             <button type="button" className="bc-mini" onClick={onCancel}>Annuler</button>
             <button type="button" className="bc-btn" disabled={!chosen.length || busy} onClick={async () => { setBusy(true); await onImport(chosen, file.name); setBusy(false); }}>
