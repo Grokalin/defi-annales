@@ -11,8 +11,9 @@ type Drag =
   | { kind: 'top' | 'bottom'; id: string; day: number; s: number; e: number };
 
 const H0 = 7, H1 = 23;                       // le planning va de 7 h à 23 h
-const ROW = 22;                              // hauteur d'une demi-heure, en px
-const ROWS = (H1 - H0) * 2;
+const ROW = 12;                              // hauteur d'un quart d'heure, en px
+const Q = 15;                                // on pose au quart d'heure près
+const ROWS = (H1 - H0) * 4;
 const DAYS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const hm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
@@ -54,11 +55,11 @@ export default function Planning() {
   const now = Date.now();
   const today = startOfDay(new Date());
   const maxDay = new Date(today); maxDay.setDate(maxDay.getDate() + 15);
-  const nowMin = (day: Date) => Math.ceil((now - day.getTime()) / 60000 / 30) * 30;   // première demi-heure à venir ce jour-là
+  const nowMin = (day: Date) => Math.ceil((now - day.getTime()) / 60000 / Q) * Q;   // premier quart d'heure à venir ce jour-là
 
   const save = async (id: string | null, day: Date, s: number, e: number) => {
     const lo = Math.max(s, nowMin(day), H0 * 60), hi = Math.min(e, H1 * 60);
-    if (hi - lo < 30) { setNote('Ce moment est déjà passé.'); return; }
+    if (hi - lo < 30) { setNote(lo >= e ? 'Ce moment est déjà passé.' : 'Un créneau dure au moins 30 minutes, le temps d’une correction.'); return; }
     setBusy(true); setNote('');
     const { error } = await supabase.rpc('corr_slot_save', { p_id: id, p_start: at(day, lo).toISOString(), p_end: at(day, hi).toISOString() });
     setBusy(false);
@@ -79,7 +80,7 @@ export default function Planning() {
     cols.current.forEach((c, i) => { if (!c) return; const r = c.getBoundingClientRect(); if (x >= r.left && x < r.right) day = i; });
     const c0 = cols.current[0]?.getBoundingClientRect();
     const slot = c0 ? Math.max(0, Math.min(ROWS, Math.floor((y - c0.top) / ROW))) : 0;
-    return { day, min: H0 * 60 + slot * 30 };
+    return { day, min: H0 * 60 + slot * Q };
   };
 
   useEffect(() => {
@@ -92,14 +93,14 @@ export default function Planning() {
         const len = d.e - d.s;
         let s = p.min - d.grab; s = Math.max(H0 * 60, Math.min(H1 * 60 - len, s));
         setDrag({ ...d, day: p.day >= 0 ? p.day : d.day, s, e: s + len, moved: d.moved || s !== d.s || (p.day >= 0 && p.day !== d.day) });
-      } else if (d.kind === 'bottom') setDrag({ ...d, e: Math.max(d.s + 30, Math.min(H1 * 60, p.min + 30)) });
+      } else if (d.kind === 'bottom') setDrag({ ...d, e: Math.max(d.s + 30, Math.min(H1 * 60, p.min + Q)) });
       else setDrag({ ...d, s: Math.min(d.e - 30, Math.max(H0 * 60, p.min)) });
     };
     const onUp = () => {
       const d = dragRef.current; setDrag(null); if (!d) return;
       if (d.kind === 'new') {
-        const lo = Math.min(d.a, d.b), hi = Math.max(d.a, d.b) + 30;
-        save(null, days[d.day], lo, d.a === d.b ? lo + 60 : hi);                  // un simple clic pose une heure
+        const lo = Math.min(d.a, d.b), hi = Math.max(d.a, d.b) + Q;
+        save(null, days[d.day], lo, d.a === d.b ? lo + 60 : Math.max(hi, lo + 30));   // un simple clic pose une heure
       } else if (d.kind === 'move') { if (d.moved) save(d.id, days[d.day], d.s, d.e); }
       else save(d.id, days[d.day], d.s, d.e);
     };
@@ -116,7 +117,7 @@ export default function Planning() {
     const day = days[i];
     if (day.getTime() >= maxDay.getTime()) { setNote('Les créneaux se posent sur les 15 prochains jours.'); return; }
     const p = locate(e.clientX, e.clientY);
-    if (p.min + 30 <= nowMin(day)) { setNote('Ce moment est déjà passé.'); return; }
+    if (p.min + Q <= nowMin(day)) { setNote('Ce moment est déjà passé.'); return; }
     setDrag({ kind: 'new', day: i, a: p.min, b: p.min });
   };
 
@@ -134,7 +135,7 @@ export default function Planning() {
         <div>
           <span className="pl-k">CORRECTIONS · MES DISPONIBILITÉS</span>
           <h1>Quand peux-tu corriger&nbsp;?</h1>
-          <p className="pl-dim">Glisse sur le planning pour poser un créneau, attrape-le pour le déplacer, étire-le par le bas ou le haut. Un étudiant qui demande une correction choisit une demi-heure libre ; l’intra lui attribue un correcteur disponible, sans lui dire qui. Vous découvrez qui vous êtes 15 minutes avant l’oral.</p>
+          <p className="pl-dim">Glisse sur le planning pour poser un créneau, au quart d’heure près ; attrape-le pour le déplacer, étire-le par le bas ou le haut. Un étudiant qui demande une correction choisit une demi-heure libre ; l’intra lui attribue un correcteur disponible, sans lui dire qui. Vous découvrez qui vous êtes 15 minutes avant l’oral.</p>
         </div>
         <div className="pl-sum"><b>{data ? String(data.hours).replace('.', ',') : '…'} h</b><span>de disponibilité à venir</span></div>
       </header>
@@ -154,10 +155,10 @@ export default function Planning() {
             <div key={i} className={`pl-hd ${d.getTime() === today.getTime() ? 'today' : ''}`}><span>{DAYS[(d.getDay() + 6) % 7]}</span><b>{d.getDate()}</b></div>
           ))}
           <div className="pl-hours" style={{ height: ROWS * ROW }}>
-            {Array.from({ length: H1 - H0 }, (_, h) => <span key={h} style={{ top: h * 2 * ROW }}>{pad(H0 + h)}:00</span>)}
+            {Array.from({ length: H1 - H0 }, (_, h) => <span key={h} style={{ top: h * 4 * ROW }}>{pad(H0 + h)}:00</span>)}
           </div>
           {days.map((day, i) => {
-            const past = Math.max(0, Math.min(ROWS, (nowMin(day) - H0 * 60) / 30));
+            const past = Math.max(0, Math.min(ROWS, (nowMin(day) - H0 * 60) / Q));
             const off = day.getTime() >= maxDay.getTime();
             const slots = (data?.slots ?? []).filter((s) => minOf(s.end, day) > 0 && minOf(s.start, day) < 24 * 60);
             const evs = (data?.events ?? []).filter((e) => { const m = minOf(e.start, day); return m >= 0 && m < 24 * 60; });
@@ -171,28 +172,28 @@ export default function Planning() {
                   const a = d ? d.s : Math.max(H0 * 60, minOf(s.start, day)), b = d ? d.e : Math.min(H1 * 60, minOf(s.end, day));
                   if (b <= H0 * 60 || a >= H1 * 60) return null;
                   return (
-                    <div key={s.id} className={`pl-slot ${d ? 'drag' : ''}`} style={{ top: (a - H0 * 60) / 30 * ROW, height: (b - a) / 30 * ROW }}
+                    <div key={s.id} className={`pl-slot ${d ? 'drag' : ''} ${b - a < 30 ? 'tiny' : ''}`} style={{ top: (a - H0 * 60) / Q * ROW, height: (b - a) / Q * ROW }}
                       onPointerDown={(e) => { if (busy || !data?.on) return; e.stopPropagation(); const p = locate(e.clientX, e.clientY); setDrag({ kind: 'move', id: s.id, day: i, s: a, e: b, grab: p.min - a, moved: false }); }}>
                       <span className="h top" onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'top', id: s.id, day: i, s: a, e: b }); }} />
-                      <b>{hm(a)} – {hm(b)}</b>
+                      {b - a >= 30 && <b>{hm(a)} – {hm(b)}</b>}
                       <button type="button" className="x" aria-label={`Supprimer le créneau ${hm(a)} – ${hm(b)}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => remove(s.id)}>×</button>
                       <span className="h bot" onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'bottom', id: s.id, day: i, s: a, e: b }); }} />
                     </div>
                   );
                 })}
                 {drag && 'id' in drag && drag.day === i && !slots.some((s) => s.id === drag.id) && (
-                  <div className="pl-slot drag" style={{ top: (drag.s - H0 * 60) / 30 * ROW, height: (drag.e - drag.s) / 30 * ROW }}><b>{hm(drag.s)} – {hm(drag.e)}</b></div>
+                  <div className="pl-slot drag" style={{ top: (drag.s - H0 * 60) / Q * ROW, height: (drag.e - drag.s) / Q * ROW }}><b>{hm(drag.s)} – {hm(drag.e)}</b></div>
                 )}
                 {drag?.kind === 'new' && drag.day === i && (() => {
-                  const lo = Math.min(drag.a, drag.b), hi = Math.max(drag.a, drag.b) + 30;
-                  return <div className="pl-slot ghost" style={{ top: (lo - H0 * 60) / 30 * ROW, height: (hi - lo) / 30 * ROW }}><b>{hm(lo)} – {hm(hi)}</b></div>;
+                  const lo = Math.min(drag.a, drag.b), hi = drag.a === drag.b ? lo + 60 : Math.max(Math.max(drag.a, drag.b) + Q, lo + 30);
+                  return <div className="pl-slot ghost" style={{ top: (lo - H0 * 60) / Q * ROW, height: (hi - lo) / Q * ROW }}><b>{hm(lo)} – {hm(hi)}</b></div>;
                 })()}
                 {evs.map((e) => {
                   const m = minOf(e.start, day); if (m < H0 * 60 || m >= H1 * 60) return null;
                   return (
-                    <a key={e.id} href={`/correction/${e.id}`} className={`pl-ev ${e.role === 'corrector' ? 'c' : 's'}`} style={{ top: (m - H0 * 60) / 30 * ROW, height: ROW - 2 }}
+                    <a key={e.id} href={`/correction/${e.id}`} className={`pl-ev ${e.role === 'corrector' ? 'c' : 's'}`} style={{ top: (m - H0 * 60) / Q * ROW, height: (30 / Q) * ROW - 2 }}
                       onPointerDown={(ev) => ev.stopPropagation()} title={e.role === 'corrector' ? `Tu corriges ${e.hidden ? 'un étudiant (révélé 15 min avant)' : e.other} · ${e.item}` : `Ta correction ${e.item} · ${e.hidden ? 'correcteur révélé 15 min avant' : `avec ${e.other}`}`}>
-                      {hm(m)} {e.role === 'corrector' ? 'Tu corriges' : 'Ta correction'} · {e.item}
+                      <b>{hm(m)}–{hm(m + 30)}</b> {e.role === 'corrector' ? 'Tu corriges' : 'On te corrige'} · {e.item}
                     </a>
                   );
                 })}
@@ -202,7 +203,7 @@ export default function Planning() {
           })}
         </div>
         {note && <p className="pl-warn">{note}</p>}
-        <p className="pl-dim sm">Une correction réservée reste prévue même si tu retires le créneau. Pour t’en retirer, ouvre-la : un autre correcteur disponible est attribué à ta place, sinon elle retourne dans la file.</p>
+        <p className="pl-dim sm">Quand un étudiant réserve, la demi-heure sort de tes disponibilités ; s’il annule, elle te revient. Une correction réservée reste prévue même si tu retires le créneau. Pour t’en retirer, ouvre-la : un autre correcteur disponible est attribué à ta place, sinon elle retourne dans la file.</p>
       </section>
     </div>
   );
@@ -228,7 +229,7 @@ const CSS = `
 .pl-hd{display:flex;flex-direction:column;align-items:center;padding:4px 0 8px;font-size:12px;color:#9DBDDC}.pl-hd b{font:600 17px 'Space Grotesk',Inter,sans-serif;color:#EAF3FC}
 .pl-hd.today b{color:#0B2540;background:#85B7EB;border-radius:999px;padding:0 8px}
 .pl-hours{position:relative}.pl-hours span{position:absolute;right:8px;transform:translateY(-6px);font:500 10.5px 'JetBrains Mono',monospace;color:#6F8FB0}
-.pl-col{position:relative;border-left:1px solid #17375A;background-image:linear-gradient(#17375A 1px,transparent 1px);background-size:100% ${ROW * 2}px;cursor:crosshair;touch-action:pan-y}
+.pl-col{position:relative;border-left:1px solid #17375A;background-image:linear-gradient(#17375A 1px,transparent 1px);background-size:100% ${ROW * 4}px;cursor:crosshair;touch-action:pan-y}
 .pl-col.off{background-color:rgba(6,24,43,.6);cursor:not-allowed}
 .pl-past{position:absolute;left:0;right:0;top:0;background:rgba(6,24,43,.55);cursor:not-allowed}
 .pl-offt{position:absolute;top:8px;left:0;right:0;text-align:center;font-size:11px;color:#6F8FB0}
@@ -239,8 +240,10 @@ const CSS = `
 .pl-slot .h{position:absolute;left:0;right:0;height:8px;cursor:ns-resize}.pl-slot .h.top{top:0}.pl-slot .h.bot{bottom:0}
 .pl-slot .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border:none;border-radius:4px;background:rgba(6,24,43,.6);color:#CFE3F7;font-size:14px;line-height:1;cursor:pointer}
 .pl-slot .x:hover{background:#E24B4A;color:#FFFFFF}.pl-slot .x:focus-visible{outline:2px solid #FFFFFF}
-.pl-ev{position:absolute;left:30%;right:3px;border-radius:5px;padding:2px 6px;font:600 10.5px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;z-index:2}
+.pl-ev{position:absolute;left:3px;right:3px;border-radius:5px;padding:2px 6px;font:600 10.5px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;z-index:2}
 .pl-ev.c{background:#EF9F27;color:#2A1600!important}.pl-ev.s{background:#9F7AEA;color:#FFFFFF!important}
 .pl-ev:focus-visible{outline:2px solid #FFFFFF}
-@media (max-width:720px){.pl-cal{grid-template-columns:40px repeat(var(--cols),minmax(0,1fr))}.pl-ev{left:3px}}
+@media (max-width:720px){.pl-cal{grid-template-columns:40px repeat(var(--cols),minmax(0,1fr))}}
+.pl-slot.tiny{padding:0}.pl-slot.tiny .x{display:none}
+.pl-ev{display:flex;align-items:center;gap:4px;line-height:1.1;box-shadow:0 0 0 1px rgba(6,24,43,.6)}.pl-ev b{font-family:'JetBrains Mono',monospace;font-size:10px}
 `;
