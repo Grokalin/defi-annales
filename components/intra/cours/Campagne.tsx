@@ -20,7 +20,7 @@ export type Camp = {
   me: { dnd: boolean; pseudo: string | null } | null;
   live: Peer[]; live_count: number;
   hosting: { code: string; item: string; here: boolean } | null;
-  last_party: { at: string; mode: 'fc' | 'io' | 'cartes' | 'entrainement' | 'annale'; live: boolean; played: number; players: string[]; divided: number; due: number } | null;
+  last_party: { at: string; mode: string; kinds?: string[]; live: boolean; played: number; players: string[]; divided: number; due: number } | null;
   team: { pseudo: string; name: string | null; n: number; mastery: Mastery }[];
   trophies: { lueur: boolean; eclat: boolean; nova: boolean; equipe: boolean; meneur: number };
 };
@@ -30,7 +30,16 @@ export const STEP_TITLE: Record<StepKey, string> = {
 };
 export const STEP_XP: Partial<Record<StepKey, number>> = { decouvrir: 20, apprendre: 40, entrainer: 40, annales: 60 };
 const WHAT: Record<string, string> = { flash: 'FLASHCARDS', io: 'IMAGES', qcm: 'QCM', projet: 'SUR LE PROJET', partie: 'EN PARTIE' };
-const MODE_TXT: Record<string, [string, string]> = { fc: ['carte', 'cartes'], io: ['légende', 'légendes'], cartes: ['carte', 'cartes'], entrainement: ['QCM', 'QCM'], annale: ['annale', 'annales'] };
+const LEG: Record<string, string[]> = { fc: ['fc'], io: ['io'], cartes: ['fc', 'io'], entrainement: ['qcm'], annale: ['annale'] };
+const kindsOf = (lp: { mode: string; kinds?: string[] }) => (lp.kinds?.length ? lp.kinds : LEG[lp.mode] ?? []);
+/** « 10 annales », « 8 cartes », « 12 questions » selon ce qu'on a révisé */
+const unit = (lp: { mode: string; kinds?: string[] }, n: number) => {
+  const k = kindsOf(lp);
+  if (k.length === 1 && k[0] === 'annale') return n > 1 ? 'annales' : 'annale';
+  if (k.length === 1 && k[0] === 'qcm') return 'QCM';
+  if (k.every((x) => x === 'fc' || x === 'io')) return n > 1 ? 'cartes' : 'carte';
+  return n > 1 ? 'questions' : 'question';
+};
 const HX = ['', 'c2', 'c3', 'c4', 'c5', 'c6'];
 
 export const initials = (p: { name: string | null; pseudo: string }) =>
@@ -71,7 +80,7 @@ export function dayPlan(c: Camp, sessionSize: number, veille: boolean) {
 /** En haut de la page : seul (ta session du jour) et à plusieurs (une partie de révision), côte à côte. */
 export function Duo({ c, itemId, sessionSize, veille, onOpenCm, onParty, onDnd, busy }: {
   c: Camp; itemId: string; sessionSize: number; veille: boolean; onOpenCm: () => void;
-  onParty: (mode: string | null, invite: string[]) => void; onDnd: (on: boolean) => void; busy: boolean;
+  onParty: (kinds: string[] | null, invite: string[]) => void; onDnd: (on: boolean) => void; busy: boolean;
 }) {
   const plan = dayPlan(c, sessionSize, veille);
   const cur = c.steps.find((s) => s.state === 'cur');
@@ -141,9 +150,9 @@ export function Duo({ c, itemId, sessionSize, veille, onOpenCm, onParty, onDnd, 
         {lp && (
           <div className="cg-last">
             <span className="hxs">{lp.players.slice(0, 3).map((p) => <Hex key={p} p={{ pseudo: p, name: null }} size={26} />)}</span>
-            <span className="tx"><b>{when(lp.at)} · {lp.played} {MODE_TXT[lp.mode]?.[lp.played > 1 ? 1 : 0] ?? 'questions'}{lp.players.length ? ` avec ${lp.players.slice(0, 2).join(' et ')}${lp.players.length > 2 ? ` +${lp.players.length - 2}` : ''}` : ''}</b>
+            <span className="tx"><b>{when(lp.at)} · {lp.played} {unit(lp, lp.played)}{lp.players.length ? ` avec ${lp.players.slice(0, 2).join(' et ')}${lp.players.length > 2 ? ` +${lp.players.length - 2}` : ''}` : ''}</b>
               <span>{lp.divided ? `${plural(lp.divided, 'question a divisé', 'questions ont divisé')} le groupe` : 'Le groupe était d’accord sur tout'}{lp.due ? ` · ${lp.due} ${lp.due > 1 ? 'sont' : 'est'} dans ta révision du jour` : ''}</span></span>
-            {!c.hosting && <button type="button" className="cg-link vi" disabled={busy} onClick={() => onParty(lp.mode, lp.players)}>REJOUER ›</button>}
+            {!c.hosting && <button type="button" className="cg-link vi" disabled={busy} onClick={() => onParty(kindsOf(lp), lp.players)}>REJOUER ›</button>}
           </div>
         )}
         <div className="cg-me">

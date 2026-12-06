@@ -79,9 +79,9 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   }, [p, loadCamp]);
   useEffect(() => { try { setVeille(localStorage.getItem(`veille:${itemId}`) === '1'); } catch { /* stockage indisponible */ } }, [itemId]);
   const setVeilleSaved = (v: boolean) => { setVeille(v); try { localStorage.setItem(`veille:${itemId}`, v ? '1' : '0'); } catch { /* stockage indisponible */ } };
-  const createParty = async (mode: string | null, invite: string[]) => {
+  const createParty = async (kinds: string[] | null, invite: string[]) => {
     setPartyBusy(true);
-    const { data, error } = await supabase.rpc('party_create', { p_item: itemId, p_mode: mode, p_invite: invite.length ? invite : null });
+    const { data, error } = await supabase.rpc('party_create', { p_item: itemId, p_mode: null, p_invite: invite.length ? invite : null, p_kinds: kinds });
     setPartyBusy(false);
     if (error) { setPartyNote(error.message); return; }
     window.location.href = `/partie/${data}`;
@@ -404,11 +404,11 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     ) : null);
     const cmRes = p.resources.find((r) => r.id === c.docs.cm) ?? null;
     const fcOn = c.fc.total > 0, ioOn = c.io.total > 0;
-    const multi = (k: StepKey, title: string, sub: string, mode: string, label: string) => {
+    const multi = (k: StepKey, title: string, sub: string, kinds: string[], label: string) => {
       const st = c.steps.find((x) => x.key === k);
       return (
         <div className="cg-multi"><span className="t"><b>⚔ {title}</b><span>{sub}</span></span>
-          {st?.open ? <button type="button" className="cg-btn vi" disabled={partyBusy || !!c.hosting} onClick={() => createParty(mode, [])}>{label}</button>
+          {st?.open ? <button type="button" className="cg-btn vi" disabled={partyBusy || !!c.hosting} onClick={() => createParty(kinds, [])}>{label}</button>
             : <span className="cg-btn sm" aria-disabled="true">Verrouillée</span>}
         </div>
       );
@@ -443,8 +443,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
                   {fcOn && fc && <FcBlock fc={fc} href={(m) => `/cours/${itemId}/flash?mode=${m}`} />}
                   {ioOn && io && <IoBlock io={io} href={(m) => `/cours/${itemId}/io?mode=${m}`} />}
                   {(fcOn || ioOn) && multi('apprendre', fcOn && ioOn ? 'Réviser les cartes à plusieurs' : fcOn ? 'Réviser les flashcards à plusieurs' : 'Réviser les images à plusieurs',
-                    `Même carte en même temps, chacun répond de tête, puis Bon ou Encore${fcOn && ioOn ? ' · flashcards, images ou les deux : à choisir dans le salon' : ''}`,
-                    fcOn && ioOn ? 'cartes' : fcOn ? 'fc' : 'io', 'Créer une partie de cartes')}
+                    'Même carte en même temps, chacun répond de tête, puis Bon ou Encore · tu coches ce qu’on révise dans le salon',
+                    [fcOn && 'fc', ioOn && 'io'].filter(Boolean) as string[], 'Créer une partie de cartes')}
                 </>
               )}
             </Step>
@@ -456,7 +456,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
                 <Obj ok={c.qcm.seen >= c.qcm.total} label={`Faire les ${c.qcm.total} QCM au moins une fois`} have={c.qcm.seen} need={c.qcm.total} />
                 <Obj ok={c.qcm.ok >= c.need_qcm} label={`${c.need_qcm} QCM réussis sans faute`} sub="Ta dernière réponse à chaque QCM compte" have={c.qcm.ok} need={c.need_qcm} />
               </div>
-              {multi('entrainer', 'À faire à plusieurs', 'Une partie de QCM compte pour l’étape de chaque joueur', 'entrainement', 'Créer une partie de QCM')}
+              {multi('entrainer', 'À faire à plusieurs', 'Une partie de QCM compte pour l’étape de chaque joueur', ['qcm'], 'Créer une partie de QCM')}
               {reward('entrainer')}
               {st.open && <div className="cg-inner">{qcmInner(true)}</div>}
             </Step>
@@ -465,7 +465,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
             <Step key={st.key} s={st} last={last} title="Annales" sub="le meilleur moment pour jouer en groupe" lockedBy={lockedBy}
               collapsed={<p className="cg-sum">{c.ann.seen} question{c.ann.seen > 1 ? 's' : ''} d’annales jouée{c.ann.seen > 1 ? 's' : ''}{p.errors ? ` · ${p.errors} erreur${p.errors > 1 ? 's' : ''} à retravailler` : ''}</p>}>
               <div className="cg-obj"><Obj ok={c.ann.seen >= c.ann.total} label={`Jouer les ${c.ann.total} questions des années passées`} have={c.ann.seen} need={c.ann.total} /></div>
-              {multi('annales', 'Les annales à plusieurs', 'Les questions qui divisent le groupe sont celles à retravailler', 'annale', 'Créer une partie d’annales')}
+              {multi('annales', 'Les annales à plusieurs', 'Les questions qui divisent le groupe sont celles à retravailler', ['annale'], 'Créer une partie d’annales')}
               {reward('annales')}
               {st.open && <div className="cg-inner">{annInner()}</div>}
             </Step>

@@ -14,7 +14,7 @@ type State = {
   gone?: boolean; phase?: string; code?: string; item?: { id: string; title: string };
   room: { id: string; code: string; phase: 'lobby' | 'question' | 'repart' | 'correct' | 'end'; idx: number; total: number; mode: Mode;
     qcount: number; reveal: 'auto' | 'host'; pending: string | null; in_ms: number | null; rev: number; available: number; item: { id: string; title: string };
-    counts?: Record<Mode, number> };
+    counts?: Partial<Record<Kind, number>>; kinds?: Kind[]; qkind?: Kind | null };
   me: { id: string; host: boolean; session: string | null };
   members: Member[]; invited: string[];
   question: { id: string; stem: string; single: boolean; theme: string | null; kind: string; options: Opt[]; source: string; front_imgs?: string[];
@@ -24,13 +24,21 @@ type State = {
   correction: { correct: string[]; correction: string | null; trap: string | null; slide: number | null;
     back?: string; back_imgs?: string[]; extra?: string | null; source?: string | null; label?: string | null } | null;
   pdf: string | null;
-  summary: { idx: number; stem: string; answered: number; ok: number }[] | null;
+  summary: { idx: number; stem: string; answered: number; ok: number; kind?: Kind }[] | null;
 };
 type Friend = { pseudo: string; name: string | null; xp: number; where: string | null; invited: boolean; dnd?: boolean };
-type Mode = 'annale' | 'entrainement' | 'fc' | 'io' | 'cartes';
-const MODE_LABEL: Record<Mode, string> = { fc: 'Flashcards', io: 'Images à légender', cartes: 'Flashcards + images', entrainement: 'QCM d’entraînement', annale: 'Annales' };
-const CARD_MODES: Mode[] = ['fc', 'io', 'cartes'];
-const SEG_LABEL: Record<Mode, string> = { fc: 'Flashcards', io: 'Images', cartes: 'Les deux', entrainement: 'QCM', annale: 'Annales' };
+type Mode = 'annale' | 'entrainement' | 'fc' | 'io' | 'cartes' | 'mix';
+/** Ce qu'une partie révise : flashcards, images à légender, QCM d'entraînement, annales (au choix, mélangés). */
+type Kind = 'fc' | 'io' | 'qcm' | 'annale';
+const KINDS: { k: Kind; label: string; one: string; many: string }[] = [
+  { k: 'fc', label: 'Flashcards', one: 'flashcard', many: 'flashcards' },
+  { k: 'io', label: 'Images', one: 'image à légender', many: 'images à légender' },
+  { k: 'qcm', label: 'QCM', one: 'QCM', many: 'QCM' },
+  { k: 'annale', label: 'Annales', one: 'question d’annales', many: 'questions d’annales' },
+];
+const LEGACY: Record<Mode, Kind[]> = { fc: ['fc'], io: ['io'], cartes: ['fc', 'io'], entrainement: ['qcm'], annale: ['annale'], mix: ['fc', 'io', 'qcm', 'annale'] };
+const isCard = (k: string | null | undefined) => k === 'fc' || k === 'io';
+const kindsTitle = (ks: Kind[]) => KINDS.filter((x) => ks.includes(x.k)).map((x) => (x.k === 'io' && ks.length === 1 ? 'Images à légender' : x.k === 'qcm' && ks.length === 1 ? 'QCM d’entraînement' : x.label)).join(' + ');
 /** Numéro de diapo d'une flashcard : champ dédié, sinon « diapo 12 » écrit dans la source ou le complément. */
 const slideOfFc = (c: { slide: number | null; source?: string | null; extra?: string | null }) => {
   if (c.slide) return c.slide;
@@ -118,7 +126,7 @@ export default function PartyRoom({ code }: { code: string }) {
   }, [key, s]);
   // à la correction, ma réponse compte dans ma révision espacée (comme en séance seul)
   useEffect(() => {
-    if (!s?.room || s.room.phase !== 'correct' || !s.me.session || !s.question || !s.mine?.length) return;
+    if (!s?.room || s.room.phase !== 'correct' || !s.me.session || !s.question || !s.mine?.length || isCard(s.question.kind)) return;
     const k = `${s.room.id}:${s.room.idx}`;
     if (applied.current.has(k)) return;
     applied.current.add(k);
@@ -131,7 +139,7 @@ export default function PartyRoom({ code }: { code: string }) {
   }, [s?.pdf, pdfUrl, supabase]);
   // flashcards : les images (r2:…) de la carte en cours
   useEffect(() => {
-    if (!s?.room || !CARD_MODES.includes(s.room.mode)) return;
+    if (!s?.room || !isCard(s.question?.kind)) return;
     const q = s.question, c = s.correction;
     const paths = [...(q?.kind === 'fc' ? r2Paths(q?.stem, c?.back, c?.extra, c?.trap) : []), ...(q?.front_imgs ?? []), ...(c?.back_imgs ?? []), ...(q?.image ? [q.image.path] : [])].filter((x) => !urls[x]);
     if (!paths.length) return;
@@ -191,19 +199,20 @@ export default function PartyRoom({ code }: { code: string }) {
   const nAns = s.members.filter((m) => m.answered).length;
   const nReady = s.members.filter((m) => m.ready).length;
   const back = `/cours/${r.item.id}`;
-  const fc = CARD_MODES.includes(r.mode);
+  const kinds: Kind[] = r.kinds?.length ? r.kinds : LEGACY[r.mode] ?? ['fc'];
+  const fc = kinds.every(isCard);   // que des cartes : on parle de « cartes »
   const html = (h: string | null | undefined, lines = false) => ({ __html: withUrls(lines ? fmtLines(cleanHtml(h ?? '')) : cleanHtml(h ?? ''), urls) });
   const imgs = (l: string[] | undefined) => (l?.length ? <div className="pt-imgs">{l.map((p) => (urls[p] ? <img key={p} src={urls[p]} alt="" /> : null))}</div> : null);
   const again = async () => {
     const pseudos = s.members.filter((m) => m.id !== s.me.id).map((m) => m.pseudo);
-    const { data, error } = await supabase.rpc('party_create', { p_item: r.item.id, p_mode: r.mode, p_invite: pseudos });
+    const { data, error } = await supabase.rpc('party_create', { p_item: r.item.id, p_mode: null, p_invite: pseudos, p_kinds: kinds });
     if (error) setNote(error.message); else window.location.href = `/partie/${data}`;
   };
   const top = (
     <div className="pt-top">
       <button type="button" className="pt-quit" onClick={async () => { await supabase.rpc('party_leave', { p_room: r.id }); window.location.href = back; }} aria-label="Quitter la partie">✕</button>
       <div className="pt-tt"><span className="pt-lab">PARTIE DE RÉVISION · {r.item.title.toUpperCase()}</span>
-        <h1>{MODE_LABEL[r.mode] ?? 'Révision'} · {r.total} {fc ? 'carte' : 'question'}{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · ${fc ? 'carte' : 'question'} ${r.idx + 1}` : ''}</h1></div>
+        <h1>{kindsTitle(kinds) || 'Révision'} · {r.total} {fc ? 'carte' : 'question'}{r.total > 1 ? 's' : ''}{r.phase !== 'lobby' && r.phase !== 'end' ? ` · ${fc ? 'carte' : 'question'} ${r.idx + 1}` : ''}</h1></div>
       <span className="pt-sp" />
       <span className="pt-live" title="Mis à jour en direct chez tout le monde"><i />EN DIRECT</span>
     </div>
@@ -237,26 +246,31 @@ export default function PartyRoom({ code }: { code: string }) {
             <div className="pt-pn">
               <span className="pt-lab">{host ? 'RÉGLAGES · TU ES LE MENEUR' : 'RÉGLAGES DU MENEUR'}</span>
               <div className="pt-set">
-                <div><span className="pt-k">RÉVISER</span><div className="pt-seg">
-                  {(['fc', 'io', 'cartes', 'entrainement', 'annale'] as const)
-                    .map((m) => {
-                      const n = !r.counts ? 1 : m === 'cartes' ? Math.min(r.counts.fc ?? 0, r.counts.io ?? 0) : (r.counts[m] ?? 0);
-                      return <button key={m} type="button" className={r.mode === m ? 'on' : ''} disabled={!host || busy || (n === 0 && r.mode !== m)}
-                        title={n === 0 ? (m === 'cartes' ? 'Il faut des flashcards et des images dans ce projet' : 'Rien de ce type dans ce projet') : undefined}
-                        onClick={() => act('party_settings', { p_room: r.id, p_mode: m, p_qcount: null, p_reveal: null })}>{SEG_LABEL[m]}</button>;
+                <div className="pt-what"><span className="pt-k">RÉVISER · COCHE UN OU PLUSIEURS TYPES</span>
+                  <div className="pt-badges" role="group" aria-label="Ce qu’on révise">
+                    {KINDS.map(({ k, label }) => {
+                      const n = r.counts?.[k] ?? 0;
+                      const on = kinds.includes(k);
+                      const toggle = () => act('party_kinds', { p_room: r.id, p_kinds: on ? kinds.filter((x) => x !== k) : [...kinds, k] });
+                      return (
+                        <button key={k} type="button" role="checkbox" aria-checked={on} className={`pt-badge ${on ? 'on' : ''}`}
+                          disabled={!host || busy || (n === 0 && !on) || (on && kinds.length === 1)}
+                          title={n === 0 ? 'Rien de ce type en ligne dans ce projet' : on && kinds.length === 1 ? 'Il faut au moins un type' : undefined}
+                          onClick={toggle}>
+                          <span className="bx" aria-hidden="true">{on ? '✓' : ''}</span><b>{label}</b><em>{n}</em>
+                        </button>
+                      );
                     })}
+                  </div>
+                  <small>{r.available} {fc ? 'carte' : 'question'}{r.available > 1 ? 's' : ''} au choix{kinds.length > 1 ? ', mélangées' : ''}. Celles que le groupe a le moins vues passent en premier.{!host ? ' Seul le meneur choisit.' : ''}</small>
                 </div>
-                {r.counts && !('io' in r.counts) ? <small className="pt-warn">« Images » et « Les deux » s’activent une fois la migration 0041 lancée dans Supabase.</small>
-                  : r.counts && (r.counts.io ?? 0) === 0 ? <small>Pas encore d’images à légender en ligne dans ce projet : « Images » et « Les deux » sont grisés.</small>
-                  : r.counts && (r.counts.fc ?? 0) === 0 ? <small>Pas encore de flashcards en ligne dans ce projet : « Flashcards » et « Les deux » sont grisés.</small> : null}
-                <small>{r.mode === 'cartes' ? `${r.counts?.fc ?? 0} flashcards et ${r.counts?.io ?? 0} légendes d’images, mélangées.` : `${r.available} ${r.mode === 'io' ? 'légende' : fc ? 'carte' : 'question'}${r.available > 1 ? 's' : ''} en ligne dans ce projet.`} Celles que le groupe a le moins vues passent en premier.</small></div>
                 <div><span className="pt-k">NOMBRE</span><div className="pt-seg">
                   {[5, 10, 20].map((k) => <button key={k} type="button" className={r.qcount === k ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: k, p_reveal: null })}>{k}</button>)}
-                </div><small>{fc ? 'Compte 1 à 2 minutes par carte avec le débrief.' : 'Compte 3 à 5 minutes par question avec le débrief.'}</small></div>
+                </div><small>{fc ? 'Compte 1 à 2 minutes par carte avec le débrief.' : kinds.some(isCard) ? '1 à 2 minutes par carte, 3 à 5 par QCM, débrief compris.' : 'Compte 3 à 5 minutes par question avec le débrief.'}</small></div>
                 <div><span className="pt-k">RÉVÉLATION</span><div className="pt-seg">
                   <button type="button" className={r.reveal === 'auto' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'auto' })}>Auto · 3 s</button>
                   <button type="button" className={r.reveal === 'host' ? 'on' : ''} disabled={!host || busy} onClick={() => act('party_settings', { p_room: r.id, p_mode: null, p_qcount: null, p_reveal: 'host' })}>Le meneur</button>
-                </div><small>{fc ? (r.reveal === 'auto' ? 'Quand chacun a sa réponse en tête, la carte se retourne après 3 s.' : 'Le meneur retourne la carte quand le groupe est prêt.') : r.reveal === 'auto' ? 'Quand tout le monde a répondu : la répartition après 3 s, puis la correction 3 s plus tard.' : 'Le meneur affiche la répartition, puis la correction, quand le groupe est prêt.'}</small></div>
+                </div><small>{fc ? (r.reveal === 'auto' ? 'Quand chacun a sa réponse en tête, la carte se retourne après 3 s.' : 'Le meneur retourne la carte quand le groupe est prêt.') : kinds.some(isCard) ? (r.reveal === 'auto' ? 'Dès que tout le monde a répondu, la suite arrive après 3 s : la carte se retourne, ou la répartition puis la correction d’un QCM.' : 'Le meneur fait avancer chaque question quand le groupe est prêt.') : r.reveal === 'auto' ? 'Quand tout le monde a répondu : la répartition après 3 s, puis la correction 3 s plus tard.' : 'Le meneur affiche la répartition, puis la correction, quand le groupe est prêt.'}</small></div>
               </div>
             </div>
             <div className="pt-launch">
@@ -303,10 +317,10 @@ export default function PartyRoom({ code }: { code: string }) {
         <section className="pt-pn pt-end">
           <span className="pt-lab">PARTIE TERMINÉE</span>
           <h2>{sum.length} {fc ? 'carte' : 'question'}{sum.length > 1 ? 's' : ''} révisée{sum.length > 1 ? 's' : ''} ensemble</h2>
-          <p className="pt-dim">{fc ? 'Chacun garde ses « Bon » et « Encore » dans sa révision espacée : les cartes « Encore » reviendront dans ta révision du jour.' : 'Chacun garde ses réponses dans sa révision espacée : les questions ratées reviendront dans ta révision du jour.'}</p>
+          <p className="pt-dim">{fc ? 'Chacun garde ses « Bon » et « Encore » dans sa révision espacée : les cartes « Encore » reviendront dans ta révision du jour.' : kinds.some(isCard) ? 'Chacun garde ses réponses et ses « Bon » / « Encore » dans sa révision espacée : ce que tu as raté revient dans ta révision du jour.' : 'Chacun garde ses réponses dans sa révision espacée : les questions ratées reviendront dans ta révision du jour.'}</p>
           {split.length > 0 && (
             <div className="pt-split"><span className="pt-lab a">{fc ? 'LES CARTES QUI ONT DIVISÉ' : 'LES QUESTIONS QUI ONT DIVISÉ'}</span>
-              <ul>{split.map((x) => <li key={x.idx}><b>{fc ? 'C' : 'Q'}{x.idx + 1}</b><span>{fc ? plain(x.stem) : x.stem}</span><em>{x.ok}/{x.answered} {fc ? 'bon' : 'juste'}</em></li>)}</ul></div>
+              <ul>{split.map((x) => { const c = x.kind ? isCard(x.kind) : fc; return <li key={x.idx}><b>{c ? 'C' : 'Q'}{x.idx + 1}</b><span>{plain(x.stem)}</span><em>{x.ok}/{x.answered} {c ? 'bon' : 'juste'}</em></li>; })}</ul></div>
           )}
           <div className="pt-row">
             <button type="button" className="pt-go" onClick={again}>REJOUER AVEC LE MÊME GROUPE</button>
@@ -323,7 +337,7 @@ export default function PartyRoom({ code }: { code: string }) {
   if (!q) return null;
 
   /* ---------------- flashcards : réponse de tête → carte retournée → chacun dit Bon / Encore ---------------- */
-  if (fc) {
+  if (isCard(q.kind)) {
     const mine = s.mine ?? [];
     const grade = mine[0] === 'ok' || mine[0] === 'ko' ? mine[0] : null;
     const ans = s.answers ?? [];
@@ -780,4 +794,15 @@ const CSS = `
 .pt-ioimg .mask.open{background:transparent;box-shadow:inset 0 0 0 3px #3FCF8E,0 0 18px rgba(63,207,142,.55)}
 .pt-iolab{font:700 22px 'Space Grotesk',Inter,sans-serif;color:#7FD3A8}
 .pt-ionote{margin:0;font-size:14px;line-height:1.5;color:#CFE3F7;white-space:pre-line}
+
+.pt-set>.pt-what{grid-column:1 / -1}
+.pt-badges{display:flex;flex-wrap:wrap;gap:8px}
+.pt-badge{display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 14px 0 10px;background:rgba(6,24,43,.55);border:1px solid #24486E;color:#CFE3F7;cursor:pointer;font:600 13.5px Inter,sans-serif;transition:border-color .2s,background .2s}
+.pt-badge:hover:not(:disabled){border-color:#85B7EB}
+.pt-badge:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
+.pt-badge .bx{width:20px;height:20px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2px #3B6A9A;font-size:12px;font-weight:800;color:#04261A}
+.pt-badge em{font:700 11px 'JetBrains Mono',monospace;font-style:normal;color:#6F8FB0}
+.pt-badge.on{border-color:#378ADD;background:rgba(55,138,221,.18);color:#FFFFFF}
+.pt-badge.on .bx{background:#3FCF8E;box-shadow:none}.pt-badge.on em{color:#85B7EB}
+.pt-badge:disabled{cursor:default}.pt-badge:disabled:not(.on){opacity:.4}
 `;

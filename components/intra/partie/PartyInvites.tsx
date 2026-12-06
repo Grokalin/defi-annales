@@ -3,9 +3,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-type Inv = { room: string; code: string; item: string; from: string | null; mode?: string; started: boolean; at: string };
+type Inv = { room: string; code: string; item: string; from: string | null; mode?: string; kinds?: string[]; started: boolean; at: string };
 
-const WHAT: Record<string, string> = { fc: 'les flashcards', io: 'les images', cartes: 'les flashcards et les images', entrainement: 'les QCM', annale: 'les annales' };
+const WHAT_K: Record<string, string> = { fc: 'les flashcards', io: 'les images', qcm: 'les QCM', annale: 'les annales' };
+const LEG: Record<string, string[]> = { fc: ['fc'], io: ['io'], cartes: ['fc', 'io'], entrainement: ['qcm'], annale: ['annale'] };
+/** « les flashcards et les QCM », d'après ce que la partie révise */
+const what = (i: Inv) => {
+  const l = (i.kinds?.length ? i.kinds : LEG[i.mode ?? ''] ?? []).map((k) => WHAT_K[k]).filter(Boolean);
+  return l.length > 2 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l.join(' et ');
+};
 /** En pleine séance (QCM, flashcards, images) : une petite puce au lieu de la grande carte. */
 const inSession = (p: string) => /^\/cours\/[0-9a-f-]{36}\/(session|flash|io)/i.test(p);
 
@@ -72,7 +78,7 @@ export default function PartyInvites() {
     return (
       <div className="pinv-chip" role="status" aria-live="polite"><style>{CSS}</style>
         <span className="dot" aria-hidden="true" />
-        <span className="tx"><b>{i.from ?? 'Quelqu’un'}</b> t’invite à réviser {WHAT[i.mode ?? ''] ?? ''} à plusieurs{list.length > 1 ? ` (+${list.length - 1})` : ''}</span>
+        <span className="tx"><b>{i.from ?? 'Quelqu’un'}</b> t’invite à réviser {what(i)} à plusieurs{list.length > 1 ? ` (+${list.length - 1})` : ''}</span>
         <button type="button" className="go" onClick={() => join(i)}>Rejoindre</button>
         <button type="button" className="x" onClick={() => decline(i)} aria-label="Refuser l’invitation">✕</button>
       </div>
@@ -85,7 +91,7 @@ export default function PartyInvites() {
       {shown.map((i) => (
         <div key={i.room} className="pinv-c" role="alert">
           <span className="k">INVITATION · PARTIE DE RÉVISION</span>
-          <p><b>{i.from ?? 'Quelqu’un'}</b> t’invite à réviser {WHAT[i.mode ?? ''] ? <>{WHAT[i.mode ?? '']} de </> : null}<b>{i.item}</b>{i.started ? ' (déjà commencée : tu rejoins en cours)' : ''}.</p>
+          <p><b>{i.from ?? 'Quelqu’un'}</b> t’invite à réviser {what(i) ? <>{what(i)} de </> : null}<b>{i.item}</b>{i.started ? ' (déjà commencée : tu rejoins en cours)' : ''}.</p>
           <div className="a">
             <button type="button" className="go" onClick={() => join(i)}>REJOINDRE ›</button>
             <button type="button" className="no" onClick={() => decline(i)}>Pas maintenant</button>
