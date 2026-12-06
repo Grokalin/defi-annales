@@ -398,10 +398,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
   const campaignView = () => {
     if (!c) return null;
     const visible = c.steps.filter((x) => x.state !== 'skip');
-    const blocking = c.steps.find((x) => x.state === 'cur');
-    const nextTitle = (k: StepKey) => { const i = visible.findIndex((x) => x.key === k); const nx = visible[i + 1]; return nx ? STEP_TITLE[nx.key] : null; };
     const reward = (k: StepKey) => (STEP_XP[k] && c.steps.find((x) => x.key === k)?.state === 'cur' ? (
-      <div className="cg-rew"><b>+{STEP_XP[k]} XP</b><span>{nextTitle(k) ? `et l’étape « ${nextTitle(k)} » s’ouvre` : 'à la fin de l’étape'}</span></div>
+      <div className="cg-rew"><b>+{STEP_XP[k]} XP</b><span>{k === 'finale' ? 'et les corrections par les pairs s’ouvrent' : k === 'corrections' ? 'le projet est validé et ton astre passe en Nova ✦' : 'et une clé de plus pour le boss'}</span></div>
     ) : null);
     const cmRes = p.resources.find((r) => r.id === c.docs.cm) ?? null;
     const fcOn = c.fc.total > 0, ioOn = c.io.total > 0;
@@ -418,7 +416,8 @@ export default function CoursPage({ itemId }: { itemId: string }) {
       <div className="cg-camp">
         {visible.map((st, i) => {
           const last = i === visible.length - 1;
-          const lockedBy = blocking ? STEP_TITLE[blocking.key] : undefined;
+          const lockedBy = st.key === 'finale' ? 'S’ouvre quand tu as tout vu au moins une fois : le cours, les cartes, les QCM et une annale complète'
+            : st.key === 'corrections' ? 'S’ouvre quand le boss est vaincu' : undefined;
           if (st.key === 'decouvrir') return (
             <Step key={st.key} s={st} last={last} title="Découvrir" sub="le cours dans l’Holodex" lockedBy={lockedBy}
               aside={st.state === 'done' && cmRes ? <button type="button" className="cg-btn sm" onClick={() => openRes(cmRes)}>Relire le cours</button> : undefined}
@@ -434,8 +433,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               collapsed={<p className="cg-sum">{c.cards.seen} carte{c.cards.seen > 1 ? 's' : ''} vue{c.cards.seen > 1 ? 's' : ''} · {c.cards.ok} retrouvée{c.cards.ok > 1 ? 's' : ''} à la dernière révision{c.party_fc ? ' · révisées à plusieurs ⚔' : ''}</p>}>
               <div className="cg-obj">
                 <Obj ok={c.cards.seen >= c.cards.total} label={`Voir les ${c.cards.total} cartes au moins une fois`}
-                  sub={[fcOn && `${c.fc.total} flashcard${c.fc.total > 1 ? 's' : ''}`, ioOn && `${c.io.total} légende${c.io.total > 1 ? 's' : ''} d’images`].filter(Boolean).join(' · ')} have={c.cards.seen} need={c.cards.total} />
-                <Obj ok={c.cards.ok >= c.cards.need} label={`${c.cards.need} cartes retrouvées à la dernière révision`} sub="« Bon » sur une flashcard, « retrouvé » sur une image" have={c.cards.ok} need={c.cards.need} />
+                  sub={[fcOn && `${c.fc.total} flashcard${c.fc.total > 1 ? 's' : ''}`, ioOn && `${c.io.total} légende${c.io.total > 1 ? 's' : ''} d’images`, c.cards.seen ? `${c.cards.ok} retrouvée${c.cards.ok > 1 ? 's' : ''} à la dernière révision` : ''].filter(Boolean).join(' · ')} have={c.cards.seen} need={c.cards.total} />
                 {(fcOn || ioOn) && <Obj group ok={c.party_fc} label="Bonus : réviser ces cartes à plusieurs une fois" sub="Partie de cartes : chacun répond de tête, puis on compare" xp={20} />}
               </div>
               {reward('apprendre')}
@@ -451,11 +449,10 @@ export default function CoursPage({ itemId }: { itemId: string }) {
             </Step>
           );
           if (st.key === 'entrainer') return (
-            <Step key={st.key} s={st} last={last} title="S’entraîner" sub={`${c.qcm.total} QCM · 70 % de réussite`} lockedBy={lockedBy}
+            <Step key={st.key} s={st} last={last} title="S’entraîner" sub={`${c.qcm.total} QCM`} lockedBy={lockedBy}
               collapsed={<p className="cg-sum">{c.qcm.seen} QCM faits · {c.qcm.ok} réussis sans faute{c.qcm.due ? ` · ${c.qcm.due} à revoir aujourd’hui` : ''}</p>}>
               <div className="cg-obj">
-                <Obj ok={c.qcm.seen >= c.qcm.total} label={`Faire les ${c.qcm.total} QCM au moins une fois`} have={c.qcm.seen} need={c.qcm.total} />
-                <Obj ok={c.qcm.ok >= c.need_qcm} label={`${c.need_qcm} QCM réussis sans faute`} sub="Ta dernière réponse à chaque QCM compte" have={c.qcm.ok} need={c.need_qcm} />
+                <Obj ok={c.qcm.seen >= c.qcm.total} label={`Faire les ${c.qcm.total} QCM au moins une fois`} sub={c.qcm.seen ? `${c.qcm.ok} réussi${c.qcm.ok > 1 ? 's' : ''} sans faute à la dernière réponse` : 'Fais-les tous au moins une fois avant le boss'} have={c.qcm.seen} need={c.qcm.total} />
               </div>
               {multi('entrainer', 'À faire à plusieurs', 'Une partie de QCM compte pour l’étape de chaque joueur', ['qcm'], 'Créer une partie de QCM')}
               {reward('entrainer')}
@@ -465,7 +462,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
           if (st.key === 'annales') return (
             <Step key={st.key} s={st} last={last} title="Annales" sub="le meilleur moment pour jouer en groupe" lockedBy={lockedBy}
               collapsed={<p className="cg-sum">{c.ann.seen} question{c.ann.seen > 1 ? 's' : ''} d’annales jouée{c.ann.seen > 1 ? 's' : ''}{p.errors ? ` · ${p.errors} erreur${p.errors > 1 ? 's' : ''} à retravailler` : ''}</p>}>
-              <div className="cg-obj"><Obj ok={c.ann.seen >= c.ann.total} label={`Jouer les ${c.ann.total} questions des années passées`} have={c.ann.seen} need={c.ann.total} /></div>
+              <div className="cg-obj"><Obj ok={(c.ann_done ?? 0) >= 1} label="Faire une annale complète" sub={`${c.ann.seen} / ${c.ann.total} question${c.ann.total > 1 ? 's' : ''} d’annales jouée${c.ann.seen > 1 ? 's' : ''} · le boss y puise aussi`} have={Math.min(1, c.ann_done ?? 0)} need={1} /></div>
               {multi('annales', 'Les annales à plusieurs', 'Les questions qui divisent le groupe sont celles à retravailler', ['annale'], 'Créer une partie d’annales')}
               {reward('annales')}
               {st.open && <div className="cg-inner">{annInner()}</div>}
@@ -478,19 +475,31 @@ export default function CoursPage({ itemId }: { itemId: string }) {
               {reward('corrections')}
             </Step>
           );
-          const m2 = c.mastery;
+          const m2 = c.mastery; const b = c.boss;
+          const dur = (x: number) => (x % 60 ? `${Math.floor(x / 60)} min ${String(x % 60).padStart(2, '0')}` : `${x / 60} min`);
+          const keys = visible.filter((x) => ['decouvrir', 'apprendre', 'entrainer', 'annales'].includes(x.key));
           return (
-            <Step key={st.key} s={st} last={last} title="Épreuve machine" sub={`${m2.master} % de maîtrise`} lockedBy={lockedBy}
-              collapsed={<p className="cg-sum">Épreuve machine réussie ✓ · maîtrise {m2.pct} %</p>}>
+            <Step key={st.key} s={st} last={last} title="Le boss" sub="l’épreuve machine" lockedBy={lockedBy}
+              collapsed={<p className="cg-sum">Boss vaincu ✓{b?.passed_at ? ` le ${new Date(b.passed_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}</p>}>
+              <p className="cg-dim">Quand tu te sens prêt, affronte le boss : {b?.n ?? 20} questions au hasard dans les QCM et les annales, {dur(b?.per_q ?? 90)} par question, sans correction ni note. À {b?.pass ?? 80} %, il est vaincu et les corrections par les pairs s’ouvrent.</p>
+              <div className="cg-obj">{keys.map((x) => <Obj key={x.key} ok={x.state === 'done'} label={`Clé : ${STEP_TITLE[x.key]}`} sub={x.key === 'decouvrir' ? 'Ouvrir le cours' : x.key === 'annales' ? 'Une annale complète' : 'Tout voir au moins une fois'} />)}</div>
               <div className="cg-mast">
-                <div className="bar" role="progressbar" aria-valuenow={m2.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Maîtrise du projet"><span style={{ width: `${m2.pct}%` }} /><i style={{ left: `${m2.master}%` }} /></div>
-                <div className="lg"><span>Maîtrise {m2.pct} %</span><span>Nova à {m2.master} %</span></div>
+                <div className="bar" role="progressbar" aria-valuenow={m2.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Préparation au boss"><span style={{ width: `${m2.pct}%` }} /><i style={{ left: `${m2.master}%` }} /></div>
+                <div className="lg"><span>Prêt à {m2.pct} %</span><span>{m2.pct >= m2.master ? 'Tu as l’air prêt' : `On conseille ${m2.master} % avant de tenter`}</span></div>
               </div>
-              <p className="cg-dim">La machine mesure ta maîtrise : QCM et annales (les annales comptent double), selon ce que tu retiens d’une révision à l’autre. Une fois réussie, trois pairs valident le projet à l’oral, et tu peux corriger les autres sur ce projet.</p>
-              {st.open && (
-                <div className="cp-modes two">
-                  <a href={go('mode=revoir')} className={`cp-mode ${p.due ? '' : 'off'}`} aria-disabled={!p.due}><b>À revoir{p.due ? ` · ${p.due}` : ''}</b><span>{p.due ? 'Ce que tu risques d’oublier' : 'Rien aujourd’hui'}</span></a>
-                  <a href={go('mode=express')} className="cp-mode"><b>Session express</b><span>{p.settings.session_size} questions d’annales, sans filet</span></a>
+              {b?.last && !b.passed && (
+                <div className="cg-blast"><b>Dernière tentative : pas encore</b>
+                  {b.last.weak.length > 0 && <span>À retravailler : {b.last.weak.join(' · ')}</span>}
+                  {b.next_at && <span>Prochaine tentative : {new Date(b.next_at).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span>}
+                </div>
+              )}
+              {reward('finale')}
+              {st.open && !b?.passed && (
+                <div className="cg-row">
+                  {b?.live ? <a className="cg-go boss" href={`/cours/${itemId}/boss`}>REPRENDRE LE COMBAT ›</a>
+                    : b?.next_at ? <span className="cg-btn" aria-disabled="true">Boss au repos jusqu’à {new Date(b.next_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+                    : <a className="cg-go boss" href={`/cours/${itemId}/boss`}>AFFRONTER LE BOSS ›</a>}
+                  {p.due > 0 && <a className="cg-btn" href={go('mode=revoir')}>Réviser d’abord · {p.due} à revoir</a>}
                 </div>
               )}
             </Step>
@@ -500,7 +509,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
     );
   };
   const hours = (sec: number) => { const h = Math.floor(sec / 3600), mn = Math.round((sec % 3600) / 60); return h ? `${h} h${mn ? ` ${String(mn).padStart(2, '0')}` : ''}` : `${mn} min`; };
-  const nextStar = c ? (c.mastery.state === 'gold' ? null : c.mastery.state === 'bri' ? { label: 'Nova', at: c.mastery.master } : { label: 'Éclat', at: c.mastery.bright }) : null;
+  const nextStar = c ? (c.mastery.state === 'gold' || c.mastery.state === 'bri' ? null : { label: 'Éclat', at: c.mastery.bright }) : null;
 
   return (
     <div className="cp">
@@ -528,7 +537,7 @@ export default function CoursPage({ itemId }: { itemId: string }) {
           : c ? (
             <div className="cg-chips">
               <div className="row"><span className={m.state !== 'none' ? 'on' : ''}>LUEUR</span><span className={m.state === 'bri' || m.state === 'gold' ? 'on' : ''}>ÉCLAT</span><span className={m.state === 'gold' ? 'on g' : ''}>NOVA</span></div>
-              <p>Maîtrise {m.pct} %{nextStar ? <> · <b>{nextStar.label} à {nextStar.at} %</b>{nextStar.at > m.pct ? ` · encore ${nextStar.at - m.pct} points` : ''}</> : ' · Nova ✦'}</p>
+              <p>Maîtrise {m.pct} %{nextStar ? <> · <b>{nextStar.label} à {nextStar.at} %</b>{nextStar.at > m.pct ? ` · encore ${nextStar.at - m.pct} points` : ''}</> : m.state === 'gold' ? ' · Nova ✦' : ' · Nova : bats le boss, puis 3 corrections par les pairs'}</p>
             </div>
           )
           : campOff && primary ? <Launch href={primary.href} onClick={primary.onClick} label={primary.label} />

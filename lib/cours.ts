@@ -29,7 +29,7 @@ export const LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
 export type Star = 'none' | 'app' | 'bri' | 'gold';
 /* Éteint (pas inscrit) → Lueur (inscrit) → Éclat → Nova. La validation par un pair viendra avec le peer to peer. */
 export const STAR_LABEL: Record<Star, string> = { none: 'Éteint', app: 'Lueur', bri: 'Éclat', gold: 'Nova' };
-export type Mastery = { pct: number; state: Star; seen: number; pale: boolean; bright: number; master: number };
+export type Mastery = { pct: number; state: Star; seen: number; pale: boolean; bright: number; master: number; ready?: boolean; validated?: boolean };
 
 /** Niveau à partir de l'XP total : le niveau N commence à 50·N·(N−1) XP (0, 100, 300, 600, 1000…). */
 export function levelOf(xp: number) {

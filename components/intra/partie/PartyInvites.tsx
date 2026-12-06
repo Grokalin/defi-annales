@@ -13,7 +13,7 @@ const what = (i: Inv) => {
   return l.length > 2 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l.join(' et ');
 };
 /** En pleine séance (QCM, flashcards, images) : une petite puce au lieu de la grande carte. */
-const inSession = (p: string) => /^\/cours\/[0-9a-f-]{36}\/(session|flash|io)/i.test(p) || /^\/correction\//.test(p);
+const inSession = (p: string) => /^\/cours\/[0-9a-f-]{36}\/(session|flash|io|boss)/i.test(p) || /^\/correction\//.test(p);
 
 /**
  * Invitations à une partie de révision, où que l'on soit dans l'intra :

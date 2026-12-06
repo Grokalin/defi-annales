@@ -13,7 +13,9 @@ export type Camp = {
   mastery: Mastery & { bright: number; master: number };
   steps: StepState[];
   cards: { total: number; seen: number; ok: number; need: number };
-  need_qcm: number; party_fc: boolean; corr?: number;
+  need_qcm: number; party_fc: boolean; corr?: number; ann_done?: number;
+  boss?: { passed: boolean; passed_at: string | null; tries: number; live: string | null; next_at: string | null; n: number; per_q: number; pass: number; wait_h: number;
+    last: { at: string; passed: boolean; weak: string[] } | null };
   enrolled_at: string | null;
   new_xp: { key: StepKey; title: string; xp: number }[];
   streak: { days: number; today: boolean };
@@ -26,7 +28,7 @@ export type Camp = {
 };
 
 export const STEP_TITLE: Record<StepKey, string> = {
-  decouvrir: 'Découvrir', apprendre: 'Apprendre les notions', entrainer: 'S’entraîner', annales: 'Annales', finale: 'Épreuve machine', corrections: 'Corrections par les pairs',
+  decouvrir: 'Découvrir', apprendre: 'Apprendre les notions', entrainer: 'S’entraîner', annales: 'Annales', finale: 'Le boss', corrections: 'Corrections par les pairs',
 };
 export const STEP_XP: Partial<Record<StepKey, number>> = { decouvrir: 20, apprendre: 40, entrainer: 40, annales: 60, finale: 60, corrections: 100 };
 const WHAT: Record<string, string> = { flash: 'FLASHCARDS', io: 'IMAGES', qcm: 'QCM', projet: 'SUR LE PROJET', partie: 'EN PARTIE' };
@@ -180,14 +182,14 @@ export function Step({ s, last, title, sub, children, aside, lockedBy, collapsed
   s: StepState; last: boolean; title: string; sub?: string; children?: ReactNode; aside?: ReactNode; lockedBy?: string; collapsed?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const label = s.state === 'done' ? 'TERMINÉE' : s.state === 'cur' ? 'EN COURS' : 'VERROUILLÉE';
-  const isFinal = s.key === 'corrections';
+  const label = s.state === 'done' ? 'TERMINÉE' : s.state === 'cur' ? 'OUVERTE' : 'VERROUILLÉE';
+  const isFinal = s.key === 'corrections', isBoss = s.key === 'finale';
   return (
     <div className={`cg-st ${s.state}`} id={`etape-${s.key}`}>
       <div className="rail" aria-hidden="true"><span className="nd">{s.state === 'done' ? '✓' : s.n}</span>{!last && <span className="ln" />}</div>
       <section className="box">
         <div className="sh">
-          <span className="cg-k">{isFinal ? 'ÉPREUVE FINALE' : `ÉTAPE ${s.n}`} · {label}</span>
+          <span className="cg-k">{isFinal ? 'VALIDATION' : isBoss ? 'BOSS' : `ÉTAPE ${s.n}`} · {label}</span>
           <h3>{title}{sub && <span> · {sub}</span>}</h3>
           <span className="cg-sp" />
           {aside}
@@ -196,7 +198,7 @@ export function Step({ s, last, title, sub, children, aside, lockedBy, collapsed
         {(s.state !== 'done' || open) && children}
         {s.state === 'done' && !open && collapsed}
         {s.state === 'locked' && lockedBy && (
-          <p className="cg-lock"><span aria-hidden="true">🔒</span>S’ouvre quand « {lockedBy} » est terminée{STEP_XP[s.key] ? ` · +${STEP_XP[s.key]} XP à la clé` : ''}</p>
+          <p className="cg-lock"><span aria-hidden="true">🔒</span>{lockedBy}{STEP_XP[s.key] ? ` · +${STEP_XP[s.key]} XP à la clé` : ''}</p>
         )}
       </section>
     </div>
@@ -241,7 +243,7 @@ export function Trophies({ t }: { t: Camp['trophies'] }) {
   ];
   const next = !t.equipe ? '« En équipe » : termine une partie à plusieurs.'
     : t.meneur < 3 ? `« Meneur » : lance et termine 3 parties (${t.meneur} / 3).`
-    : !t.nova ? '« Nova » : réussis l’épreuve machine puis 3 corrections par les pairs.' : 'Tous les trophées du projet sont à toi.';
+    : !t.nova ? '« Nova » : bats le boss puis réussis 3 corrections par les pairs.' : 'Tous les trophées du projet sont à toi.';
   return (
     <section className="cg-side">
       <span className="cg-k">TROPHÉES DU PROJET</span>
@@ -252,6 +254,10 @@ export function Trophies({ t }: { t: Camp['trophies'] }) {
 }
 
 export const CG_CSS = `
+.cg-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cp a.cg-go.boss,.cg-camp .cg-go.boss{background:linear-gradient(180deg,#FAC775,#EF9F27);color:#3A2405!important}
+.cg-blast{display:flex;flex-direction:column;gap:4px;padding:10px 14px;background:rgba(55,138,221,.1);box-shadow:inset 0 0 0 1px rgba(133,183,235,.35);font-size:13px;color:#CFE3F7}.cg-blast b{color:#FFFFFF;font-size:13.5px}
+
 .cg-k{font:700 10px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#FAC775}.cg-k.vi{color:#C9B3F5}
 .cg-dim{margin:0;font-size:13px;line-height:1.5;color:#9DBDDC}.cg-dim.sm{font-size:12px}
 .cg-sp{flex:1}
