@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-type Info = { event: 'accepted' | 'finished' | 'reviewed' | 'booked'; id: string; slot_at: string | null; passed: boolean | null;
+type Info = { event: 'accepted' | 'finished' | 'reviewed' | 'booked' | 'booked_student'; id: string; slot_at: string | null; passed: boolean | null;
   to: string | null; to_name: string | null; from_pseudo: string | null; item: string | null; item_id: string };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -17,7 +17,8 @@ function mail(i: Info, origin: string) {
   const m = {
     accepted: { subject: `${who} va te corriger · ${item}`, lines: [`${who} a accepté ta correction sur « ${item} ».`, `Rendez-vous : ${when(i.slot_at)}. Retrouvez-vous en vrai ou en appel, et garde la page de la correction ouverte : la première question s’y affichera.`], cta: 'Ouvrir la correction' },
     finished: { subject: `Ta correction est terminée · ${item}`, lines: [`${who} a terminé ta correction sur « ${item} » : ${i.passed ? 'réussie' : 'à refaire'}.`, 'Évalue ton correcteur pour que la correction compte. Ton avis sera public sur son profil.'], cta: 'Voir le résultat et évaluer' },
-    booked: { subject: `Une correction t’attend · ${item} · ${when(i.slot_at)}`, lines: [`Un étudiant a réservé une correction sur « ${item} » pendant l’une de tes disponibilités : ${when(i.slot_at)}.`, 'Tu découvriras qui c’est 15 minutes avant l’oral. Si tu ne peux plus, retire-toi depuis la page de la correction : un autre correcteur disponible prendra ta place.'], cta: 'Ouvrir la correction' },
+    booked: { subject: `Une correction t’attend · ${item} · ${when(i.slot_at)}`, lines: [`Un étudiant a réservé une correction sur « ${item} » pendant l’une de tes disponibilités : ${when(i.slot_at)}.`, 'Tu découvriras qui c’est 15 minutes avant ; la grille s’ouvre à l’heure pile. Si tu ne peux plus, retire-toi depuis la page de la correction : un autre correcteur disponible prendra ta place.'], cta: 'Ouvrir la correction' },
+    booked_student: { subject: `Ta correction est réservée · ${item} · ${when(i.slot_at)}`, lines: [`Ta correction sur « ${item} » est réservée : ${when(i.slot_at)}.`, 'Ton correcteur sera révélé 15 minutes avant, sur la page de la correction ; la grille s’ouvre à l’heure pile. Si tu annules, tu perds ton point de correction.'], cta: 'Ouvrir la correction' },
     reviewed: { subject: `${who} a évalué ta correction · ${item}`, lines: [`${who} a donné son avis sur ta correction de « ${item} ».`, 'Il est visible sur ton profil de correcteur.'], cta: 'Voir son avis' },
   }[i.event];
   const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;color:#0B2540">${m.lines.map((l) => `<p style="font-size:15px;line-height:1.5">${esc(l)}</p>`).join('')}`
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
   const key = process.env.BREVO_API_KEY, sender = process.env.BREVO_SENDER;
   let body: { id?: string; event?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Requête invalide' }, { status: 400 }); }
-  if (!body.id || !/^[0-9a-f-]{36}$/i.test(body.id) || !['accepted', 'finished', 'reviewed', 'booked'].includes(body.event ?? '')) {
+  if (!body.id || !/^[0-9a-f-]{36}$/i.test(body.id) || !['accepted', 'finished', 'reviewed', 'booked', 'booked_student'].includes(body.event ?? '')) {
     return NextResponse.json({ error: 'Requête invalide' }, { status: 400 });
   }
   if (!key || !sender) return NextResponse.json({ sent: false, reason: 'mail non configuré' });

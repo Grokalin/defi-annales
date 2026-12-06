@@ -118,7 +118,7 @@ export default function CorrectionRoom({ id }: { id: string }) {
                 {s.student.hidden && s.student.reveal_at && <p className="cr-reveal">Révélé à <b>{hhmm(s.student.reveal_at)}</b>, 15 minutes avant l’oral. Garde cette page ouverte.</p>}
                 <p className="cr-dim">Retrouvez-vous en vrai ou en appel, {when(s.slot_at)}. Quand vous êtes prêts, lance la correction : 12 notions au plus sont tirées dans la grille du projet, et {nm(s.student, 'l’étudiant')} voit chaque question au moment où tu la choisis.</p>
                 <div className="cr-row">
-                  <button type="button" className="cr-go" disabled={busy || (!!s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() - 15 * 60000)} onClick={() => act('corr_start', { p_id: s.id })}>{s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() - 15 * 60000 ? `LANCEMENT POSSIBLE À ${hhmm(new Date(new Date(s.slot_at).getTime() - 15 * 60000).toISOString())}` : 'LANCER LA CORRECTION ›'}</button>
+                  <button type="button" className="cr-go" disabled={busy || (!!s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime())} onClick={() => act('corr_start', { p_id: s.id })}>{s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() ? `LA GRILLE S’OUVRE À ${hhmm(s.slot_at)}` : 'LANCER LA CORRECTION ›'}</button>
                   <button type="button" className="cr-ghost" disabled={busy} onClick={async () => {
                     if (!window.confirm('Te retirer de cette correction ? Un autre correcteur disponible prendra ta place, sinon elle retournera dans la file.')) return;
                     setBusy(true);

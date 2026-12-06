@@ -65,6 +65,7 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
     setBusy(false);
     if (error) { setNote(error.message); setPick(''); await load(); return; }
     notifyCorr(data as string, 'booked');
+    notifyCorr(data as string, 'booked_student');
     setPick(''); await load(); onChange?.();
   };
   const cancel = async (id: string) => {
