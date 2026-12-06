@@ -1,6 +1,7 @@
 import { STAR_LABEL, levelOf, type Mastery } from '@/lib/cours';
 import { PEER_COLORS, hash } from '@/lib/universe';
 import { STAR_CSS } from './cours/stars';
+import CorrProfile, { CorrSummary, type CorrProfileData } from './correction/CorrProfile';
 
 export type PublicProfile = {
   pseudo: string; private?: boolean;
@@ -26,7 +27,7 @@ function seenLabel(iso?: string | null) {
 const hm = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
 
 /** Profil public d'un étudiant : identité, niveau, temps de connexion, cycle, projets, avis. */
-export default function ProfileView({ pseudo, profile, off, demo }: { pseudo: string; profile: PublicProfile | null; off: boolean; demo?: boolean }) {
+export default function ProfileView({ pseudo, profile, off, demo, corr, tab }: { pseudo: string; profile: PublicProfile | null; off: boolean; demo?: boolean; corr?: CorrProfileData | null; tab?: string }) {
   if (!profile || profile.private) {
     return (
       <section className="n-card pf-empty">
@@ -39,6 +40,7 @@ export default function ProfileView({ pseudo, profile, off, demo }: { pseudo: st
   }
 
   const p = profile;
+  const base = `/profil/${encodeURIComponent(p.pseudo)}`;
   const col = PEER_COLORS[hash(p.pseudo + '#') % PEER_COLORS.length];
   const lv = levelOf(p.xp ?? 0);
   const online = !!p.last_seen && Date.now() - new Date(p.last_seen).getTime() < ONLINE_MS;
@@ -79,7 +81,14 @@ export default function ProfileView({ pseudo, profile, off, demo }: { pseudo: st
         <div className="n-card pf-stat"><span className="n-lab">CYCLES VALIDÉS</span><b>{(p.clears ?? []).length}</b></div>
       </div>
 
-      <div className="pf-cols">
+      {corr && !corr.private && (
+        <nav className="pf-tabs" aria-label="Sections du profil">
+          <a href={base} className={tab !== 'correcteur' ? 'on' : ''} aria-current={tab !== 'correcteur' ? 'page' : undefined}>Projets</a>
+          <a href={`${base}?onglet=correcteur`} className={tab === 'correcteur' ? 'on' : ''} aria-current={tab === 'correcteur' ? 'page' : undefined}>Correcteur{corr.level.level ? ` · niv. ${corr.level.level}` : ''}</a>
+        </nav>
+      )}
+
+      {corr && !corr.private && tab === 'correcteur' ? <CorrProfile c={corr} /> : <div className="pf-cols">
         <section className="n-card">
           <div className="n-ch"><h2 className="n-ct">Projets</h2>{projects.length > 0 && <span className="pf-n">{projects.length}</span>}</div>
           {!projects.length ? <p className="pf-dim">{p.me ? 'Tu n’es inscrit à aucun projet pour l’instant.' : `${p.pseudo} n’est inscrit à aucun projet pour l’instant.`}</p> : (
@@ -96,11 +105,13 @@ export default function ProfileView({ pseudo, profile, off, demo }: { pseudo: st
             </ul>
           )}
         </section>
-        <section className="n-card">
-          <div className="n-ch"><h2 className="n-ct">Avis</h2></div>
-          <p className="pf-dim">Les avis arriveront avec les corrections entre étudiants : tu pourras lire ce que ses correcteurs pensent de son travail, et l’inverse.</p>
-        </section>
-      </div>
+        {corr && !corr.private ? <CorrSummary c={corr} href={`${base}?onglet=correcteur`} /> : (
+          <section className="n-card">
+            <div className="n-ch"><h2 className="n-ct">Avis</h2></div>
+            <p className="pf-dim">Les avis arrivent avec les corrections entre étudiants : tu pourras lire ce que ses corrigés pensent de ses corrections.</p>
+          </section>
+        )}
+      </div>}
     </div>
   );
 }
@@ -133,6 +144,9 @@ const CSS = `
 .pf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 @media (max-width:900px){.pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pf-stat b{font:700 30px 'JetBrains Mono',monospace;color:#FFFFFF}.pf-stat b.gold{color:#F5C77E}
+.pf-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.pf-tabs a{min-height:38px;padding:0 16px;display:inline-flex;align-items:center;border:1px solid #24486E;color:#CFE3F7!important;font:600 13.5px Inter,sans-serif;text-decoration:none}
+.pf-tabs a:hover{border-color:#85B7EB}.pf-tabs a.on{background:#FFFFFF;color:#0B2540!important;border-color:#FFFFFF}
 .pf-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
 @media (max-width:900px){.pf-cols{grid-template-columns:1fr}}
 .pf-n{font:700 11px 'JetBrains Mono',monospace;padding:3px 8px;border-radius:999px;background:#17375A;color:#CFE3F7}

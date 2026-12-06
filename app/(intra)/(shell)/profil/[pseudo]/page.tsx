@@ -1,4 +1,5 @@
 import ProfileView, { type PublicProfile } from '@/components/intra/ProfileView';
+import type { CorrProfileData } from '@/components/intra/correction/CorrProfile';
 import type { Star } from '@/lib/cours';
 import { getIntraUser } from '@/lib/intra';
 import { createClient } from '@/lib/supabase/server';
@@ -8,12 +9,17 @@ import { DEMO_PEERS, hash } from '@/lib/universe';
 export const dynamic = 'force-dynamic';
 
 /** Page profil d'un étudiant (depuis le holy graph : clic sur un étudiant en orbite). */
-export default async function ProfilPage({ params }: { params: Promise<{ pseudo: string }> }) {
+export default async function ProfilPage({ params, searchParams }: { params: Promise<{ pseudo: string }>; searchParams: Promise<{ onglet?: string }> }) {
   const { pseudo } = await params;
+  const { onglet } = await searchParams;
   const name = decodeURIComponent(pseudo);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('public_profile', { p_pseudo: name });
+  const [{ data, error }, cr] = await Promise.all([
+    supabase.rpc('public_profile', { p_pseudo: name }),
+    supabase.rpc('corr_profile', { p_pseudo: name }),
+  ]);
   const profile = error ? null : ((data as PublicProfile | null) ?? null);
+  const corr = cr.error ? null : ((cr.data as CorrProfileData | null) ?? null);  // null tant que 0045 n'est pas lancée
 
   // Étudiants fictifs du bouton « Étudiants fictifs » : un profil d'aperçu, pour le bocal seulement (rien en base)
   const demo = DEMO_PEERS.find((d) => d.pseudo === name);
@@ -21,7 +27,7 @@ export default async function ProfilPage({ params }: { params: Promise<{ pseudo:
     const { data: ues } = await supabase.rpc('published_ues');
     return <ProfileView pseudo={name} profile={demoProfile(demo, (ues as PublishedUE[] | null) ?? [])} off={false} demo />;
   }
-  return <ProfileView pseudo={name} profile={profile} off={!!error} />;
+  return <ProfileView pseudo={name} profile={profile} off={!!error} corr={corr} tab={onglet} />;
 }
 
 function demoProfile(d: (typeof DEMO_PEERS)[number], ues: PublishedUE[]): PublicProfile {

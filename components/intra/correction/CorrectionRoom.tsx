@@ -260,7 +260,7 @@ export default function CorrectionRoom({ id }: { id: string }) {
           <aside className="cr-col cr-side">
             <section className="cr-pn"><span className="cr-k v">TON AVIS · PUBLIC SUR LE PROFIL DE {s.corrector?.pseudo.toUpperCase()}</span>
               <textarea className="cr-txt" rows={6} value={rvText} onChange={(e) => setRvText(e.target.value)} placeholder="Factuel et constructif : ce qui t’a aidé, ce qui pourrait être mieux." aria-label="Ton avis" />
-              <span className="cr-dim small">Au moins 20 caractères. Ton pseudo apparaît avec ton avis ; un avis insultant peut être signalé et masqué par le Bocal.</span>
+              <span className="cr-dim small">Au moins 20 caractères. Ton pseudo apparaît avec ton avis, sans réponse possible ; un avis insultant peut être signalé et masqué par le Bocal.{s.corrector && <> <a href={`/profil/${encodeURIComponent(s.corrector.pseudo)}?onglet=correcteur`} target="_blank" rel="noreferrer">Voir son profil de correcteur</a></>}</span>
               <button type="button" className="cr-go" disabled={busy || !full}
                 onClick={() => act('corr_review', { p_id: s.id, p_rigor: rv.rigor, p_clarity: rv.clarity, p_respect: rv.respect, p_punctuality: rv.punctuality, p_tags: tags, p_comment: rvText })}>VALIDER MON AVIS</button>
               {!full && <span className="cr-dim small">Note les 4 critères et écris ton avis pour valider.</span>}
