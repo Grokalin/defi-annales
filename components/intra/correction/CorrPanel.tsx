@@ -124,7 +124,7 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
                 <span className="cg-dim sm">Aucun correcteur n’a posé de disponibilité sur les 15 prochains jours pour ce projet.</span>
               ) : (
                 <>
-                  <span className="cg-dim sm">Choisis une demi-heure libre. Tu découvriras ton correcteur 15 minutes avant.</span>
+                  <span className="cg-dim sm">Choisis une demi-heure libre. Tu découvriras ton correcteur 15 minutes avant, par mail.</span>
                   <div className="crp-days" role="tablist" aria-label="Jour">
                     {[...new Set(times.map(dayKey))].map((d) => {
                       const first = times.find((x) => dayKey(x) === d)!;
@@ -159,7 +159,7 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
         <li>Réussie à partir de 80 % de notions expliquées ou approximatives.</li>
         <li>Après chaque correction, tu évalues ton correcteur : sans ça, la correction ne compte pas. Ton avis est public sur son profil.</li>
         <li>Les notions approximatives ou absentes reviennent dans ta révision du jour.</li>
-        {m.creneaux && <li>Annuler une correction réservée fait perdre le point de correction ; il est rendu si ton correcteur ne vient pas.</li>}
+        {m.creneaux && <li>Annuler une correction réservée fait perdre le point de correction. Une fois les identités révélées (15 minutes avant, avec un mail de rappel), plus personne ne peut annuler ; le point est rendu si ton correcteur ne vient pas.</li>}
       </ul>
     </div>
   );

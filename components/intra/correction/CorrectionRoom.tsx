@@ -102,6 +102,11 @@ export default function CorrectionRoom({ id }: { id: string }) {
 
   /* ------------------------- avant l'oral ------------------------- */
   if (s.status === 'requested' || s.status === 'booked' || s.status === 'cancelled') {
+    // révélation 15 min avant : plus d'annulation ; 30 min après l'heure sans démarrage : absence
+    const tSlot = s.slot_at ? new Date(s.slot_at).getTime() : 0;
+    const nowS = Date.now() + skew;
+    const lock: 'open' | 'revealed' | 'late' = !s.anon || !s.slot_at || nowS < tSlot - 15 * 60000 ? 'open'
+      : nowS <= tSlot + 30 * 60000 ? 'revealed' : 'late';
     return (
       <Shell>{head}
         <section className="cr-pn cr-wait">
@@ -119,24 +124,36 @@ export default function CorrectionRoom({ id }: { id: string }) {
                 <p className="cr-dim">Retrouvez-vous en vrai ou en appel, {when(s.slot_at)}. Quand vous êtes prêts, lance la correction : 12 notions au plus sont tirées dans la grille du projet, et {nm(s.student, 'l’étudiant')} voit chaque question au moment où tu la choisis.</p>
                 <div className="cr-row">
                   <button type="button" className="cr-go" disabled={busy || (!!s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime())} onClick={() => act('corr_start', { p_id: s.id })}>{s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() ? `LA GRILLE S’OUVRE À ${hhmm(s.slot_at)}` : 'LANCER LA CORRECTION ›'}</button>
+                  {lock === 'open' && (
                   <button type="button" className="cr-ghost" disabled={busy} onClick={async () => {
-                    if (!window.confirm('Te retirer de cette correction ? Un autre correcteur disponible prendra ta place, sinon elle retournera dans la file.')) return;
-                    setBusy(true);
-                    const { data, error } = await supabase.rpc('corr_cancel', { p_id: s.id });
-                    setBusy(false);
-                    if (error) { setNote(error.message); return; }
-                    if ((data as { done?: string } | null)?.done === 'reassigned') notifyCorr(s.id, 'booked');
-                    window.location.href = back;
-                  }}>Me retirer</button>
+                      if (!window.confirm('Te retirer de cette correction ? Un autre correcteur disponible prendra ta place, sinon elle retournera dans la file.')) return;
+                      setBusy(true);
+                      const { data, error } = await supabase.rpc('corr_cancel', { p_id: s.id });
+                      setBusy(false);
+                      if (error) { setNote(error.message); return; }
+                      if ((data as { done?: string } | null)?.done === 'reassigned') notifyCorr(s.id, 'booked');
+                      window.location.href = back;
+                    }}>Me retirer</button>
+                  )}
+                  {lock === 'late' && <button type="button" className="cr-ghost" disabled={busy} onClick={() => {
+                    if (!window.confirm('L’étudiant n’est pas venu ? La correction est annulée et il perd son point.')) return;
+                    act('corr_cancel', { p_id: s.id }, 'Absence constatée : la correction est annulée.');
+                  }}>L’étudiant n’est pas venu</button>}
                 </div>
+                {lock === 'revealed' && <p className="cr-dim">Les identités sont révélées : la correction ne peut plus être annulée.</p>}
               </>
             ) : (
               <>
                 <h2>{s.corrector?.hidden ? 'Ta correction est réservée' : `${nm(s.corrector, 'Ton correcteur')} va te corriger`}</h2>
                 {s.corrector?.hidden && s.corrector.reveal_at && <p className="cr-reveal">Ton correcteur sera révélé à <b>{hhmm(s.corrector.reveal_at)}</b>, 15 minutes avant l’oral.</p>}
                 <p className="cr-dim">Rendez-vous {when(s.slot_at)}, en vrai ou en appel. Garde cette page ouverte : la première question s’affichera dès que ton correcteur lancera la correction.</p>
-                {s.role === 'student' && (() => {
-                  const keep = !s.anon || (!!s.slot_at && Date.now() + skew > new Date(s.slot_at).getTime() + 30 * 60000);
+                {s.role === 'student' && lock === 'revealed' && <p className="cr-dim">Les identités sont révélées : la correction ne peut plus être annulée.</p>}
+                {s.role === 'student' && lock === 'late' && <button type="button" className="cr-ghost" disabled={busy} onClick={() => {
+                  if (!window.confirm('Ton correcteur n’est pas venu ? La correction est annulée et ton point t’est rendu.')) return;
+                  act('corr_cancel', { p_id: s.id }, 'Absence constatée : ton point t’est rendu.');
+                }}>Mon correcteur n’est pas venu (point rendu)</button>}
+                {s.role === 'student' && lock === 'open' && (() => {
+                  const keep = !s.anon;
                   return <button type="button" className="cr-ghost" disabled={busy} onClick={() => {
                     if (!keep && !window.confirm('Annuler cette correction réservée ? Tu perds ton point de correction, et ton correcteur ne gagne rien.')) return;
                     act('corr_cancel', { p_id: s.id }, keep ? 'Correction annulée : ton point t’est rendu.' : 'Correction annulée : ton point est perdu.');
