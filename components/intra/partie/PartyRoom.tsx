@@ -277,8 +277,8 @@ export default function PartyRoom({ code }: { code: string }) {
               {note && <span className="pt-note">{note}</span>}
               {host ? (
                 <>
-                  <span className="pt-note">{n < 2 ? 'Invite au moins un ami (ou donne le code).' : allReady ? 'Tout le monde est prêt.' : `En attente : ${others.filter((m) => !m.ready).map((m) => m.pseudo).join(', ')}.`}</span>
-                  <button type="button" className="pt-go" disabled={busy || !allReady || r.available === 0} onClick={() => act('party_start', { p_room: r.id })}>LANCER LA PARTIE ›</button>
+                  <span className="pt-note">{n < 2 ? 'Il faut au moins 2 joueurs prêts : invite quelqu’un pour lancer la partie.' : allReady ? 'Tout le monde est prêt.' : `En attente : ${others.filter((m) => !m.ready).map((m) => m.pseudo).join(', ')}.`}</span>
+                  <button type="button" className="pt-go" disabled={busy || n < 2 || !allReady || r.available === 0} onClick={() => act('party_start', { p_room: r.id })}>LANCER LA PARTIE ›</button>
                 </>
               ) : (
                 <>
