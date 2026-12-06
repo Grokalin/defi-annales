@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyCorr } from '@/lib/notify';
+import { nameOf } from './CorrPanel';
 
-type P = { pseudo: string; name?: string | null; bocal?: boolean };
+type P = { pseudo: string | null; name?: string | null; bocal?: boolean; hidden?: boolean; reveal_at?: string };
 type Give = { id: string; status: string; slot_at: string | null; item: string; item_id: string; student: P; k: number };
 type Asked = { id: string; status: 'requested' | 'booked' | 'live' | 'done'; slot_at: string | null; passed: boolean | null; item: string; item_id: string; corrector: P | null };
-type Home = { points: number; mine: Give[]; waiting: Give[]; asked: Asked[]; ready: { item: string; item_id: string; counted: number }[] };
+type Home = { points: number; mine: Give[]; waiting: Give[]; asked: Asked[]; ready: { item: string; item_id: string; counted: number }[]; creneaux?: boolean; avail_hours?: number };
 
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'dès que possible');
 
 /** Accueil · « Corrections » : ce que j'ai à corriger, à évaluer, mes demandes, et ceux qui attendent un correcteur. */
@@ -57,21 +59,21 @@ export default function CorrHomeCard() {
       {off ? <p className="ch-dim">Les corrections entre étudiants arrivent très bientôt.</p> : !h ? <p className="ch-dim">Chargement…</p> : (
         <>
           {live.map((a) => (
-            <a key={a.id} className="ch-row hot" href={`/correction/${a.id}`}><span className="t"><b>Ta correction a commencé</b><span>{a.item} · avec {a.corrector?.pseudo}</span></span><em>Rejoindre</em></a>
+            <a key={a.id} className="ch-row hot" href={`/correction/${a.id}`}><span className="t"><b>Ta correction a commencé</b><span>{a.item} · avec {nameOf(a.corrector, 'ton correcteur')}</span></span><em>Rejoindre</em></a>
           ))}
           {h.mine.map((x) => (
             <a key={x.id} className={`ch-row ${x.status === 'live' ? 'hot' : 'vi'}`} href={`/correction/${x.id}`}>
-              <span className="t"><b>Tu corriges {x.student.pseudo}</b><span>{x.item} · {x.status === 'live' ? 'en cours' : when(x.slot_at)}</span></span><em>Ouvrir</em>
+              <span className="t"><b>Tu corriges {nameOf(x.student, 'un étudiant mystère')}</b><span>{x.item} · {x.status === 'live' ? 'en cours' : when(x.slot_at)}{x.student.hidden && x.student.reveal_at ? ` · révélé à ${hhmm(x.student.reveal_at)}` : ''}</span></span><em>Ouvrir</em>
             </a>
           ))}
           {toReview.map((a) => (
             <a key={a.id} className="ch-row vi" href={`/correction/${a.id}`}>
-              <span className="t"><b>Évalue {a.corrector?.pseudo ?? 'ton correcteur'}</b><span>{a.item} · {a.passed ? 'réussie' : 'à refaire'} · sans ton avis, elle ne compte pas</span></span><em>Évaluer</em>
+              <span className="t"><b>Évalue {nameOf(a.corrector, 'ton correcteur')}</b><span>{a.item} · {a.passed ? 'réussie' : 'à refaire'} · sans ton avis, elle ne compte pas</span></span><em>Évaluer</em>
             </a>
           ))}
           {waitingMine.map((a) => (
             <a key={a.id} className="ch-row" href={a.status === 'booked' ? `/correction/${a.id}` : `/cours/${a.item_id}#etape-corrections`}>
-              <span className="t"><b>{a.status === 'booked' ? `${a.corrector?.pseudo} va te corriger` : 'En attente d’un correcteur'}</b><span>{a.item} · {when(a.slot_at)}</span></span>
+              <span className="t"><b>{a.status === 'booked' ? (a.corrector?.hidden ? 'Correction réservée' : `${nameOf(a.corrector, 'Ton correcteur')} va te corriger`) : 'En attente d’un correcteur'}</b><span>{a.item} · {when(a.slot_at)}{a.corrector?.hidden && a.corrector.reveal_at ? ` · correcteur révélé à ${hhmm(a.corrector.reveal_at)}` : ''}</span></span>
             </a>
           ))}
 
@@ -80,7 +82,7 @@ export default function CorrHomeCard() {
               <span className="ch-k">ILS ATTENDENT UN CORRECTEUR</span>
               {h.waiting.slice(0, 4).map((x) => (
                 <div key={x.id} className="ch-row">
-                  <span className="t"><b>{x.student.pseudo}</b><span>{x.item} · {x.k <= 3 ? `correction ${x.k}/3` : 'correction'} · {when(x.slot_at)}</span></span>
+                  <span className="t"><b>{nameOf(x.student, '?')}</b><span>{x.item} · {x.k <= 3 ? `correction ${x.k}/3` : 'correction'} · {when(x.slot_at)}</span></span>
                   <button type="button" className="ch-btn" disabled={busy} onClick={() => accept(x.id)}>Corriger</button>
                 </div>
               ))}
@@ -100,6 +102,11 @@ export default function CorrHomeCard() {
           )}
 
           {empty && <p className="ch-dim">Rien en attente. Bats le boss d’un projet : tu pourras demander tes corrections et corriger tes camarades sur ce projet.</p>}
+          {h.creneaux && (
+            <a className={`ch-row ${h.avail_hours ? '' : 'vi'}`} href="/planning">
+              <span className="t"><b>{h.avail_hours ? `${String(h.avail_hours).replace('.', ',')} h de disponibilité à venir` : 'Pose tes disponibilités de correcteur'}</b><span>{h.avail_hours ? 'Les étudiants réservent sur tes créneaux' : 'Sans créneau, personne ne peut réserver une correction avec toi'}</span></span><em>Planning</em>
+            </a>
+          )}
           {note && <p className="ch-warn">{note}</p>}
           <span className="ch-foot">{h.points} point{h.points > 1 ? 's' : ''} de correction · demander coûte 1 point, corriger en rapporte 1</span>
         </>

@@ -3,17 +3,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyCorr } from '@/lib/notify';
 
-type P = { pseudo: string; name: string | null; bocal?: boolean };
+type P = { pseudo: string | null; name?: string | null; bocal?: boolean; hidden?: boolean; reveal_at?: string };
 type Sess = {
   id: string; status: 'requested' | 'booked' | 'live' | 'done'; slot_at: string | null; created_at: string; finished_at: string | null;
   passed: boolean | null; reviewed: boolean; comment: string | null; corrector: P | null; tally: { g: number; a: number; r: number } | null; n: number;
 };
-type Mine = { eligible: boolean; grid: number; counted: number; points: number; can_request: boolean; reason: string | null; sessions: Sess[] };
+type Mine = { eligible: boolean; grid: number; counted: number; points: number; can_request: boolean; reason: string | null; sessions: Sess[]; creneaux?: boolean };
 type QItem = { id: string; slot_at: string | null; created_at?: string; status?: string; item: string; item_id: string; student: P; k: number };
 type Queue = { points: number; mine: QItem[]; waiting: QItem[] };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'dès que possible');
 const missing = (m: string) => /corr_|schema cache/i.test(m);
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const dayKey = (iso: string) => new Date(iso).toLocaleDateString('fr-CA');
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+/** Nom affichable : masqué tant que la correction n'est pas révélée. */
+export const nameOf = (p: P | null | undefined, fallback: string) => (!p ? fallback : p.hidden ? fallback : (p.pseudo ?? fallback));
 
 /** L'étape « Corrections par les pairs » de la page projet : 3 cases, la demande, les règles. */
 export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boolean; onChange?: () => void }) {
@@ -21,6 +26,10 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
   const [m, setM] = useState<Mine | null>(null);
   const [off, setOff] = useState(false);
   const [asap, setAsap] = useState(true);
+  const [times, setTimes] = useState<string[] | null>(null);
+  const [day, setDay] = useState('');
+  const [pick, setPick] = useState('');
+  const [fallback, setFallback] = useState(false);
   const [at, setAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -28,6 +37,10 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
     const { data, error } = await supabase.rpc('corr_mine', { p_item: itemId });
     if (error) { if (missing(error.message)) setOff(true); else setNote(error.message); return; }
     setM(data as Mine);
+    if ((data as Mine).creneaux && (data as Mine).can_request) {
+      const r = await supabase.rpc('corr_open_times', { p_item: itemId });
+      if (!r.error) { const t = (r.data as string[]) ?? []; setTimes(t); setDay((d) => (d && t.some((x) => dayKey(x) === d) ? d : t[0] ? dayKey(t[0]) : '')); }
+    } else setTimes(null);
   }, [supabase, itemId]);
   useEffect(() => {
     load();
@@ -44,6 +57,15 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
     setBusy(false);
     if (error) { setNote(error.message); return; }
     await load(); onChange?.();
+  };
+  const book = async () => {
+    if (!pick) return;
+    setBusy(true); setNote('');
+    const { data, error } = await supabase.rpc('corr_book', { p_item: itemId, p_at: pick });
+    setBusy(false);
+    if (error) { setNote(error.message); setPick(''); await load(); return; }
+    notifyCorr(data as string, 'booked');
+    setPick(''); await load(); onChange?.();
   };
   const cancel = async (id: string) => {
     setBusy(true); setNote('');
@@ -74,16 +96,16 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
           const counted = s.status === 'done' && s.passed && s.reviewed;
           return (
             <div key={s.id} className={`crp-slot ${counted ? 'ok' : s.status === 'done' && !s.passed ? 'ko' : 'cur'}`}>
-              <span className="cg-k">CORRECTION {i + 1}{s.corrector ? ` · ${s.corrector.pseudo.toUpperCase()}${s.corrector.bocal ? ' (BOCAL)' : ''}` : ''}</span>
+              <span className="cg-k">CORRECTION {i + 1}{s.corrector ? (s.corrector.hidden ? ' · CORRECTEUR MYSTÈRE' : ` · ${(s.corrector.pseudo ?? '').toUpperCase()}${s.corrector.bocal ? ' (BOCAL)' : ''}`) : ''}</span>
               {s.status === 'requested' && <><b>En attente d’un correcteur</b><span className="cg-dim sm">Tu es disponible {when(s.slot_at)}</span>
                 <button type="button" className="cg-btn sm" disabled={busy} onClick={() => cancel(s.id)}>Annuler (point rendu)</button></>}
-              {(s.status === 'booked' || s.status === 'live') && <><b>{s.status === 'live' ? 'En cours' : `Prévue ${when(s.slot_at)}`}</b><span className="cg-dim sm">{s.status === 'live' ? 'Ton correcteur a lancé la correction' : 'Garde la page de la correction ouverte au moment prévu'}</span>
+              {(s.status === 'booked' || s.status === 'live') && <><b>{s.status === 'live' ? 'En cours' : `Prévue ${when(s.slot_at)}`}</b><span className="cg-dim sm">{s.status === 'live' ? 'Ton correcteur a lancé la correction' : s.corrector?.hidden && s.corrector.reveal_at ? `Correcteur révélé à ${hhmm(s.corrector.reveal_at)}, 15 min avant` : 'Garde la page de la correction ouverte au moment prévu'}</span>
                 <a className="cg-btn sm vi" href={`/correction/${s.id}`}>Ouvrir la correction</a></>}
               {s.status === 'done' && <>
                 <b>{s.passed ? 'Réussie' : 'À refaire'}{tl ? ` · ${tl.g + tl.a} / ${s.n}` : ''}</b>
                 {s.comment && <span className="crp-q">« {s.comment.length > 110 ? `${s.comment.slice(0, 110)}…` : s.comment} »</span>}
                 {!s.reviewed
-                  ? <a className="cg-btn sm vi" href={`/correction/${s.id}`}>Évaluer {s.corrector?.pseudo ?? 'ton correcteur'} pour {s.passed ? 'valider' : 'continuer'}</a>
+                  ? <a className="cg-btn sm vi" href={`/correction/${s.id}`}>Évaluer {nameOf(s.corrector, 'ton correcteur')} pour {s.passed ? 'valider' : 'continuer'}</a>
                   : <a className="cg-btn sm" href={`/correction/${s.id}`}>Voir le détail</a>}
               </>}
             </div>
@@ -95,8 +117,32 @@ export function CorrStep({ itemId, open, onChange }: { itemId: string; open: boo
       {open && m.counted < 3 && (
         <div className="crp-ask">
           <div className="t"><b>Demander une correction</b><span>Tu as {m.points} point{m.points > 1 ? 's' : ''} de correction. Corriger un camarade t’en rapporte 1.</span></div>
-          {m.can_request ? (
+          {m.can_request && m.creneaux && !fallback ? (
+            <div className="crp-slots-pick">
+              {times === null ? <span className="cg-dim sm">Recherche des créneaux libres…</span> : !times.length ? (
+                <span className="cg-dim sm">Aucun correcteur n’a posé de disponibilité sur les 15 prochains jours pour ce projet.</span>
+              ) : (
+                <>
+                  <span className="cg-dim sm">Choisis une demi-heure libre. Tu découvriras ton correcteur 15 minutes avant.</span>
+                  <div className="crp-days" role="tablist" aria-label="Jour">
+                    {[...new Set(times.map(dayKey))].map((d) => {
+                      const first = times.find((x) => dayKey(x) === d)!;
+                      return <button key={d} type="button" role="tab" aria-selected={day === d} className={day === d ? 'on' : ''} onClick={() => { setDay(d); setPick(''); }}>{dayLabel(first)}</button>;
+                    })}
+                  </div>
+                  <div className="crp-times" role="radiogroup" aria-label="Heure">
+                    {times.filter((x) => dayKey(x) === day).map((x) => (
+                      <button key={x} type="button" role="radio" aria-checked={pick === x} className={pick === x ? 'on' : ''} onClick={() => setPick(x)}>{hhmm(x)}</button>
+                    ))}
+                  </div>
+                  <button type="button" className="cg-go vi" disabled={busy || !pick} onClick={book}>{pick ? `RÉSERVER ${dayLabel(pick).toUpperCase()} À ${hhmm(pick)} · 1 POINT` : 'CHOISIS UN CRÉNEAU'}</button>
+                </>
+              )}
+              <button type="button" className="crp-alt" onClick={() => setFallback(true)}>Aucun créneau ne te va ? Demander « dès que possible »</button>
+            </div>
+          ) : m.can_request ? (
             <>
+              {m.creneaux && <button type="button" className="crp-alt" onClick={() => setFallback(false)}>← Revenir aux créneaux</button>}
               <div className="crp-when" role="radiogroup" aria-label="Quand es-tu disponible ?">
                 <button type="button" role="radio" aria-checked={asap} className={asap ? 'on' : ''} onClick={() => setAsap(true)}>Dès que possible</button>
                 <button type="button" role="radio" aria-checked={!asap} className={!asap ? 'on' : ''} onClick={() => setAsap(false)}>À un moment précis</button>
@@ -146,10 +192,10 @@ export function CorrQueue() {
   return (
     <section className="cg-side crq">
       <style>{CSS}</style>
-      <span className="cg-k vi">CORRECTIONS · {q.points} POINT{q.points > 1 ? 'S' : ''}</span>
+      <div className="crq-h"><span className="cg-k vi">CORRECTIONS · {q.points} POINT{q.points > 1 ? 'S' : ''}</span><a href="/planning">Mes disponibilités ›</a></div>
       {q.mine.length > 0 && (
         <ul className="crq-l">{q.mine.map((x) => (
-          <li key={x.id}><span className="t"><b>Tu corriges {x.student.pseudo}</b><span>{x.item} · {x.status === 'live' ? 'en cours' : when(x.slot_at)}</span></span>
+          <li key={x.id}><span className="t"><b>Tu corriges {nameOf(x.student, 'un étudiant mystère')}</b><span>{x.item} · {x.status === 'live' ? 'en cours' : when(x.slot_at)}</span></span>
             <a className="cg-btn sm vi" href={`/correction/${x.id}`}>Ouvrir</a></li>
         ))}</ul>
       )}
@@ -157,7 +203,7 @@ export function CorrQueue() {
         <>
           <span className="cg-dim sm">Ils attendent un correcteur, sur des projets que tu as réussis :</span>
           <ul className="crq-l">{q.waiting.slice(0, 6).map((x) => (
-            <li key={x.id}><span className="t"><b>{x.student.pseudo}</b><span>{x.item} · {x.k <= 3 ? `correction ${x.k}/3` : 'correction'} · {when(x.slot_at)}</span></span>
+            <li key={x.id}><span className="t"><b>{nameOf(x.student, '?')}</b><span>{x.item} · {x.k <= 3 ? `correction ${x.k}/3` : 'correction'} · {when(x.slot_at)}</span></span>
               <button type="button" className="cg-btn sm" disabled={busy} onClick={() => accept(x.id)}>Corriger</button></li>
           ))}</ul>
           <span className="cg-dim sm">+1 point de correction et 15 XP par correction.</span>
@@ -187,8 +233,17 @@ const CSS = `
 .crp-when button.on{border-color:#9F7AEA;background:rgba(159,122,234,.22);color:#FFFFFF}.crp-when button:focus-visible{outline:2px solid #FFFFFF}
 .crp-when input{min-height:34px;padding:0 8px;background:#06182B;border:1px solid #24486E;color:#EAF3FC;font:500 13px Inter,sans-serif;color-scheme:dark}
 .crp-ask .cg-go:disabled{filter:grayscale(1) brightness(.6);cursor:default}
+.crp-slots-pick{display:flex;flex-direction:column;gap:10px;flex:1 1 100%}
+.crp-days,.crp-times{display:flex;gap:6px;flex-wrap:wrap}
+.crp-days button,.crp-times button{min-height:34px;padding:0 12px;background:transparent;border:1px solid #24486E;color:#CFE3F7;font:600 12.5px Inter,sans-serif;cursor:pointer}
+.crp-times button{font-family:'JetBrains Mono',monospace;min-width:64px}
+.crp-days button.on,.crp-times button.on{border-color:#9F7AEA;background:rgba(159,122,234,.24);color:#FFFFFF}
+.crp-days button:focus-visible,.crp-times button:focus-visible,.crp-alt:focus-visible{outline:2px solid #FFFFFF}
+.crp-alt{all:unset;cursor:pointer;font-size:12.5px;color:#9DBDDC;text-decoration:underline;align-self:flex-start}
+.crp-alt:hover{color:#FFFFFF}
 .crp-rules{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#9DBDDC;line-height:1.45}
 .cg-warn{margin:0;color:#F5C77E;font-size:13px}
+.crq-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.crq-h a{font-size:12px;color:#C9B3F5}
 .crq{display:flex;flex-direction:column;gap:10px}
 .crq-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .crq-l li{display:flex;align-items:center;gap:10px}.crq-l .t{flex:1;display:flex;flex-direction:column;min-width:0}

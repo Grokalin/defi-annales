@@ -5,7 +5,7 @@ import { notifyCorr } from '@/lib/notify';
 
 type Notion = { id: string; theme: string | null; question: string; points: string[]; source: string | null; slide: number | null; note_id: string | null };
 type Mark = { m: 'g' | 'a' | 'r'; pts: number[] };
-type Person = { pseudo: string; name: string | null; bocal?: boolean };
+type Person = { pseudo: string; name: string | null; bocal?: boolean; hidden?: boolean; reveal_at?: string };
 type State = {
   id: string; role: 'corrector' | 'student' | 'admin'; status: 'requested' | 'booked' | 'live' | 'done' | 'cancelled';
   slot_at: string | null; started_at: string | null; finished_at: string | null; now: string; n: number; cur: number;
@@ -25,7 +25,9 @@ const CRIT: [keyof Omit<NonNullable<State['review']>, 'tags' | 'comment'>, strin
   ['punctuality', 'Ponctualité', 'Était là au moment prévu et a pris le temps nécessaire.'],
 ];
 const TAGS = ['Exemples cliniques', 'A montré la diapo', 'Schéma', 'Moyen mnémotechnique', 'Questions de relance', 'Patient', 'Exigeant'];
-const ini = (p: Person | null) => (p ? ((p.name ?? '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2) || p.pseudo.slice(0, 2)).toUpperCase() : '?');
+const ini = (p: Person | null) => (p ? ((p.name ?? '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2) || (p.pseudo ?? '?').slice(0, 2)).toUpperCase() : '?');
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const nm = (p: Person | null | undefined, f: string) => (!p || p.hidden || !p.pseudo ? f : p.pseudo);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'dès que possible');
 const pl = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -88,7 +90,7 @@ export default function CorrectionRoom({ id }: { id: string }) {
       <span className="cr-hx">{ini(other)}</span>
       <div>
         <span className="cr-k">{corrector ? 'TU CORRIGES' : s.role === 'admin' ? 'CORRECTION' : 'TA CORRECTION'} · {s.k <= 3 ? `CORRECTION ${s.k} SUR 3` : 'CORRECTION SUPPLÉMENTAIRE'}</span>
-        <h1>{corrector ? `${s.student.pseudo} · ${s.item.title}` : `${s.item.title}${s.corrector ? ` · avec ${s.corrector.pseudo}${s.corrector.bocal ? ' (Bocal)' : ''}` : ''}`}</h1>
+        <h1>{corrector ? `${nm(s.student, 'Étudiant mystère')} · ${s.item.title}` : `${s.item.title}${s.corrector ? ` · avec ${nm(s.corrector, 'un correcteur mystère')}${s.corrector.bocal && !s.corrector.hidden ? ' (Bocal)' : ''}` : ''}`}</h1>
         <span className="cr-s">{s.status === 'live' ? (corrector ? `Grille de ${s.n} notions · l’étudiant répond de tête, sans support` : 'Réponds de tête, à voix haute. Ton correcteur coche ce que tu dis.') : s.status === 'done' ? `Terminée ${s.finished_at ? `le ${new Date(s.finished_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}` : `Prévue ${when(s.slot_at)}`}</span>
       </div>
       {s.status === 'live' && <div className="cr-timer"><b>{mmss(elapsed)}</b><span>SUR 15 MIN</span>
@@ -112,16 +114,26 @@ export default function CorrectionRoom({ id }: { id: string }) {
               </>
             ) : corrector ? (
               <>
-                <h2>Tu corriges {s.student.pseudo}</h2>
-                <p className="cr-dim">Retrouvez-vous en vrai ou en appel, {when(s.slot_at)}. Quand vous êtes prêts, lance la correction : 12 notions au plus sont tirées dans la grille du projet, et {s.student.pseudo} voit chaque question au moment où tu la choisis.</p>
+                <h2>Tu corriges {nm(s.student, 'un étudiant mystère')}</h2>
+                {s.student.hidden && s.student.reveal_at && <p className="cr-reveal">Révélé à <b>{hhmm(s.student.reveal_at)}</b>, 15 minutes avant l’oral. Garde cette page ouverte.</p>}
+                <p className="cr-dim">Retrouvez-vous en vrai ou en appel, {when(s.slot_at)}. Quand vous êtes prêts, lance la correction : 12 notions au plus sont tirées dans la grille du projet, et {nm(s.student, 'l’étudiant')} voit chaque question au moment où tu la choisis.</p>
                 <div className="cr-row">
-                  <button type="button" className="cr-go" disabled={busy} onClick={() => act('corr_start', { p_id: s.id })}>LANCER LA CORRECTION ›</button>
-                  <button type="button" className="cr-ghost" disabled={busy} onClick={() => act('corr_cancel', { p_id: s.id }, 'Tu t’es retiré : la demande retourne dans la file.')}>Me retirer</button>
+                  <button type="button" className="cr-go" disabled={busy || (!!s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() - 15 * 60000)} onClick={() => act('corr_start', { p_id: s.id })}>{s.slot_at && Date.now() + skew < new Date(s.slot_at).getTime() - 15 * 60000 ? `LANCEMENT POSSIBLE À ${hhmm(new Date(new Date(s.slot_at).getTime() - 15 * 60000).toISOString())}` : 'LANCER LA CORRECTION ›'}</button>
+                  <button type="button" className="cr-ghost" disabled={busy} onClick={async () => {
+                    if (!window.confirm('Te retirer de cette correction ? Un autre correcteur disponible prendra ta place, sinon elle retournera dans la file.')) return;
+                    setBusy(true);
+                    const { data, error } = await supabase.rpc('corr_cancel', { p_id: s.id });
+                    setBusy(false);
+                    if (error) { setNote(error.message); return; }
+                    if ((data as { done?: string } | null)?.done === 'reassigned') notifyCorr(s.id, 'booked');
+                    window.location.href = back;
+                  }}>Me retirer</button>
                 </div>
               </>
             ) : (
               <>
-                <h2>{s.corrector?.pseudo} va te corriger</h2>
+                <h2>{s.corrector?.hidden ? 'Ta correction est réservée' : `${nm(s.corrector, 'Ton correcteur')} va te corriger`}</h2>
+                {s.corrector?.hidden && s.corrector.reveal_at && <p className="cr-reveal">Ton correcteur sera révélé à <b>{hhmm(s.corrector.reveal_at)}</b>, 15 minutes avant l’oral.</p>}
                 <p className="cr-dim">Rendez-vous {when(s.slot_at)}, en vrai ou en appel. Garde cette page ouverte : la première question s’affichera dès que ton correcteur lancera la correction.</p>
                 {s.role === 'student' && <button type="button" className="cr-ghost" disabled={busy} onClick={() => act('corr_cancel', { p_id: s.id }, 'Correction annulée : ton point t’est rendu.')}>Annuler (point rendu)</button>}
               </>
@@ -316,6 +328,7 @@ const CSS = `
 .cr-go:disabled{background:#17375A;color:#6F8FB0;cursor:default}.cr-go:focus-visible,.cr-ghost:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
 .cr-ghost{align-self:flex-start;min-height:44px;padding:0 18px;background:transparent;border:1px solid #24486E;color:#CFE3F7;cursor:pointer;font:600 13px Inter,sans-serif;text-decoration:none;display:inline-flex;align-items:center}
 .cr-ghost:hover{border-color:#85B7EB;color:#FFFFFF}
+.cr-reveal{margin:0;padding:10px 14px;background:rgba(159,122,234,.14);box-shadow:inset 0 0 0 1px rgba(159,122,234,.5);font-size:14px;color:#EAF3FC}.cr-reveal b{font-family:'JetBrains Mono',monospace}
 .cr-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .cr-wait{max-width:760px}
 .cr-stage{align-items:flex-start;padding:34px 36px;gap:16px}

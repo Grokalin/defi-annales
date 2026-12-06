@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Countdown, { type CountdownItem } from './Countdown';
 
-const COMPACT_ON = ['/holygraph', '/bocal', '/cours', '/profil', '/partie'];
+const COMPACT_ON = ['/holygraph', '/bocal', '/cours', '/profil', '/partie', '/planning', '/correction'];
 const isCompact = (p: string) => COMPACT_ON.some((r) => p === r || p.startsWith(`${r}/`));
 /* Holy graph, pages d'un projet et profils des autres : pas de bandeau du profil, le contenu prend toute la place */
 const isHidden = (p: string) => p.startsWith('/cours/') || p.startsWith('/partie/') || p === '/holygraph' || p.startsWith('/holygraph/') || p.startsWith('/profil/');
